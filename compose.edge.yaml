@@ -1,0 +1,12 @@
+# 公网发布时叠加在 compose.yaml 之上：app 接入 edge 项目的 edge-coup 网络，edge 的 Caddy 按别名 coup-app 反代。
+# 80/443、证书和域名路由归独立的 edge 仓库（ADR-0020）；网络由 edge 创建，这里只引用，coup 启停不会动它。
+services:
+  app:
+    networks:
+      default:
+      edge-coup:
+        aliases: [coup-app]
+
+networks:
+  edge-coup:
+    external: true

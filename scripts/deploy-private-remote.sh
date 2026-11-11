@@ -59,14 +59,16 @@ else
   echo 'Room check skipped: the console did not answer (first deploy or a release without it).'
 fi
 if [[ -n $domain ]]; then
-  # 每个 release 目录都是新的：.env 每次重写，EDGE_DIR 用固定绝对路径；其他站点从 ~/.edge 接入同一个 Caddy（ADR-0010）
-  mkdir -p "$HOME/.edge/sites" "$HOME/.edge/www"
-  # Caddyfile 的 {$SITE_DOMAIN} 在解析前展开，"a, b" 即两个站点地址
-  printf 'SITE_DOMAIN=%s\nTRUST_PROXY=1\nEDGE_DIR=%s\n' "${domain//,/, }" "$HOME/.edge" > .env
-  sudo docker compose -p coup-online -f compose.yaml --profile public up -d --no-build
+  # 80/443、证书和域名路由归独立的 edge 项目（ADR-0020）：这里只把 app 接入 edge 的网络，不碰 Caddy 和 ~/.edge
+  if ! sudo docker network inspect edge-coup >/dev/null 2>&1; then
+    echo 'Docker network edge-coup is missing. Deploy the edge project first; the running app was left untouched.' >&2
+    exit 1
+  fi
+  # 每个 release 目录都是新的，.env 每次重写
+  printf 'TRUST_PROXY=1\n' > .env
+  sudo docker compose -p coup-online -f compose.yaml -f compose.edge.yaml up -d --no-build app
 else
-  # 删去 Domain 后，停掉之前公网发布留下的 Caddy，80/443 不再对外
-  sudo docker compose -p coup-online -f compose.yaml --profile public rm -sf caddy
+  # 删去 Domain：app 退出 edge 网络，edge 上 coup 的域名返回 502，同一台服务器的其他站点不受影响
   sudo docker compose -p coup-online -f compose.yaml up -d --no-build app
 fi
 

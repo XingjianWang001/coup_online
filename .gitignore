@@ -458,7 +458,6 @@ PRODUCT.md
 /.private-credits/
 # 本地运行时的运营数据（DATA_DIR 默认 ./data，相对服务进程的工作目录）
 data/
-.edge/
 
 
 # coup_online: developer/AI-facing docs (not committed)
