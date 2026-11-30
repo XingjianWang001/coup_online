@@ -11,7 +11,6 @@ Set-StrictMode -Version Latest
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $remoteScript = Join-Path $PSScriptRoot 'deploy-private-remote.sh'
 $configPath = Join-Path $repoRoot '.deploy-private.local.json'
-$archive = $null
 $keyCopy = $null
 $tunnel = $null
 
@@ -81,9 +80,6 @@ try {
     }
   }
 
-  $archive = Join-Path ([IO.Path]::GetTempPath()) "coup-online-$commit-$([guid]::NewGuid()).tar"
-  & git archive --format=tar "--output=$archive" $commit
-  Assert-ExitCode 'Creating the release archive'
   Write-Host "Prepared dev release $commit. Uncommitted files are excluded."
   if ($Check) { return }
   }
@@ -106,21 +102,27 @@ try {
     '-o', 'PasswordAuthentication=no', '-o', 'ServerAliveInterval=30',
     '-o', 'ServerAliveCountMax=3')
   Write-Host "Connecting to $target..."
-  & ssh @sshOptions -i $keyCopy $target "mkdir -p .coup-online/uploads/$commit .coup-online/releases/$commit"
+  & ssh @sshOptions -tt -i $keyCopy $target ("mkdir -p .coup-online/uploads/$commit .coup-online/releases/$commit && " +
+    "{ command -v git >/dev/null || { sudo apt-get update && sudo apt-get install -y git; }; } && git init -q --bare .coup-online/repo.git")
   Assert-ExitCode 'Preparing the server release directory'
   Write-Host 'Uploading the release...'
-  & scp @sshOptions -C -i $keyCopy $archive $remoteScript "${target}:.coup-online/uploads/$commit/"
-  Assert-ExitCode 'Uploading the release archive'
-  $archiveName = Split-Path -Leaf $archive
+  # push 只传服务器 repo.git 里没有的对象，日常部署不再整包重传音乐等大文件；+ 允许 -Revision 回滚到更旧的提交
+  # ponytail: 路径用单引号交给 git 的 sh，ssh 或密钥路径里含单引号会出错
+  $env:GIT_SSH_COMMAND = "'$((Get-Command ssh).Source.Replace('\', '/'))' $($sshOptions -join ' ') -i '$($keyCopy.Replace('\', '/'))'"
+  & git push "${target}:.coup-online/repo.git" "+${commit}:refs/heads/release"
+  Assert-ExitCode 'Pushing the release commit'
+  Remove-Item Env:GIT_SSH_COMMAND
+  & scp @sshOptions -C -i $keyCopy $remoteScript "${target}:.coup-online/uploads/$commit/"
+  Assert-ExitCode 'Uploading the deploy script'
   foreach ($name in 'roster', 'sites') {
     $privatePath = Join-Path $repoRoot ".private-credits/$name.json"
     if (Test-Path -LiteralPath $privatePath -PathType Leaf) {
-      & scp @sshOptions -C -i $keyCopy $privatePath "${target}:.coup-online/uploads/$commit/$archiveName.$name.json"
+      & scp @sshOptions -C -i $keyCopy $privatePath "${target}:.coup-online/uploads/$commit/$name.json"
       Assert-ExitCode "Uploading the private $name.json"
     }
   }
   Write-Host 'Building and starting the server app...'
-  & ssh @sshOptions -tt -i $keyCopy $target "cd && bash .coup-online/uploads/$commit/deploy-private-remote.sh $commit $archiveName $($config.Domain)"
+  & ssh @sshOptions -tt -i $keyCopy $target "cd && bash .coup-online/uploads/$commit/deploy-private-remote.sh $commit $($config.Domain)"
   # 3：房间检查处运营者答了不继续（deploy-private-remote.sh），不算部署失败
   if ($LASTEXITCODE -eq 3) {
     Write-Host 'Deployment cancelled; the running app was not replaced.'
@@ -190,6 +192,4 @@ try {
   exit 1
 } finally {
   if ($tunnel -and -not $tunnel.HasExited) { Stop-Process -Id $tunnel.Id -Force -ErrorAction SilentlyContinue }
-  if ($keyCopy -and (Test-Path -LiteralPath $keyCopy)) { Remove-Item -LiteralPath $keyCopy -Force }
-  if ($archive -and (Test-Path -LiteralPath $archive)) { Remove-Item -LiteralPath $archive -Force }
-}
+  if ($keyCopy -and (Test-Path -LiteralPath $keyCopy)) { Remove-Item -LiteralPath $keyCopy -Force }}
