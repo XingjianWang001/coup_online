@@ -316,17 +316,134 @@ input:focus-visible {
 }
 
 
-/* ---------- 大厅 / 房间 ---------- */
+/* ---------- 入口 ---------- */
+/* 入口还没有牌桌：标题升为居中的主标，规则、设置留在右上角，页头分隔线拿掉 */
+.app--entry .header {
+  flex-direction: column-reverse;
+  align-items: stretch;
+  gap: 0;
+  padding-bottom: 0;
+  margin-bottom: 0;
+  border-bottom: 0;
+}
+.app--entry .header-actions { align-self: flex-end; }
+.app--entry h1 {
+  align-self: center;
+  margin-top: var(--sp-4);
+  font-size: clamp(48px, 13vw, 76px);
+  letter-spacing: 0.06em;
+  line-height: 1.15;
+  text-align: center;
+}
+
+/* 入口的点灯：标题像烛火燃起，从暗处的模糊里亮出来、带一下暖光；牌堆整摞升起，落定后摊开；最后表单浮上来。
+   整段约 1.4 秒，表单 0.55 秒起就能用，规则、设置不参与，一进页就能点。只在入口挂载时播一次 */
+.app--entry h1 {
+  animation: title-kindle 800ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+@keyframes title-kindle {
+  from { opacity: 0; filter: blur(12px); translate: 0 8px; }
+  55% { text-shadow: 0 0 28px color-mix(in srgb, var(--gold) 45%, transparent); }
+}
+
+/* 五张角色牌叠在一处，绕牌下方远处的一点转开，摊成一手扇形 */
+.entry-hand {
+  --w: clamp(72px, 20vw, 92px);
+  display: grid;
+  justify-content: center;
+  /* 两侧的牌转开后会垂到格子外约 20px，下边多留出这一截，免得压着昵称 */
+  margin-top: var(--sp-8);
+  padding-bottom: var(--sp-5);
+  animation: hand-rise 600ms cubic-bezier(0.16, 1, 0.3, 1) 250ms backwards;
+}
+@keyframes hand-rise {
+  from { opacity: 0; translate: 0 32px; }
+}
+.entry-card {
+  grid-area: 1 / 1;
+  transform-origin: 50% 230%;
+  rotate: calc(var(--i) * 10deg);
+  animation: hand-fan 800ms cubic-bezier(0.16, 1, 0.3, 1) 600ms backwards;
+}
+.entry-form,
+.app--entry .filing {
+  animation: form-rise 500ms cubic-bezier(0.16, 1, 0.3, 1) 550ms backwards;
+}
+@keyframes form-rise {
+  from { opacity: 0; translate: 0 12px; }
+}
+.entry-card:nth-child(1) { --i: -2; }
+.entry-card:nth-child(2) { --i: -1; }
+.entry-card:nth-child(3) { --i: 0; }
+.entry-card:nth-child(4) { --i: 1; }
+.entry-card:nth-child(5) { --i: 2; }
+@keyframes hand-fan {
+  from { rotate: 0deg; }
+}
+
 .entry-form {
-  max-width: 400px;
-  margin: var(--sp-8) auto;
-  padding: var(--sp-6);
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: var(--r-xl);
+  width: 100%;
+  max-width: 360px;
+  margin: var(--sp-8) auto var(--sp-10);
   display: flex;
   flex-direction: column;
   gap: var(--sp-3);
+}
+
+.entry-form .divider { padding-block: var(--sp-2); }
+
+/* 房间码六格：透明的真输入框盖满整排，六格只显示字符和下一格的位置 */
+.code-cells {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: var(--sp-2);
+  margin-top: var(--sp-2);
+}
+.code-cells input {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+}
+.code-cells .cell {
+  display: grid;
+  place-items: center;
+  height: 52px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--canvas);
+  color: var(--text);
+  font-size: 22px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  transition: border-color 0.15s ease;
+}
+.code-cells:has(input:focus) .cell.next {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--gold) 28%, transparent);
+}
+.code-cells:has(input:focus) .cell.next:empty::after {
+  content: '';
+  width: 2px;
+  height: 24px;
+  background: var(--gold);
+  animation: caret-blink 1.1s steps(1) infinite;
+}
+@keyframes caret-blink {
+  50% { opacity: 0; }
+}
+
+/* 减少动态效果：不位移、不模糊、不摊牌（牌直接是扇形），只留三段先后的淡入 */
+@media (prefers-reduced-motion: reduce) {
+  .entry-card,
+  .code-cells .cell::after { animation: none; }
+  .app--entry h1 { animation: fade-in 240ms linear backwards; }
+  .entry-hand { animation: fade-in 240ms linear 120ms backwards; }
+  .entry-form,
+  .app--entry .filing { animation: fade-in 240ms linear 240ms backwards; }
 }
 
 .entry-form button {
@@ -341,7 +458,8 @@ input:focus-visible {
 
 .entry-invite b {
   color: var(--text);
-  font-weight: 600;
+  font-size: 20px;
+  font-weight: 700;
   letter-spacing: 0.12em;
   font-variant-numeric: tabular-nums;
 }
@@ -387,22 +505,38 @@ input:focus-visible {
   margin: 0 auto;
 }
 
+/* 大厅整列左对齐。房主在这里的事就是把房间码发出去，所以它是大厅的主角：标签在上，码放大 */
 .roomcode {
-  font-size: 15px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  font-size: 14px;
   color: var(--text-2);
-  margin: 0 0 var(--sp-4);
+  margin: 0 0 var(--sp-6);
 }
 
 .roomcode b {
-  font-size: 24px;
+  font-size: 40px;
+  font-weight: 700;
+  line-height: 1.1;
   letter-spacing: 0.12em;
   color: var(--gold);
   font-variant-numeric: tabular-nums;
-  margin: 0 var(--sp-1);
+}
+
+/* 等房主开局的那句紧跟名单、与名单左对齐，不再居中飘在下面 */
+.room > .waiting {
+  text-align: start;
+  padding: var(--sp-1) 0 0;
+}
+
+/* 加入链接和房间码是同一件事（把房间发出去）：贴着码，组后再留出与名单之间的大间距 */
+.roomcode:has(+ .invite) {
+  margin-bottom: var(--sp-3);
 }
 
 .invite {
-  margin: 0 0 var(--sp-4);
+  margin: 0 0 var(--sp-6);
 }
 
 .invite-label {
@@ -605,8 +739,12 @@ input:focus-visible {
   --narr-y: calc(50% + 104px);
 }
 
+/* 两个对手：左上、右上两座落在同一水平线上，叙述在两座之间；牌桌只比座位（约 186px）高出一点，
+   上下不留空洞，节奏的松紧留给牌桌和控制区之间 */
 .table[data-seats='2'] {
-  height: 290px;
+  height: 194px;
+  --cy: 50%;
+  --ry: 0px;
 }
 
 /* 三个对手：左右两座落在 --cy 上，叙述与它们同高，就是十字的中心 */
@@ -618,6 +756,14 @@ input:focus-visible {
    对手两座在 --cy、两座在 --cy − sin60°·--ry；自己的座位中心约在牌桌下沿以下 105px（16px 间距 + 半个座位高） */
 .table[data-seats='4'] {
   --narr-y: calc((4 * var(--cy) - 1.732 * var(--ry) + 100% + 105px) / 5);
+}
+
+/* 四个对手：上排两座贴着牌桌上沿（中心 96px），下排两座贴着下沿，两排相隔 24px：
+   --cy = 高 − 96px，sin60°·--ry = --cy − 96px。原先 500px 高在 800px 高的屏幕上把控制区挤出首屏 */
+.table[data-seats='4'] {
+  height: 400px;
+  --cy: calc(100% - 96px);
+  --ry: 240px;
 }
 
 /* 三个对手没有斜角座位，不需要五人弧那么高；平板、手机断点在后面另设高度 */
@@ -995,7 +1141,9 @@ input:focus-visible {
 }
 
 /* ---------- 行动区 ---------- */
+/* 牌桌和自己的座位是一组，控制区和表态是另一组：组间比座位之间多空 8px，表态贴着控制区 */
 .controls {
+  margin-top: var(--sp-2);
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: var(--r-lg);
@@ -1142,6 +1290,7 @@ input:focus-visible {
 .reaction {
   display: flex;
   flex-direction: column;
+  margin-top: calc(-1 * var(--sp-2));
 }
 
 button.reaction-toggle {
@@ -2691,12 +2840,17 @@ button.stage-slot[aria-disabled='true'] { cursor: default; }
     flex: 1;
   }
 
+  /* 空出来的高度放在表态上方：表态和记录贴着底栏，跟同在拇指区的控制区成一组，不悬在半空 */
+  .reaction {
+    margin-top: auto;
+  }
+
   .controls {
     /* sticky 而非 fixed：滚到底时回到记录之后，不遮挡最后几行 */
     position: sticky;
     bottom: 0;
     order: 1;
-    margin: auto calc(-1 * var(--sp-4)) 0;
+    margin: var(--sp-2) calc(-1 * var(--sp-4)) 0;
     border-radius: var(--r-lg) var(--r-lg) 0 0;
     border-bottom: none;
     padding: var(--sp-3) var(--sp-4) calc(var(--sp-3) + env(safe-area-inset-bottom));

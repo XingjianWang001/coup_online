@@ -9,7 +9,7 @@ import { createMusic, loadMusicSettings, musicStateFor, persistMusicSettings, ty
 import { loadLocale, localizeServerError, persistLocale, translate, type Locale, type NoticeDescriptor } from './localization.ts';
 import type { Clock } from './clock.tsx';
 import { DealShowcase } from './DealShowcase.tsx';
-import { EntryForm, FilingFooter, normalizeRoomCode, type Filing } from './Entry.tsx';
+import { EntryForm, EntryHand, FilingFooter, normalizeRoomCode, type Filing } from './Entry.tsx';
 import { LeaveConfirmation, RulesPanel, SettingsPanel } from './panels.tsx';
 import { RoomView, TransientMessage, type LatestReaction, type ReactionBubble, type TransientNoticeState } from './RoomView.tsx';
 import { ExchangeStage, LossStage, ShowdownStage } from './ShowdownStage.tsx';
@@ -357,7 +357,7 @@ export function App() {
   }, [cardStyle, site.cardStyles]);
 
   return (
-    <div className="app">
+    <div className={joined ? 'app' : 'app app--entry'}>
       <header className="header">
         <h1>{translate(locale, 'appTitle')}</h1>
         <div className="header-actions">
@@ -449,6 +449,7 @@ export function App() {
 
       {!joined ? (
         <>
+          <EntryHand locale={locale} />
           <EntryForm
             name={name}
             setName={setName}
