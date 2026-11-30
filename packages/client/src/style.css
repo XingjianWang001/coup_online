@@ -336,14 +336,28 @@ input:focus-visible {
   text-align: center;
 }
 
-/* 入口的点灯：标题像烛火燃起，从暗处的模糊里亮出来、带一下暖光；牌堆整摞升起，落定后摊开；最后表单浮上来。
-   整段约 1.4 秒，表单 0.55 秒起就能用，规则、设置不参与，一进页就能点。只在入口挂载时播一次 */
+/* 入口的点灯：标题像烛火燃起，从暗处的模糊里亮出来、带一下暖光；牌堆边升起渐显边摊开；最后表单浮上来。
+   整段约 1.2 秒，表单 0.55 秒起就能用，规则、设置不参与，一进页就能点。只在入口挂载时播一次 */
 .app--entry h1 {
-  animation: title-kindle 800ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  animation:
+    title-kindle 800ms cubic-bezier(0.16, 1, 0.3, 1) backwards,
+    title-glow 1800ms backwards;
 }
 @keyframes title-kindle {
   from { opacity: 0; filter: blur(12px); translate: 0 8px; }
-  55% { text-shadow: 0 0 28px color-mix(in srgb, var(--gold) 45%, transparent); }
+}
+/* 暖光单独一条：缓动是按关键帧分段套的，和标题共用 expo 曲线时，光在峰值后 100ms 内就掉光了。
+   这里渐起之后用约 1.3 秒缓缓散开，半径同时变大，最后一帧已是全透明，动画结束时不会跳 */
+@keyframes title-glow {
+  from {
+    text-shadow: 0 0 12px color-mix(in srgb, var(--gold) 0%, transparent);
+    animation-timing-function: cubic-bezier(0.33, 1, 0.68, 1);
+  }
+  28% {
+    text-shadow: 0 0 28px color-mix(in srgb, var(--gold) 45%, transparent);
+    animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1);
+  }
+  to { text-shadow: 0 0 44px color-mix(in srgb, var(--gold) 0%, transparent); }
 }
 
 /* 五张角色牌叠在一处，绕牌下方远处的一点转开，摊成一手扇形 */
@@ -359,11 +373,59 @@ input:focus-visible {
 @keyframes hand-rise {
   from { opacity: 0; translate: 0 32px; }
 }
-.entry-card {
+/* 牌位只管摊扇形；倾斜放在里面的牌上，各用各的变换原点，扇形那个远在牌下方的原点不会把倾斜甩歪 */
+.entry-slot {
+  --lift: 0px;
+  --tilt: 0deg;
+  position: relative;
   grid-area: 1 / 1;
   transform-origin: 50% 230%;
   rotate: calc(var(--i) * 10deg);
-  animation: hand-fan 800ms cubic-bezier(0.16, 1, 0.3, 1) 600ms backwards;
+  cursor: pointer;
+  /* 与牌堆渐显同时起步：边浮现边摊开 */
+  animation: hand-fan 900ms cubic-bezier(0.16, 1, 0.3, 1) 250ms backwards;
+}
+/* 单击抽出的那张：跳起一截、放到最上层。只有它改层次，悬停不改 */
+.entry-slot.picked {
+  --lift: -18px;
+  z-index: 1;
+}
+/* 牌不接指针，事件全落在牌位上，读数才稳定。
+   倾斜和抽出合在一条变换里：--tilt 是指针在边角时的总摆幅，平时为 0；离开后慢慢落回原位 */
+.entry-card {
+  pointer-events: none;
+  transform: perspective(420px) translateY(var(--lift))
+    rotateX(calc((0.5 - var(--py, 0.5)) * var(--tilt)))
+    rotateY(calc((var(--px, 0.5) - 0.5) * var(--tilt)));
+  transition: transform 600ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+/* 高光：一团光停在指针处，滤色混合只提亮牌面、不盖色 */
+.entry-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(
+    circle at calc(var(--px, 0.5) * 100%) calc(var(--py, 0.5) * 100%),
+    rgb(255 255 255 / 0.2),
+    transparent 65%
+  );
+  mix-blend-mode: screen;
+  opacity: 0;
+  transition: opacity 400ms ease-out;
+}
+@media (hover: hover) and (pointer: fine) {
+  /* 悬停只倾斜、不改层次：指针处朝里压，最多 15°，被别的牌挡着的也照样倾斜。
+     跟手用短过渡，挡掉鼠标采样的毛刺；单击时的起跳也走这条，干脆利落 */
+  .entry-slot:hover { --tilt: 30deg; }
+  .entry-slot:hover .entry-card { transition: transform 150ms ease-out; }
+  /* 抽出来的那截也算在牌位里，指针移到抽出牌的上沿时不会滑出去 */
+  .entry-slot.picked:hover::before {
+    content: '';
+    position: absolute;
+    inset: -20px 0 0;
+  }
+  .entry-slot:hover .entry-card::after { opacity: 1; }
 }
 .entry-form,
 .app--entry .filing {
@@ -372,11 +434,11 @@ input:focus-visible {
 @keyframes form-rise {
   from { opacity: 0; translate: 0 12px; }
 }
-.entry-card:nth-child(1) { --i: -2; }
-.entry-card:nth-child(2) { --i: -1; }
-.entry-card:nth-child(3) { --i: 0; }
-.entry-card:nth-child(4) { --i: 1; }
-.entry-card:nth-child(5) { --i: 2; }
+.entry-slot:nth-child(1) { --i: -2; }
+.entry-slot:nth-child(2) { --i: -1; }
+.entry-slot:nth-child(3) { --i: 0; }
+.entry-slot:nth-child(4) { --i: 1; }
+.entry-slot:nth-child(5) { --i: 2; }
 @keyframes hand-fan {
   from { rotate: 0deg; }
 }
@@ -436,10 +498,11 @@ input:focus-visible {
   50% { opacity: 0; }
 }
 
-/* 减少动态效果：不位移、不模糊、不摊牌（牌直接是扇形），只留三段先后的淡入 */
+/* 减少动态效果：不位移、不模糊、不摊牌（牌直接是扇形），只留三段先后的淡入；悬停不倾斜，只留跟着指针的高光，单击照样抽牌 */
 @media (prefers-reduced-motion: reduce) {
-  .entry-card,
+  .entry-slot,
   .code-cells .cell::after { animation: none; }
+  .entry-slot:hover { --tilt: 0deg; }
   .app--entry h1 { animation: fade-in 240ms linear backwards; }
   .entry-hand { animation: fade-in 240ms linear 120ms backwards; }
   .entry-form,

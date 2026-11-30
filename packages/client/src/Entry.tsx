@@ -1,4 +1,4 @@
-import { useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { isValidNickname, type Role } from '@coup/shared';
 import { BigCard } from './icons.tsx';
 import { translate, type Locale } from './localization.ts';
@@ -175,11 +175,35 @@ export function EntryForm(props: {
 
 // 入口的开场：五个角色摊成一手牌，跟着设置里的牌面风格走；纯装饰，读屏跳过
 const HAND: Role[] = ['duke', 'assassin', 'captain', 'ambassador', 'contessa'];
+// 指针悬在哪张牌上，那张就在原来的层次上朝指针压下去，被别的牌挡着也照样倾斜，高光跟着指针走（见 style.css 的 .entry-slot）。
+// 读数取自牌位：牌位只摊扇形、不倾斜，offsetX/Y 已换算进它转过的坐标系，倾斜不会反过来干扰读数。触屏没有悬停，不跟。
+function tilt(e: ReactPointerEvent<HTMLSpanElement>) {
+  if (e.pointerType === 'touch') return;
+  const slot = e.currentTarget;
+  const clamp = (v: number) => Math.min(1, Math.max(0, v));
+  slot.style.setProperty('--px', String(clamp(e.nativeEvent.offsetX / slot.clientWidth)));
+  slot.style.setProperty('--py', String(clamp(e.nativeEvent.offsetY / slot.clientHeight)));
+}
+function untilt(e: ReactPointerEvent<HTMLSpanElement>) {
+  e.currentTarget.style.removeProperty('--px');
+  e.currentTarget.style.removeProperty('--py');
+}
+
 export function EntryHand({ locale }: { locale: Locale }) {
+  // 单击把一张牌抽出来放到最上层；再点它放回去，点别的牌就换那张
+  const [picked, setPicked] = useState<Role | null>(null);
   return (
     <div className="entry-hand" aria-hidden="true">
       {HAND.map((role) => (
-        <BigCard key={role} role={role} locale={locale} className="entry-card" />
+        <span
+          key={role}
+          className={role === picked ? 'entry-slot picked' : 'entry-slot'}
+          onPointerMove={tilt}
+          onPointerLeave={untilt}
+          onClick={() => setPicked(role === picked ? null : role)}
+        >
+          <BigCard role={role} locale={locale} className="entry-card" />
+        </span>
       ))}
     </div>
   );
