@@ -2,24 +2,21 @@
 set -euo pipefail
 
 revision=${1:?A release commit is required}
-archive_name=${2:?An archive name is required}
 [[ $revision =~ ^[0-9a-f]{40}$ ]] || { echo 'Invalid release commit.' >&2; exit 1; }
-[[ $archive_name =~ ^coup-online-[0-9a-f]{40}-[0-9a-f-]+\.tar$ ]] || { echo 'Invalid archive name.' >&2; exit 1; }
-domain=${3:-}
+domain=${2:-}
 # 多个域名用逗号分隔，同一个 app 同时用这些域名提供
 name='([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}'
 [[ -z $domain || $domain =~ ^$name(,$name)*$ ]] || { echo 'Invalid domain.' >&2; exit 1; }
 
 root="$HOME/.coup-online"
 release="$root/releases/$revision"
-archive="$root/uploads/$revision/$archive_name"
-[[ -f $archive ]] || { echo 'Release archive is missing.' >&2; exit 1; }
-tar -xf "$archive" -C "$release"
-rm -f -- "$archive"
+uploads="$root/uploads/$revision"
+# deploy-private.ps1 已把该提交 push 进 repo.git（只传服务器缺的对象）；repo.git 只是缓存，删了下次部署整段重推
+git --git-dir="$root/repo.git" archive "$revision" | tar -x -C "$release"
 mkdir -p "$root/.private-credits"
 for name in roster sites; do
-  if [[ -f "$archive.$name.json" ]]; then
-    mv -- "$archive.$name.json" "$root/.private-credits/$name.json"
+  if [[ -f "$uploads/$name.json" ]]; then
+    mv -- "$uploads/$name.json" "$root/.private-credits/$name.json"
   fi
 done
 ln -sfnT "$root/.private-credits" "$release/.private-credits"
