@@ -1,11 +1,88 @@
-import { useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
-import { isValidNickname } from '@coup/shared';
+import { useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { isValidNickname, type Role } from '@coup/shared';
+import { BigCard } from './icons.tsx';
 import { translate, type Locale } from './localization.ts';
 
-// 房间码输入的清洗：粘贴整条加入链接时取出 room 参数，其余只留字母数字（从聊天里复制常带空格），转大写后截到 6 位
+// 房间码输入的清洗：全角字母数字先转半角（中文输入法和聊天里常见），粘贴整条加入链接时取出 room 参数，
+// 其余只留字母数字（从聊天里复制常带空格），转大写后截到 6 位
 export function normalizeRoomCode(raw: string): string {
-  const fromLink = /[?&]room=([^&#\s]*)/i.exec(raw)?.[1];
-  return (fromLink ?? raw).replace(/[^0-9a-z]/gi, '').toUpperCase().slice(0, 6);
+  const text = raw.normalize('NFKC');
+  const fromLink = /[?&]room=([^&#\s]*)/i.exec(text)?.[1];
+  return (fromLink ?? text).replace(/[^0-9a-z]/gi, '').toUpperCase().slice(0, 6);
+}
+
+// 拼音输入法开着时敲房间码：空格或数字会把敲下的字母选成汉字。房间码里不可能有汉字，
+// 所以提交的内容里没有字母数字时，换回组字时敲的字母；按数字选的词，那个数字本来也是房间码的一位。
+// 什么都没提交是按 Esc 取消了组字，照办
+export function imeCommit(committed: string, typed: string, key: string): string {
+  if (!committed || normalizeRoomCode(committed)) return committed;
+  return typed + (/^(?:Digit|Numpad)(\d)$/.exec(key)?.[1] ?? '');
+}
+
+// 真输入框透明地盖在六格上：粘贴、清洗、读屏都还是这一个框，六格只负责显示
+function RoomCodeCells(props: {
+  value: string;
+  onChange: (v: string) => void;
+  onEnter: (event: ReactKeyboardEvent<HTMLInputElement>) => void;
+  placeholder: string;
+}) {
+  // 组字期间框里放输入法的原样文本，不清洗：中途改写受控值会打断输入法。六格先显示其中的字母
+  const [composing, setComposing] = useState<string | null>(null);
+  const typed = useRef('');
+  const lastKey = useRef('');
+  const shown = composing === null ? props.value : normalizeRoomCode(composing);
+  return (
+    <span className="code-cells">
+      <input
+        value={composing ?? props.value}
+        onChange={(e) => (composing === null ? props.onChange(normalizeRoomCode(e.target.value)) : setComposing(e.target.value))}
+        onCompositionStart={(e) => {
+          typed.current = '';
+          setComposing(e.currentTarget.value);
+        }}
+        // Chrome 提交前会再发一次 data 为选中汉字的 update，不能让它冲掉敲下的字母
+        onCompositionUpdate={(e) => {
+          if (normalizeRoomCode(e.data)) typed.current = e.data;
+        }}
+        onCompositionEnd={(e) => {
+          const { value, selectionStart } = e.currentTarget;
+          const end = selectionStart ?? value.length;
+          const start = Math.max(0, end - e.data.length);
+          setComposing(null);
+          props.onChange(normalizeRoomCode(value.slice(0, start) + imeCommit(e.data, typed.current, lastKey.current) + value.slice(end)));
+        }}
+        onKeyDown={(e) => {
+          lastKey.current = e.nativeEvent.code;
+          props.onEnter(e);
+        }}
+        // 粘贴一整个房间码（或加入链接）就是换一个房间，不接在已填的几位后面
+        onPaste={(e) => {
+          const code = normalizeRoomCode(e.clipboardData.getData('text'));
+          if (code.length < 6) return;
+          e.preventDefault();
+          props.onChange(code);
+        }}
+        // 字是看不见的，光标只能在末尾，否则点到格子中间再敲会插进看不见的位置；全选照旧可以
+        onSelect={(e) => {
+          const el = e.currentTarget;
+          if (composing === null && el.selectionStart === el.selectionEnd && el.selectionEnd !== el.value.length) {
+            el.setSelectionRange(el.value.length, el.value.length);
+          }
+        }}
+        placeholder={props.placeholder}
+        autoCapitalize="characters"
+        autoComplete="off"
+        autoCorrect="off"
+        spellCheck={false}
+        enterKeyHint="go"
+      />
+      {Array.from({ length: 6 }, (_, i) => (
+        <span key={i} className={i === Math.min(shown.length, 5) ? 'cell next' : 'cell'} aria-hidden="true">
+          {shown[i]}
+        </span>
+      ))}
+    </span>
+  );
 }
 
 // 创建/加入房间之前的入口（不是房间内的大厅阶段）
@@ -82,20 +159,52 @@ export function EntryForm(props: {
       <div className="divider">{translate(props.locale, 'or')}</div>
       <label>
         {translate(props.locale, 'roomCode')}
-        <input
+        <RoomCodeCells
           value={props.roomCode}
-          onChange={(e) => props.setRoomCode(normalizeRoomCode(e.target.value))}
-          onKeyDown={onEnter}
+          onChange={props.setRoomCode}
+          onEnter={onEnter}
           placeholder={translate(props.locale, 'roomCodePlaceholder')}
-          autoCapitalize="characters"
-          autoComplete="off"
-          spellCheck={false}
-          enterKeyHint="go"
         />
       </label>
       <button className={joining ? 'primary' : 'ghost'} onClick={props.onJoin} disabled={!canJoin}>
         {translate(props.locale, 'joinRoom')}
       </button>
+    </div>
+  );
+}
+
+// 入口的开场：五个角色摊成一手牌，跟着设置里的牌面风格走；纯装饰，读屏跳过
+const HAND: Role[] = ['duke', 'assassin', 'captain', 'ambassador', 'contessa'];
+// 指针悬在哪张牌上，那张就在原来的层次上朝指针压下去，被别的牌挡着也照样倾斜，高光跟着指针走（见 style.css 的 .entry-slot）。
+// 读数取自牌位：牌位只摊扇形、不倾斜，offsetX/Y 已换算进它转过的坐标系，倾斜不会反过来干扰读数。触屏没有悬停，不跟。
+function tilt(e: ReactPointerEvent<HTMLSpanElement>) {
+  if (e.pointerType === 'touch') return;
+  const slot = e.currentTarget;
+  const clamp = (v: number) => Math.min(1, Math.max(0, v));
+  slot.style.setProperty('--px', String(clamp(e.nativeEvent.offsetX / slot.clientWidth)));
+  slot.style.setProperty('--py', String(clamp(e.nativeEvent.offsetY / slot.clientHeight)));
+}
+function untilt(e: ReactPointerEvent<HTMLSpanElement>) {
+  e.currentTarget.style.removeProperty('--px');
+  e.currentTarget.style.removeProperty('--py');
+}
+
+export function EntryHand({ locale }: { locale: Locale }) {
+  // 单击把一张牌抽出来放到最上层；再点它放回去，点别的牌就换那张
+  const [picked, setPicked] = useState<Role | null>(null);
+  return (
+    <div className="entry-hand" aria-hidden="true">
+      {HAND.map((role) => (
+        <span
+          key={role}
+          className={role === picked ? 'entry-slot picked' : 'entry-slot'}
+          onPointerMove={tilt}
+          onPointerLeave={untilt}
+          onClick={() => setPicked(role === picked ? null : role)}
+        >
+          <BigCard role={role} locale={locale} className="entry-card" />
+        </span>
+      ))}
     </div>
   );
 }

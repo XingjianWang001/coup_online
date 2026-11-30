@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeRoomCode } from './Entry.tsx';
+import { imeCommit, normalizeRoomCode } from './Entry.tsx';
 
 describe('normalizeRoomCode', () => {
   it('从聊天里复制来的空格和标点不占房间码的位数', () => {
@@ -14,5 +14,27 @@ describe('normalizeRoomCode', () => {
 
   it('只保留前 6 位', () => {
     expect(normalizeRoomCode('abcdefg')).toBe('ABCDEF');
+  });
+
+  it('全角字母数字按半角算', () => {
+    expect(normalizeRoomCode('ａｂ１２ｃｄ')).toBe('AB12CD');
+    expect(normalizeRoomCode('https://coup.example.com/？room＝ab12cd')).toBe('AB12CD');
+  });
+});
+
+describe('imeCommit', () => {
+  it('拼音组字被空格选成汉字时，换回敲下的字母', () => {
+    expect(imeCommit('阿布', "a'b", 'Space')).toBe("a'b");
+  });
+
+  it('按数字选词时，那个数字也算一位', () => {
+    expect(imeCommit('啊', 'a', 'Digit1')).toBe('a1');
+    expect(imeCommit('啊', 'a', 'Numpad3')).toBe('a3');
+  });
+
+  it('回车提交的字母、全角字母和 Esc 取消照原样', () => {
+    expect(imeCommit('ab', 'ab', 'Enter')).toBe('ab');
+    expect(imeCommit('ａｂ', 'ab', 'Space')).toBe('ａｂ');
+    expect(imeCommit('', 'ab', 'Escape')).toBe('');
   });
 });
