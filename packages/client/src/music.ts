@@ -103,8 +103,8 @@ export interface Music {
   setFinalDuel(on: boolean): void;
 }
 
-// 决战曲的母带约 -7.4 LUFS，牌局配器混出来约 -21.7 LUFS：压低约 14 dB 才一样响
-const DUEL_SONG_GAIN = 0.2;
+// 决战曲的母带约 -12.0 LUFS，牌局配器混出来约 -21.7 LUFS：压低约 10 dB 才一样响
+const DUEL_SONG_GAIN = 0.33;
 const DUEL_FADE_SECONDS = 2;
 
 // 浏览器要等用户第一次操作页面才允许出声：在此之前 AudioContext 停在 suspended，分轨照常载入、排好，第一次点按时一起响起
