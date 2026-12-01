@@ -2,6 +2,7 @@
 import type { LocaleStorage } from './localization.ts';
 import type { Session } from './session.ts';
 import manifest from './music/manifest.json';
+import duelSongUrl from './easter/rain-love-dj.mp3?url';
 
 // 背景音乐（CONTEXT.md）。./music/ 整个由 game-music-studio 的 `render.py game` 导出：各状态的增益与优先级以那里的 manifest 为准，这里不另抄。
 // 所有分轨从同一时刻起同步循环，换状态只调各分轨的增益。
@@ -46,15 +47,27 @@ export function musicStateFor(s: Session): MusicState {
   return (manifest.priority as MusicState[]).find((k) => holds[k]) ?? 'over';
 }
 
+// 决战曲（CONTEXT.md）：场上只剩两人、都只剩 1 点影响力，到牌局结束为止；
+// 决胜的是一场生死对质时，跟着它的舞台收起再停，和背景音乐换胜利曲是同一刻
+export function finalDuel(s: Session): boolean {
+  const state = s.publicState;
+  if (!state) return false;
+  if (state.phase === 'gameOver') return !!s.showdown?.suddenDeath;
+  const alive = state.players.filter((p) => p.alive);
+  return alive.length === 2 && alive.every((p) => p.handCount === 1);
+}
+
 // 音量与静音分开存：拖到 0 只记作静音，不覆盖之前的音量，取消静音时回到原来的音量
 export interface MusicSettings {
   volume: number; // 1–100
   muted: boolean;
+  duelSong: boolean; // 决战曲，默认关
 }
 
 const VOLUME_KEY = 'coup.musicVolume';
 const MUTED_KEY = 'coup.musicMuted';
-const DEFAULT_SETTINGS: MusicSettings = { volume: 50, muted: false };
+const DUEL_SONG_KEY = 'coup.duelSong';
+const DEFAULT_SETTINGS: MusicSettings = { volume: 50, muted: false, duelSong: false };
 
 export function loadMusicSettings(storage: LocaleStorage | null): MusicSettings {
   try {
@@ -62,6 +75,7 @@ export function loadMusicSettings(storage: LocaleStorage | null): MusicSettings 
     return {
       volume: Number.isInteger(volume) && volume >= 1 && volume <= 100 ? volume : DEFAULT_SETTINGS.volume,
       muted: storage?.getItem(MUTED_KEY) === '1',
+      duelSong: storage?.getItem(DUEL_SONG_KEY) === '1',
     };
   } catch {
     return DEFAULT_SETTINGS;
@@ -72,26 +86,34 @@ export function persistMusicSettings(storage: LocaleStorage | null, settings: Mu
   try {
     storage?.setItem(VOLUME_KEY, String(settings.volume));
     storage?.setItem(MUTED_KEY, settings.muted ? '1' : '0');
+    storage?.setItem(DUEL_SONG_KEY, settings.duelSong ? '1' : '0');
   } catch {
     // 存不进就只在这个页面生效
   }
 }
 
 // 滑块拖到 value；startVolume 是这次拖动（或聚焦）开始时的音量，拖到 0 时留着它
-export function slideVolume(startVolume: number, value: number): MusicSettings {
+export function slideVolume(startVolume: number, value: number): Pick<MusicSettings, 'volume' | 'muted'> {
   return value === 0 ? { volume: startVolume, muted: true } : { volume: value, muted: false };
 }
 
 export interface Music {
   setState(state: MusicState): void;
   setSettings(settings: MusicSettings): void;
+  setFinalDuel(on: boolean): void;
 }
+
+// 决战曲的母带约 -12.0 LUFS，牌局配器混出来约 -21.7 LUFS：压低约 10 dB 才一样响
+const DUEL_SONG_GAIN = 0.33;
+const DUEL_FADE_SECONDS = 2;
 
 // 浏览器要等用户第一次操作页面才允许出声：在此之前 AudioContext 停在 suspended，分轨照常载入、排好，第一次点按时一起响起
 export function createMusic(): Music {
   let ctx: AudioContext | null = null;
   let output: GainNode;
   let presence: GainNode;
+  let stems: GainNode; // 全部分轨的总线，决战曲放着时降到 0
+  let duelGain: GainNode;
   let origin = 0;
   const gains = {} as Record<Track, GainNode>;
   const buffers: Partial<Record<Track, AudioBuffer>> = {};
@@ -108,7 +130,11 @@ export function createMusic(): Music {
     compressor.ratio.value = 3;
     output = ctx.createGain();
     presence = ctx.createGain();
-    compressor.connect(output).connect(presence).connect(ctx.destination);
+    stems = ctx.createGain();
+    compressor.connect(stems).connect(output).connect(presence).connect(ctx.destination);
+    duelGain = ctx.createGain();
+    duelGain.gain.value = 0;
+    duelGain.connect(output); // 母带已经压过，不再进压缩器
     for (const track of TRACKS) {
       gains[track] = ctx.createGain();
       gains[track].gain.value = 0;
@@ -201,6 +227,51 @@ export function createMusic(): Music {
     current = wanted;
   }
 
+  // 决战曲盖过背景音乐：两边 2 s 交叉淡化，每次从头放、放完循环。分轨在底下照常换状态，淡回来时已是当时该有的配器。
+  // 只在开着它的时候下载；没下好之前背景音乐照常
+  let inDuel = false;
+  let duelBuffer: AudioBuffer | null = null;
+  let duelLoading = false;
+  let duelSource: AudioBufferSourceNode | null = null;
+  let duelPlaying = false;
+
+  async function loadDuelSong() {
+    if (duelLoading) return;
+    duelLoading = true;
+    try {
+      const response = await fetch(duelSongUrl, { priority: 'low' });
+      if (!response.ok) return;
+      duelBuffer = await context().decodeAudioData(await response.arrayBuffer());
+      applyDuel();
+    } catch {
+      // 放不了就只放背景音乐
+    }
+  }
+
+  function applyDuel() {
+    const on = inDuel && settings.duelSong && !!duelBuffer;
+    if (!ctx || on === duelPlaying) return;
+    const now = ctx.currentTime;
+    const fade = (param: AudioParam, to: number) => {
+      param.cancelScheduledValues(now);
+      param.setValueAtTime(param.value, now);
+      param.linearRampToValueAtTime(to, now + DUEL_FADE_SECONDS);
+    };
+    fade(stems.gain, on ? 0 : 1);
+    fade(duelGain.gain, on ? DUEL_SONG_GAIN : 0);
+    if (on) {
+      duelSource?.stop(now); // 上一次还在淡出的那条
+      duelSource = ctx.createBufferSource();
+      duelSource.buffer = duelBuffer;
+      duelSource.loop = true;
+      duelSource.connect(duelGain);
+      duelSource.start(now);
+    } else {
+      duelSource?.stop(now + DUEL_FADE_SECONDS);
+    }
+    duelPlaying = on;
+  }
+
   // 调音量时 50 ms 内跟上，拖得再快也没有咔嗒声
   function applySettings() {
     if (!ctx) return;
@@ -245,6 +316,12 @@ export function createMusic(): Music {
       settings = next;
       applySettings();
       if (!next.muted) void load();
+      if (!next.muted && next.duelSong) void loadDuelSong();
+      applyDuel();
+    },
+    setFinalDuel(on) {
+      inDuel = on;
+      applyDuel();
     },
   };
 }
