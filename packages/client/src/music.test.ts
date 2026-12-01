@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { MessageFlows } from '@coup/shared';
 import recorded from '@coup/shared/fixtures/message-flows.json';
 import { closeShowdown, initialSession, reduceSession, type Session } from './session.ts';
-import { loadMusicSettings, musicStateFor, persistMusicSettings, slideVolume } from './music.ts';
+import { finalDuel, loadMusicSettings, musicStateFor, persistMusicSettings, slideVolume } from './music.ts';
 import type { LocaleStorage } from './localization.ts';
 
 // 服务端真实推送的消息序列（见 session.test.ts 开头的说明）
@@ -74,6 +74,24 @@ describe('背景音乐的状态', () => {
   });
 });
 
+describe('决战曲', () => {
+  it('场上只剩两人、都只剩 1 点时响起，出局的人也听得到', () => {
+    expect(finalDuel(sessionAt('trio', 'a', 'b 翻开最后一张，出局', true))).toBe(false); // a 还有 2 点
+    expect(finalDuel(sessionAt('trio', 'a', 'a 不阻挡暗杀'))).toBe(false);
+    for (const viewer of ['a', 'b', 'c']) expect(finalDuel(sessionAt('trio', viewer, 'a 失去女伯爵'))).toBe(true);
+  });
+
+  it('决胜的生死对质舞台收起后才停', () => {
+    expect(finalDuel(sessionAt('trio', 'c', 'a 翻开队长，出局'))).toBe(true);
+    expect(finalDuel(sessionAt('trio', 'c', 'a 翻开队长，出局', true))).toBe(false);
+    expect(musicStateFor(sessionAt('trio', 'c', 'a 翻开队长，出局', true))).toBe('victory');
+  });
+
+  it('不是生死对质决出的胜负，牌局结束就停', () => {
+    expect(finalDuel(sessionAt('duel', 'a', 'b 翻开女伯爵，出局'))).toBe(false);
+  });
+});
+
 function memoryStorage(): LocaleStorage {
   const values = new Map<string, string>();
   return { getItem: (key) => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) };
@@ -82,15 +100,15 @@ function memoryStorage(): LocaleStorage {
 describe('背景音乐的音量', () => {
   it('默认开着、音量 50；存储被禁用时也一样', () => {
     const denied: LocaleStorage = { getItem: () => { throw new Error('denied'); }, setItem: () => { throw new Error('denied'); } };
-    expect(loadMusicSettings(memoryStorage())).toEqual({ volume: 50, muted: false });
-    expect(loadMusicSettings(denied)).toEqual({ volume: 50, muted: false });
-    expect(() => persistMusicSettings(denied, { volume: 20, muted: true })).not.toThrow();
+    expect(loadMusicSettings(memoryStorage())).toEqual({ volume: 50, muted: false, duelSong: false });
+    expect(loadMusicSettings(denied)).toEqual({ volume: 50, muted: false, duelSong: false });
+    expect(() => persistMusicSettings(denied, { volume: 20, muted: true, duelSong: true })).not.toThrow();
   });
 
   it('分开记住音量和静音，不认得的音量回到默认', () => {
     const storage = memoryStorage();
-    persistMusicSettings(storage, { volume: 20, muted: true });
-    expect(loadMusicSettings(storage)).toEqual({ volume: 20, muted: true });
+    persistMusicSettings(storage, { volume: 20, muted: true, duelSong: true });
+    expect(loadMusicSettings(storage)).toEqual({ volume: 20, muted: true, duelSong: true });
     storage.setItem('coup.musicVolume', '0');
     expect(loadMusicSettings(storage).volume).toBe(50);
   });

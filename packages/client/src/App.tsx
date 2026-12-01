@@ -5,7 +5,7 @@ import { estimateServerOffset } from './narration.ts';
 import { scheduleAutoDismiss } from './transient.ts';
 import { closeShowdown, dropMotion, initialSession, reduceSession, rejoinIntent, type Session } from './session.ts';
 import { loadCardStyle, persistCardStyle, preloadCardStyle, type CardStyle } from './cardStyle.ts';
-import { createMusic, loadMusicSettings, musicStateFor, persistMusicSettings, type MusicSettings } from './music.ts';
+import { createMusic, finalDuel, loadMusicSettings, musicStateFor, persistMusicSettings, type MusicSettings } from './music.ts';
 import { loadLocale, localizeServerError, persistLocale, translate, type Locale, type NoticeDescriptor } from './localization.ts';
 import type { Clock } from './clock.tsx';
 import { DealShowcase } from './DealShowcase.tsx';
@@ -153,6 +153,8 @@ export function App() {
   useEffect(() => music.setSettings(musicSettings), [musicSettings]);
   const musicState = musicStateFor(session);
   useEffect(() => music.setState(musicState), [musicState]);
+  const inFinalDuel = finalDuel(session);
+  useEffect(() => music.setFinalDuel(inFinalDuel), [inFinalDuel]);
 
   const showError = (error: TransientErrorState['error']) => {
     errorIdRef.current += 1;

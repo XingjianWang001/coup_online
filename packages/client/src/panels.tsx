@@ -145,9 +145,17 @@ function MusicOptions({ locale, music, onMusicChange }: Pick<SettingsProps, 'loc
           aria-valuetext={`${value}%`}
           onPointerDown={begin}
           onFocus={begin}
-          onChange={(event) => onMusicChange(slideVolume(startVolume.current, event.currentTarget.valueAsNumber))}
+          onChange={(event) => onMusicChange({ ...music, ...slideVolume(startVolume.current, event.currentTarget.valueAsNumber) })}
         />
       </div>
+      <label className="language-option">
+        <input
+          type="checkbox"
+          checked={music.duelSong}
+          onChange={(event) => onMusicChange({ ...music, duelSong: event.currentTarget.checked })}
+        />
+        <span>{translate(locale, 'duelSong')}</span>
+      </label>
     </fieldset>
   );
 }

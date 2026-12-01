@@ -1,7 +1,9 @@
-// ui-check 场景：设置里的背景音乐（喇叭 + 音量滑块）与致谢里的音乐素材。先截图再断言，在没有背景音乐的分支上也能截到改动前的样子。
+// ui-check 场景：设置里的背景音乐（喇叭 + 音量滑块 + 决战曲开关）与致谢里的音乐素材。先截图再断言，在没有背景音乐的分支上也能截到改动前的样子。
 // 用法：pnpm ui-check scripts/ui-check-music.mjs [截图目录]
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const mp3s = `performance.getEntriesByType('resource').filter((e) => /\\/assets\\/[\\w-]+\\.mp3$/.test(e.name) && e.responseEnd > 0).length`;
+const duelMp3 = `performance.getEntriesByType('resource').filter((e) => /rain-love-dj-[\\w-]+\\.mp3$/.test(e.name) && e.responseEnd > 0).length`;
+const duelBox = `document.querySelector('.music-options ~ .language-option input')`;
 const slider = (prop) => `document.querySelector('.music-volume')?.${prop}`;
 const muted = `document.querySelector('.music-mute')?.getAttribute('aria-pressed')`;
 const check = (ok, message) => {
@@ -42,6 +44,13 @@ export default async function musicScenario(ui) {
   await ui.evaluate(`document.querySelector('.music-mute').click()`);
   check((await ui.evaluate(slider('getAttribute("aria-valuetext")'))) === '30%', '取消静音没有回到拖动前的音量');
 
+  // 决战曲默认关、不下载；打开后才下载
+  check((await ui.evaluate(`${duelBox}?.checked`)) === false, '决战曲开关默认不是关的');
+  check((await ui.evaluate(duelMp3)) === 0, '决战曲没打开就下载了');
+  await ui.evaluate(`${duelBox}.click()`);
+  for (let i = 0; i < 100 && (await ui.evaluate(duelMp3)) < 1; i++) await sleep(100);
+  check((await ui.evaluate(duelMp3)) === 1, '打开决战曲后没有下载');
+
   // 静音后刷新：仍是静音，一条分轨都不下
   await ui.evaluate(`document.querySelector('.music-mute').click()`);
   await ui.goto('/');
@@ -50,4 +59,5 @@ export default async function musicScenario(ui) {
   check((await ui.evaluate(mp3s)) === 0, '静音时仍在下载分轨');
   await openSettings(ui);
   check((await ui.evaluate(muted)) === 'true' && (await ui.evaluate(slider('value'))) === '0', '刷新后没有记住静音');
+  check((await ui.evaluate(`${duelBox}?.checked`)) === true, '刷新后没有记住决战曲开关');
 }
