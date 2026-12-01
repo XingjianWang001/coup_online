@@ -198,25 +198,41 @@ io.on('connection', (socket) => {
   });
 });
 
+function newRoom(socket: Socket): Room {
+  if (socket.data.roomCode) throw new ClientError({ code: 'illegalIntent' });
+  return new Room(genCode(), '', repo, {
+    onBroadcast: (r, events) => publish(io, r, events),
+    onEmpty: (r) => rooms.delete(r.code),
+    // 发给整个房间（含发送者）：自己的座位也要亮起，且只在服务器接受后才亮
+    onReaction: (r, reaction) => io.to(r.code).emit('reaction', reaction),
+    onShowdownFocus: (r, focus) => io.to(r.code).emit('showdownFocus', focus),
+    // 写失败只打日志，不影响牌局
+    onGameSummary: (summary) => appendRecord('games.jsonl', summary).catch((error) => console.error('game summary write error', error)),
+  }, roomOptions);
+}
+
+// 入座成功后才占建房额度、登记房间：入座失败（昵称不合法等）不留下房间
+function openRoom(socket: Socket, room: Room, player: RoomPlayer): void {
+  reserveRoomCreation(clientAddress(socket.handshake), rooms.size);
+  rooms.set(room.code, room);
+  emitJoined(socket, room, player);
+  recordVisit(clientAddress(socket.handshake), { event: 'createRoom' });
+}
+
 function handleIntent(socket: Socket, raw: ClientIntent): void {
   switch (raw.type) {
     case 'createRoom': {
-      if (socket.data.roomCode) throw new ClientError({ code: 'illegalIntent' });
-      const code = genCode();
-      const room = new Room(code, '', repo, {
-        onBroadcast: (r, events) => publish(io, r, events),
-        onEmpty: (r) => rooms.delete(r.code),
-        // 发给整个房间（含发送者）：自己的座位也要亮起，且只在服务器接受后才亮
-        onReaction: (r, reaction) => io.to(r.code).emit('reaction', reaction),
-        onShowdownFocus: (r, focus) => io.to(r.code).emit('showdownFocus', focus),
-        // 写失败只打日志，不影响牌局
-        onGameSummary: (summary) => appendRecord('games.jsonl', summary).catch((error) => console.error('game summary write error', error)),
-      }, roomOptions);
-      const p = room.addPlayer(raw.name, socket.id);
-      reserveRoomCreation(clientAddress(socket.handshake), rooms.size);
-      rooms.set(code, room);
-      emitJoined(socket, room, p);
-      recordVisit(clientAddress(socket.handshake), { event: 'createRoom' });
+      const room = newRoom(socket);
+      openRoom(socket, room, room.addPlayer(raw.name, socket.id));
+      break;
+    }
+    // 单人模式（ADR 0017）：建房、坐满、开局一步完成，访问记一次建房加一次开局
+    case 'startSolo': {
+      const room = newRoom(socket);
+      const p = room.seatSolo(raw.name, socket.id, raw.seats, raw.strength);
+      openRoom(socket, room, p);
+      room.startGame(p.id, socket.id);
+      recordVisit(clientAddress(socket.handshake), { event: 'startGame' });
       break;
     }
     case 'joinRoom': {

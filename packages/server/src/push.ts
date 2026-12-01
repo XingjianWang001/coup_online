@@ -47,6 +47,7 @@ export function pushJoined(io: Pusher, room: Room, player: RoomPlayer, canStartT
     tunnelUrl: getTunnelUrl() ?? undefined,
     canStartTunnel,
     gameNumber: room.gameNumber,
+    solo: room.solo,
   });
   publish(io, room, []);
 }

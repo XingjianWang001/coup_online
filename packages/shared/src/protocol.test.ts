@@ -36,6 +36,7 @@ describe('client intent protocol', () => {
     });
     expect(parseClientIntent({ type: 'focusShowdownCard', slot: null })).toEqual({ type: 'focusShowdownCard', slot: null });
     expect(parseClientIntent({ type: 'resolveExchange', keepIds: ['a', 'b'] })).toEqual({ type: 'resolveExchange', keepIds: ['a', 'b'] });
+    expect(parseClientIntent({ type: 'startSolo', name: '你', seats: 6, strength: 'strong', extra: 1 })).toEqual({ type: 'startSolo', name: '你', seats: 6, strength: 'strong' });
   });
 
   it('reads a join without a valid source as one by Room Code, so older clients still join', () => {
@@ -54,6 +55,11 @@ describe('client intent protocol', () => {
     { type: 'chooseAction', action: 'steal', targetId: 7 },
     { type: 'block', role: 'king' },
     { type: 'setComputerStrength', playerId: 'c1', strength: 'godlike' },
+    { type: 'startSolo', name: '你', seats: 1, strength: 'standard' },
+    { type: 'startSolo', name: '你', seats: 7, strength: 'standard' },
+    { type: 'startSolo', name: '你', seats: 2.5, strength: 'standard' },
+    { type: 'startSolo', name: '你', seats: '4', strength: 'standard' },
+    { type: 'startSolo', name: '你', seats: 4, strength: 'godlike' },
     { type: 'revealShowdownCard' },
     { type: 'focusShowdownCard', slot: '0' },
     { type: 'focusShowdownCard', slot: -1 },

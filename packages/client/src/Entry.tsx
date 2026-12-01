@@ -1,7 +1,87 @@
 import { useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
-import { isValidNickname, type Role } from '@coup/shared';
+import { isValidNickname, MAX_PLAYERS, parseClientIntent, STRENGTHS, type Role, type Strength } from '@coup/shared';
 import { BigCard } from './icons.tsx';
 import { translate, type Locale } from './localization.ts';
+
+export type EntryView = 'menu' | 'solo' | 'multiplayer';
+
+// 入口菜单（CONTEXT.md「入口」）：经加入链接进来的人不经过这里
+export function EntryMenu(props: { locale: Locale; onView: (view: EntryView) => void; onSettings: () => void; onCredits: () => void }) {
+  return (
+    <div className="entry-form">
+      <button className="primary" onClick={() => props.onView('solo')}>{translate(props.locale, 'soloMode')}</button>
+      <button onClick={() => props.onView('multiplayer')}>{translate(props.locale, 'multiplayerMode')}</button>
+      <div className="entry-links">
+        <button className="entry-switch" onClick={props.onSettings}>{translate(props.locale, 'settings')}</button>
+        <button className="entry-switch" onClick={props.onCredits}>{translate(props.locale, 'credits')}</button>
+      </div>
+    </div>
+  );
+}
+
+export interface SoloChoice {
+  seats: number;
+  strength: Strength;
+}
+
+const SOLO_KEY = 'coup.solo';
+const SOLO_DEFAULT: SoloChoice = { seats: 4, strength: 'standard' };
+
+// 上次单人开局的人数和强度。存的值不合法（旧版本、手改过）或存储不可用时回到默认；校验借服务器认的同一份规则
+export function loadSoloChoice(storage: Storage | null): SoloChoice {
+  try {
+    const saved: unknown = JSON.parse(storage?.getItem(SOLO_KEY) ?? 'null');
+    const intent = parseClientIntent(saved && typeof saved === 'object' ? { ...saved, type: 'startSolo', name: '' } : null);
+    if (intent?.type === 'startSolo') return { seats: intent.seats, strength: intent.strength };
+  } catch {
+    // 读不到按没选过处理
+  }
+  return SOLO_DEFAULT;
+}
+
+export function saveSoloChoice(storage: Storage | null, choice: SoloChoice): void {
+  try {
+    storage?.setItem(SOLO_KEY, JSON.stringify(choice));
+  } catch {
+    // 写不进只是下次不记得
+  }
+}
+
+const SEAT_OPTIONS = Array.from({ length: MAX_PLAYERS - 1 }, (_, i) => i + 2);
+
+// 单人模式只问人数和全桌一个强度，不填昵称
+export function SoloForm(props: { locale: Locale; initial: SoloChoice; onStart: (choice: SoloChoice) => void; onBack: () => void }) {
+  const [seats, setSeats] = useState(props.initial.seats);
+  const [strength, setStrength] = useState(props.initial.strength);
+  return (
+    <div className="entry-form">
+      <fieldset className="entry-choice">
+        <legend>{translate(props.locale, 'soloSeats')}</legend>
+        <div className="segmented entry-seats">
+          {SEAT_OPTIONS.map((n) => (
+            <button key={n} className={seats === n ? 'selected' : ''} aria-pressed={seats === n} onClick={() => setSeats(n)}>
+              {n}
+            </button>
+          ))}
+        </div>
+      </fieldset>
+      <fieldset className="entry-choice">
+        <legend>{translate(props.locale, 'soloStrength')}</legend>
+        <div className="segmented">
+          {STRENGTHS.map((option) => (
+            <button key={option} className={strength === option ? 'selected' : ''} aria-pressed={strength === option} onClick={() => setStrength(option)}>
+              {translate(props.locale, option === 'strong' ? 'strongStrength' : 'standardStrength')}
+            </button>
+          ))}
+        </div>
+      </fieldset>
+      <button className="primary" onClick={() => props.onStart({ seats, strength })}>
+        {translate(props.locale, 'startGame')}
+      </button>
+      <button className="entry-switch" onClick={props.onBack}>{translate(props.locale, 'back')}</button>
+    </div>
+  );
+}
 
 // 房间码输入的清洗：全角字母数字先转半角（中文输入法和聊天里常见），粘贴整条加入链接时取出 room 参数，
 // 其余只留字母数字（从聊天里复制常带空格），转大写后截到 6 位
@@ -96,6 +176,7 @@ export function EntryForm(props: {
   locale: Locale;
   /** 加入链接带来的房间码：入口只给「加入这个房间」一条路，改为创建新房间收成一个文字按钮 */
   invite: string | null;
+  onBack: () => void;
 }) {
   const [invited, setInvited] = useState(() => props.invite?.length === 6 && props.roomCode === props.invite);
   const canCreate = isValidNickname(props.name);
@@ -169,6 +250,7 @@ export function EntryForm(props: {
       <button className={joining ? 'primary' : 'ghost'} onClick={props.onJoin} disabled={!canJoin}>
         {translate(props.locale, 'joinRoom')}
       </button>
+      <button className="entry-switch" onClick={props.onBack}>{translate(props.locale, 'back')}</button>
     </div>
   );
 }
