@@ -19,6 +19,8 @@ export default async function roomCodeScenario(ui) {
 
   await ui.cdp('Emulation.setFocusEmulationEnabled', { enabled: true });
   await ui.goto('/');
+  await ui.waitFor('.entry-form');
+  await ui.click('^(多人|Multiplayer)$', '.entry-form');
   await ui.waitFor(input);
   await ui.evaluate(`document.querySelector(${JSON.stringify(input)}).focus()`);
 

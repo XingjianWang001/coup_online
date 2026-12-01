@@ -1,4 +1,4 @@
-import { ACTION_CLAIM, ROLE_ORDER, type ActionType, type GameEvent, type PublicState, type PrivateState, type Role, type Card } from '@coup/engine';
+import { ACTION_CLAIM, MAX_PLAYERS, ROLE_ORDER, type ActionType, type GameEvent, type PublicState, type PrivateState, type Role, type Card } from '@coup/engine';
 
 // 两端都按同一份时长行事：服务器据此计时、限流，客户端据此写规则说明、排动画、设冷却。改这里两端一起生效
 export const ACTION_TIMEOUT_MS = 60_000;
@@ -27,6 +27,8 @@ export type ClientIntent =
   | { type: 'createRoom'; name: string }
   // via：经加入链接还是手输房间码进房，只用于记访问（ADR 0015）。缺省或不认识时按房间码算，旧客户端照常进房
   | { type: 'joinRoom'; roomCode: string; name: string; playerId?: string; secret?: string; via?: 'link' | 'code' }
+  // 单人模式一步开局（ADR 0017）：seats 含自己，全桌电脑玩家同一强度
+  | { type: 'startSolo'; name: string; seats: number; strength: Strength }
   | { type: 'startTunnel' }
   | { type: 'startGame' }
   | { type: 'rematch' }
@@ -93,6 +95,12 @@ export function parseClientIntent(raw: unknown): ClientIntent | null {
       return isString(r.roomCode) && isString(r.name) && isOptionalString(r.playerId) && isOptionalString(r.secret)
         ? { type: 'joinRoom', roomCode: r.roomCode, name: r.name, playerId: r.playerId, secret: r.secret, via: r.via === 'link' ? 'link' : 'code' }
         : null;
+    case 'startSolo': {
+      const seats = r.seats;
+      return isString(r.name) && typeof seats === 'number' && Number.isInteger(seats) && seats >= 2 && seats <= MAX_PLAYERS && isStrength(r.strength)
+        ? { type: 'startSolo', name: r.name, seats, strength: r.strength }
+        : null;
+    }
     case 'removeComputer':
       return isString(r.playerId) ? { type: 'removeComputer', playerId: r.playerId } : null;
     case 'setComputerStrength':
@@ -175,7 +183,8 @@ export function parseServerError(value: unknown): ServerError {
 
 // 服务器 → 客户端 的消息
 export type ServerMessage =
-  | { type: 'joined'; roomCode: string; playerId: string; secret: string; players: LobbyPlayer[]; hostId: string; tunnelUrl?: string; canStartTunnel: boolean; gameNumber: number }
+  // solo：单人模式的房间（ADR 0017），客户端不显示房间码和加入链接
+  | { type: 'joined'; roomCode: string; playerId: string; secret: string; players: LobbyPlayer[]; hostId: string; tunnelUrl?: string; canStartTunnel: boolean; gameNumber: number; solo: boolean }
   | { type: 'tunnelUrl'; url: string | null } // null：隧道已断开，之前的链接失效
   | { type: 'lobby'; players: LobbyPlayer[]; hostId: string }
   // gameNumber：房间里第几局（尚未开局为 0），重连时据此判断离线期间是否已换了一局

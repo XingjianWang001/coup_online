@@ -153,6 +153,8 @@ export class Room {
   gameNumber = 0;
   // 上局获胜者：记在房间而非牌局里，因为再来一局会清掉牌局
   previousWinnerId: string | null = null;
+  // 单人模式（ADR 0017）：不对外，谁也加入不了；再来一局不回大厅阶段，直接开下一局
+  solo = false;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private computerTimers = new Map<string, ReturnType<typeof setTimeout>>();
   // 电脑还没发出的表态和对质时的对准。speechTimers 说的是眼前的事，换阶段或换行动者就清掉；
@@ -212,11 +214,24 @@ export class Room {
     if (this.players.size >= MAX_PLAYERS) {
       throw new ClientError({ code: 'roomFull', params: { maximum: MAX_PLAYERS } });
     }
+    this.seatComputer('standard');
+    this.events.onBroadcast(this, []);
+  }
+
+  private seatComputer(strength: Strength): void {
     const taken = new Set([...this.players.values()].map((p) => p.name));
     const name = COMPUTER_NAMES.find((n) => !taken.has(n))!;
-    const p: RoomPlayer = { id: genId(), secret: genSecret(), name, socketId: '', connected: false, isComputer: true, strength: 'standard' };
+    const p: RoomPlayer = { id: genId(), secret: genSecret(), name, socketId: '', connected: false, isComputer: true, strength };
     this.players.set(p.id, p);
-    this.events.onBroadcast(this, []);
+  }
+
+  // 单人模式：在新房间里入座真人，按人数（含自己，已由 parseClientIntent 限在 2～MAX_PLAYERS）坐满同一强度的电脑玩家。
+  // 不推送：传输层先给这条连接 joined，再开局，客户端一路收到的都是开局的消息
+  seatSolo(name: string, socketId: string, seats: number, strength: Strength): RoomPlayer {
+    const p = this.addPlayer(name, socketId);
+    for (let i = 1; i < seats; i++) this.seatComputer(strength);
+    this.solo = true;
+    return p;
   }
 
   removeComputer(playerId: string, socketId: string, computerId: string): void {
@@ -248,6 +263,9 @@ export class Room {
   addPlayer(name: string, socketId: string, reconnect?: { id: string; secret: string }): RoomPlayer {
     const returning = reconnect ? this.players.get(reconnect.id) : undefined;
     const existing = returning && returning.secret === reconnect?.secret ? returning : undefined;
+    // 单人模式：不认识的连接一律当作房间不存在；真人的名字就是开局时的「你」，重连带来的昵称不管
+    if (this.solo && !existing) throw new ClientError({ code: 'roomNotFound' });
+    if (this.solo && existing) name = existing.name;
     // An authenticated returning seat may keep a nickname admitted under the old limit.
     const keepsLegacyName = existing && typeof name === 'string' && name.length <= 32 && existing.name === name.trim();
     if (!isValidNickname(name) && !keepsLegacyName) {
@@ -358,7 +376,8 @@ export class Room {
     if (!this.game || this.humansStillPlaying()) throw new ClientError({ code: 'illegalIntent' });
     if (playerId !== this.hostId) throw new ClientError({ code: 'hostOnly' });
     this.returnToLobby();
-    this.events.onBroadcast(this, []);
+    if (this.solo) this.startGame(playerId, socketId);
+    else this.events.onBroadcast(this, []);
   }
 
   private returnToLobby(): void {
@@ -839,6 +858,7 @@ export class Room {
     const tier: Tier = this.humansStillPlaying() ? 'busy' : humanPresent && (!this.game || this.game.phase === 'gameOver') ? 'waiting' : 'idle';
     return {
       code: this.code,
+      solo: this.solo,
       phase: this.game?.phase ?? 'lobby',
       tier,
       hostId: this.hostId,

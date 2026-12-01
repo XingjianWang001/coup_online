@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { Fragment, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { coinLegend, roleDescription, roleName, ROLES, rulesFor, type RuleLevel } from './rules.ts';
 import { useModalDialog } from './dialog.ts';
 import { CARD_STYLES, type CardStyle } from './cardStyle.ts';
@@ -17,45 +17,51 @@ interface SettingsProps {
 }
 
 export function SettingsPanel(props: SettingsProps) {
-  const [showCredits, setShowCredits] = useState(false);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
-  const creditsButtonRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const close = showCredits ? () => setShowCredits(false) : props.onClose;
-  useModalDialog(close, dialogRef, closeButtonRef);
-
-  const previousView = useRef(showCredits);
-  useLayoutEffect(() => {
-    if (previousView.current !== showCredits) {
-      (showCredits ? closeButtonRef : creditsButtonRef).current?.focus();
-      previousView.current = showCredits;
-    }
-  }, [showCredits]);
+  useModalDialog(props.onClose, dialogRef, closeButtonRef);
 
   return (
     <dialog
       ref={dialogRef}
       className="overlay settings-overlay"
       aria-labelledby="settings-title"
-      onClick={(event) => event.target === event.currentTarget && close()}
+      onClick={(event) => event.target === event.currentTarget && props.onClose()}
     >
       <div className="panel settings-panel">
         <div className="panel-heading">
-          <h2 id="settings-title">{translate(props.locale, showCredits ? 'credits' : 'settingsTitle')}</h2>
-          <button ref={closeButtonRef} className="ghost" onClick={close}>
-            {translate(props.locale, showCredits ? 'backToSettings' : 'closeSettings')}
+          <h2 id="settings-title">{translate(props.locale, 'settingsTitle')}</h2>
+          <button ref={closeButtonRef} className="ghost" onClick={props.onClose}>
+            {translate(props.locale, 'closeSettings')}
           </button>
         </div>
-        {showCredits ? (
-          <CreditsList key={props.locale} locale={props.locale} />
-        ) : (
-          <>
-            <SettingsOptions {...props} />
-            <button ref={creditsButtonRef} onClick={() => setShowCredits(true)}>
-              {translate(props.locale, 'credits')}
-            </button>
-          </>
-        )}
+        <SettingsOptions {...props} />
+      </div>
+    </dialog>
+  );
+}
+
+// 制作人员只从入口打开（CONTEXT.md），和设置共用一种面板
+export function CreditsPanel({ locale, onClose }: { locale: Locale; onClose: () => void }) {
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  useModalDialog(onClose, dialogRef, closeButtonRef);
+
+  return (
+    <dialog
+      ref={dialogRef}
+      className="overlay settings-overlay"
+      aria-labelledby="credits-title"
+      onClick={(event) => event.target === event.currentTarget && onClose()}
+    >
+      <div className="panel settings-panel">
+        <div className="panel-heading">
+          <h2 id="credits-title">{translate(locale, 'credits')}</h2>
+          <button ref={closeButtonRef} className="ghost" onClick={onClose}>
+            {translate(locale, 'close')}
+          </button>
+        </div>
+        <CreditsList key={locale} locale={locale} />
       </div>
     </dialog>
   );
@@ -196,7 +202,8 @@ function SettingsOptions(props: SettingsProps) {
   );
 }
 
-export function LeaveConfirmation(props: { locale: Locale; onConfirm: () => void; onClose: () => void }) {
+// 单人模式只有牌局可离开，说「离开牌局」（CONTEXT.md「离开房间」）
+export function LeaveConfirmation(props: { locale: Locale; solo: boolean; onConfirm: () => void; onClose: () => void }) {
   const cancelButtonRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
   useModalDialog(props.onClose, dialogRef, cancelButtonRef);
@@ -206,13 +213,13 @@ export function LeaveConfirmation(props: { locale: Locale; onConfirm: () => void
       ref={dialogRef}
       className="overlay"
       role="alertdialog"
-      aria-label={translate(props.locale, 'leaveRoom')}
+      aria-label={translate(props.locale, props.solo ? 'leaveGame' : 'leaveRoom')}
       aria-describedby="leave-confirmation-description"
       onClick={(event) => event.target === event.currentTarget && props.onClose()}
     >
       <div className="panel">
-        <p id="leave-confirmation-description">{translate(props.locale, 'leaveConfirmation')}</p>
-        <button onClick={props.onConfirm}>{translate(props.locale, 'confirmLeave')}</button>
+        <p id="leave-confirmation-description">{translate(props.locale, props.solo ? 'leaveGameConfirmation' : 'leaveConfirmation')}</p>
+        <button onClick={props.onConfirm}>{translate(props.locale, props.solo ? 'confirmLeaveGame' : 'confirmLeave')}</button>
         <button ref={cancelButtonRef} className="ghost" onClick={props.onClose}>
           {translate(props.locale, 'cancel')}
         </button>
