@@ -427,10 +427,30 @@ input:focus-visible {
   }
   .entry-slot:hover .entry-card::after { opacity: 1; }
 }
-.entry-form,
+/* 入场动画挂在表单外层：菜单、单人、多人之间切页时表单整块换掉，挂在表单上会每次都空等 550ms 再浮上来 */
+.entry-stage,
 .app--entry .filing {
   animation: form-rise 500ms cubic-bezier(0.16, 1, 0.3, 1) 550ms backwards;
 }
+/* 切页（App.tsx switchEntryView）：表单框随新一页的高度伸缩，旧页淡出、新页淡入，备案跟着滑到位。
+   页面变短时浏览器会把滚动位置夹回去，标题和牌堆也得作为整页一块滑回原位，不能留在实时画面里一帧跳过去。
+   整段 300ms，与入口其余动效同一条 expo 缓出 */
+:root { view-transition-name: none; }
+.app--entry { view-transition-name: entry-page; }
+.entry-stage { view-transition-name: entry-stage; }
+.app--entry .filing { view-transition-name: entry-filing; }
+::view-transition { pointer-events: none; }
+::view-transition-group(*),
+::view-transition-old(*),
+::view-transition-new(*) {
+  animation-duration: 300ms;
+  animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+}
+/* 旧页先退，新页的字不和旧页的叠成一团 */
+::view-transition-old(entry-stage) { animation-duration: 120ms; }
+/* 整页除表单外前后一样，只滑不淡：旧快照滚出视口的部分会被裁掉，两张叠着淡会把标题和牌堆叠出重影 */
+::view-transition-old(entry-page) { display: none; }
+::view-transition-new(entry-page) { animation: none; }
 @keyframes form-rise {
   from { opacity: 0; translate: 0 12px; }
 }
@@ -505,9 +525,17 @@ input:focus-visible {
   .entry-slot:hover { --tilt: 0deg; }
   .app--entry h1 { animation: fade-in 240ms linear backwards; }
   .entry-hand { animation: fade-in 240ms linear 120ms backwards; }
-  .entry-form,
+  .entry-stage,
   .app--entry .filing { animation: fade-in 240ms linear 240ms backwards; }
+  /* 切页不伸缩、不滑动，只留新旧两页的淡入淡出 */
+  ::view-transition-group(*) { animation: none; }
 }
+/* 离开房间回到入口：点灯只在打开页面时播一次，回来时整页一起淡入，菜单不用再等一秒 */
+.app--entry-return h1,
+.app--entry-return .entry-hand,
+.app--entry-return .entry-stage,
+.app--entry-return .filing { animation: fade-in 200ms ease-out backwards; }
+.app--entry-return .entry-slot { animation: none; }
 
 .entry-form button {
   width: 100%;
@@ -540,6 +568,41 @@ input:focus-visible {
   color: var(--text);
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+
+/* 菜单底部的设置、制作人员：不常用，退成一行文字按钮 */
+.entry-links {
+  display: flex;
+  justify-content: center;
+}
+
+.entry-links button.entry-switch {
+  width: auto;
+}
+
+/* 单人设置页的选项：标签和输入框的一样（14px 灰绿字在上），切换用规则中心那种全尺寸分段 */
+.entry-choice {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.entry-choice legend {
+  padding: 0 0 var(--sp-2);
+  font-size: 14px;
+  color: var(--text-2);
+}
+
+.entry-form .segmented {
+  display: grid;
+  gap: var(--sp-1);
+  padding: var(--sp-1);
+}
+
+.entry-form .entry-seats {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  font-variant-numeric: tabular-nums;
 }
 
 .filing {

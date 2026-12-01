@@ -67,7 +67,7 @@ function roomHtml(room) {
   }).join('');
   const g = room.game;
   return `<details class="room" data-code="${esc(room.code)}"${open.has(room.code) ? ' open' : ''}>
-    <summary><span class="code">${esc(room.code)}</span>
+    <summary><span class="code">${esc(room.code)}</span>${room.solo ? '<span>单人</span>' : ''}
       <span>${esc(PHASE[room.phase] ?? room.phase)}</span>
       <span class="tier-${esc(room.tier)}">${esc(TIER[room.tier] ?? room.tier)}</span>
       <span>第 ${esc(room.gameNumber)} 局</span><span>${roster || '—'}</span></summary>

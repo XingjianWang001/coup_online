@@ -70,6 +70,7 @@ function InviteLink(props: {
 
 interface RoomViewProps {
   roomCode: string;
+  solo: boolean;
   hostId: string;
   me: string | undefined;
   players: LobbyPlayer[];
@@ -99,6 +100,8 @@ export function RoomView(props: RoomViewProps) {
   const { publicState, me } = props;
   // 与服务器 canStartTunnel 认的本机页面一致（server/src/tunnel.ts）
   const isLocal = ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
+  // 单人模式没有大厅阶段：开局前那一刻（joined 和开局的消息之间）什么都不画，不闪出房间码
+  if (!publicState && props.solo) return <div className="room" />;
   if (!publicState) {
     return (
       <div className="room">

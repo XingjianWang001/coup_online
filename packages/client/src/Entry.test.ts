@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { imeCommit, normalizeRoomCode } from './Entry.tsx';
+import { imeCommit, loadSoloChoice, normalizeRoomCode, saveSoloChoice } from './Entry.tsx';
 
 describe('normalizeRoomCode', () => {
   it('从聊天里复制来的空格和标点不占房间码的位数', () => {
@@ -36,5 +36,28 @@ describe('imeCommit', () => {
     expect(imeCommit('ab', 'ab', 'Enter')).toBe('ab');
     expect(imeCommit('ａｂ', 'ab', 'Space')).toBe('ａｂ');
     expect(imeCommit('', 'ab', 'Escape')).toBe('');
+  });
+});
+
+describe('单人模式记住上次的人数和强度', () => {
+  const memory = () => {
+    const items = new Map<string, string>();
+    return { getItem: (k: string) => items.get(k) ?? null, setItem: (k: string, v: string) => void items.set(k, v) } as Storage;
+  };
+
+  it('存了就按存的来，没存或存储不可用时默认 4 人、普通', () => {
+    const storage = memory();
+    expect(loadSoloChoice(storage)).toEqual({ seats: 4, strength: 'standard' });
+    saveSoloChoice(storage, { seats: 6, strength: 'strong' });
+    expect(loadSoloChoice(storage)).toEqual({ seats: 6, strength: 'strong' });
+    expect(loadSoloChoice(null)).toEqual({ seats: 4, strength: 'standard' });
+  });
+
+  it('存的值不合法时回到默认', () => {
+    const storage = memory();
+    for (const raw of ['{', '7', JSON.stringify({ seats: 9, strength: 'strong' }), JSON.stringify({ seats: 3, strength: 'godlike' })]) {
+      storage.setItem('coup.solo', raw);
+      expect(loadSoloChoice(storage), raw).toEqual({ seats: 4, strength: 'standard' });
+    }
   });
 });

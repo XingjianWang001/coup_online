@@ -45,6 +45,7 @@ export interface Session {
   tunnelUrl: string | null;
   canStartTunnel: boolean;
   tunnelLoading: boolean;
+  solo: boolean; // 单人模式（ADR 0017）：不显示房间码和加入链接
   gameNumber: number; // 记录属于房间里的第几局
   selectedAction: ActionType | null;
   // 下一份手牌到达时要展示的发牌类型
@@ -71,6 +72,7 @@ export const initialSession: Session = {
   tunnelUrl: null,
   canStartTunnel: false,
   tunnelLoading: false,
+  solo: false,
   gameNumber: 0,
   selectedAction: null,
   awaitingShowcase: null,
@@ -103,6 +105,7 @@ export function reduceSession(s: Session, msg: ServerMessage, now: number): Sess
         players: msg.players,
         tunnelUrl: msg.tunnelUrl ?? null,
         canStartTunnel: msg.canStartTunnel,
+        solo: msg.solo,
       };
     case 'lobby':
       // 服务器只在大厅阶段发送 lobby：再来一局后清掉上一局的牌桌。

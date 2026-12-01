@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { parseServerError, type ActionType, type ServerError } from '@coup/shared';
 import { clearIdentity, clearRoomCode, connect, loadIdentity, loadRoomCode, onMessage, saveIdentity, saveRoomCode, send, type ServerMessage } from './socket.ts';
 import { estimateServerOffset } from './narration.ts';
@@ -9,8 +10,8 @@ import { createMusic, finalDuel, loadMusicSettings, musicStateFor, persistMusicS
 import { loadLocale, localizeServerError, persistLocale, translate, type Locale, type NoticeDescriptor } from './localization.ts';
 import type { Clock } from './clock.tsx';
 import { DealShowcase } from './DealShowcase.tsx';
-import { EntryForm, EntryHand, FilingFooter, normalizeRoomCode, type Filing } from './Entry.tsx';
-import { LeaveConfirmation, RulesPanel, SettingsPanel } from './panels.tsx';
+import { EntryForm, EntryHand, EntryMenu, FilingFooter, loadSoloChoice, normalizeRoomCode, saveSoloChoice, SoloForm, type EntryView, type Filing, type SoloChoice } from './Entry.tsx';
+import { CreditsPanel, LeaveConfirmation, RulesPanel, SettingsPanel } from './panels.tsx';
 import { RoomView, TransientMessage, type LatestReaction, type ReactionBubble, type TransientNoticeState } from './RoomView.tsx';
 import { ExchangeStage, LossStage, ShowdownStage } from './ShowdownStage.tsx';
 
@@ -20,7 +21,7 @@ const NOTICE_GAP_MS = 300;
 interface TransientErrorState {
   id: number;
   // 离开房间/座位被接管不是服务器错误，但与错误共用同一条红色提示。
-  error: ServerError | { notice: 'leftRoomNotice' | 'replacedRoomNotice' };
+  error: ServerError | { notice: 'leftRoomNotice' | 'leftGameNotice' | 'replacedRoomNotice' };
 }
 
 type SessionAction = { msg: ServerMessage; now: number } | { patch: Partial<Session> } | { closeShowdown: true } | { dropMotion: number };
@@ -92,11 +93,18 @@ export function App() {
     tunnelUrl,
     canStartTunnel,
     tunnelLoading,
+    solo,
     selectedAction,
     showcase,
     showdown,
     motions,
   } = session;
+  // 收到 left 时会话已清空，提示用哪种说法、回哪一页要看离开前是不是单人模式
+  const soloRef = useRef(solo);
+  soloRef.current = solo;
+  // 进过房间之后再回入口，不重播入口的点灯
+  const enteredRoom = useRef(false);
+  if (joined) enteredRoom.current = true;
   const setSelectedAction = useCallback((a: ActionType | null) => dispatchSession({ patch: { selectedAction: a } }), []);
   const [error, setError] = useState<TransientErrorState | null>(null);
   const errorIdRef = useRef(0);
@@ -118,10 +126,19 @@ export function App() {
   }, []);
   const [showRules, setShowRules] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const [showCredits, setShowCredits] = useState(false);
+  const [entryView, setEntryView] = useState<EntryView>(pendingLinkRoom ? 'multiplayer' : 'menu');
+  // 入口几页之间切换：表单换成新的一页、高度和下面的备案一起滑到位，不硬跳。
+  // 不支持视图过渡的浏览器直接换页
+  const switchEntryView = (view: EntryView) => {
+    if (!document.startViewTransition) return setEntryView(view);
+    document.startViewTransition(() => flushSync(() => setEntryView(view)));
+  };
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [serverOffsetMs, setServerOffsetMs] = useState<number | null>(null);
   const closeRules = useCallback(() => setShowRules(false), []);
   const closeSettings = useCallback(() => setShowSettings(false), []);
+  const closeCredits = useCallback(() => setShowCredits(false), []);
   const closeLeaveConfirmation = useCallback(() => setConfirmLeave(false), []);
   const closeShowcase = useCallback(() => dispatchSession({ patch: { showcase: null } }), []);
   const finishShowdown = useCallback(() => dispatchSession({ closeShowdown: true }), []);
@@ -221,7 +238,9 @@ export function App() {
           setError(null);
           break;
         case 'left':
-          showError({ notice: msg.reason === 'replaced' ? 'replacedRoomNotice' : 'leftRoomNotice' });
+          showError({ notice: msg.reason === 'replaced' ? 'replacedRoomNotice' : soloRef.current ? 'leftGameNotice' : 'leftRoomNotice' });
+          // 离开房间后回到进房前的那一页：单人模式回菜单，多人模式回创建/加入表单
+          if (soloRef.current) setEntryView('menu');
           replaced = msg.reason === 'replaced';
           // 被其他标签页接管时，localStorage 里的身份属于新标签页，不能清掉。
           if (msg.reason === 'left') {
@@ -306,6 +325,13 @@ export function App() {
     send(socket, { type: 'createRoom', name });
   }
 
+  // 单人模式的名字按开局时的界面语言取，之后换语言不改（CONTEXT.md「单人模式」）
+  function startSolo(choice: SoloChoice) {
+    setError(null);
+    saveSoloChoice(browserStorage(), choice);
+    send(socket, { type: 'startSolo', name: translate(locale, 'soloName'), ...choice });
+  }
+
   function joinRoom() {
     setError(null);
     send(socket, {
@@ -359,20 +385,23 @@ export function App() {
   }, [cardStyle, site.cardStyles]);
 
   return (
-    <div className={joined ? 'app' : 'app app--entry'}>
+    <div className={joined ? 'app' : enteredRoom.current ? 'app app--entry app--entry-return' : 'app app--entry'}>
       <header className="header">
         <h1>{translate(locale, 'appTitle')}</h1>
         <div className="header-actions">
           <button className="ghost" onClick={() => setShowRules((v) => !v)}>
             {translate(locale, showRules ? 'closeRules' : 'rules')}
           </button>
-          <button className="ghost" onClick={() => setShowSettings(true)}>
-            {translate(locale, 'settings')}
-          </button>
+          {/* 入口的设置在菜单里 */}
           {joined && (
-            <button className="ghost" onClick={requestLeave}>
-              {translate(locale, 'leaveRoom')}
-            </button>
+            <>
+              <button className="ghost" onClick={() => setShowSettings(true)}>
+                {translate(locale, 'settings')}
+              </button>
+              <button className="ghost" onClick={requestLeave}>
+                {translate(locale, solo ? 'leaveGame' : 'leaveRoom')}
+              </button>
+            </>
           )}
         </div>
       </header>
@@ -391,8 +420,10 @@ export function App() {
         />
       )}
 
+      {showCredits && <CreditsPanel locale={locale} onClose={closeCredits} />}
+
       {confirmLeave && (
-        <LeaveConfirmation locale={locale} onConfirm={leaveRoom} onClose={closeLeaveConfirmation} />
+        <LeaveConfirmation locale={locale} solo={solo} onConfirm={leaveRoom} onClose={closeLeaveConfirmation} />
       )}
 
       {showcase && (
@@ -452,21 +483,34 @@ export function App() {
       {!joined ? (
         <>
           <EntryHand locale={locale} />
-          <EntryForm
-            name={name}
-            setName={setName}
-            roomCode={roomCode}
-            setRoomCode={setRoomCode}
-            onCreate={createRoom}
-            onJoin={joinRoom}
-            locale={locale}
-            invite={pendingLinkRoom}
-          />
+          {/* 入场动画挂在这一层：只在进入口时播，切页不重播 */}
+          <div className="entry-stage">
+            {entryView === 'menu' && (
+              <EntryMenu locale={locale} onView={switchEntryView} onSettings={() => setShowSettings(true)} onCredits={() => setShowCredits(true)} />
+            )}
+            {entryView === 'solo' && (
+              <SoloForm locale={locale} initial={loadSoloChoice(browserStorage())} onStart={startSolo} onBack={() => switchEntryView('menu')} />
+            )}
+            {entryView === 'multiplayer' && (
+              <EntryForm
+                name={name}
+                setName={setName}
+                roomCode={roomCode}
+                setRoomCode={setRoomCode}
+                onCreate={createRoom}
+                onJoin={joinRoom}
+                locale={locale}
+                invite={pendingLinkRoom}
+                onBack={() => switchEntryView('menu')}
+              />
+            )}
+          </div>
           <FilingFooter filing={site.filing} />
         </>
       ) : (
         <RoomView
           roomCode={joined}
+          solo={solo}
           hostId={hostId}
           me={me}
           players={players}
