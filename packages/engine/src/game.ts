@@ -237,29 +237,23 @@ export function createGame(
     alive: true,
   }));
 
+  // 从牌堆里按角色取出这几张
+  const take = (roles: Role[]) =>
+    roles.map((r) => {
+      const idx = deck.findIndex((c) => c.role === r);
+      if (idx < 0) throw new Error(`deck 中 ${r} 不足`);
+      return deck.splice(idx, 1)[0];
+    });
+
   if (options.hands) {
-    for (const ps of playerStates) {
-      const roles = options.hands[ps.id] ?? [];
-      for (const r of roles) {
-        const idx = deck.findIndex((c) => c.role === r);
-        if (idx < 0) throw new Error(`deck 中 ${r} 不足`);
-        ps.hand.push(deck.splice(idx, 1)[0]);
-      }
-    }
+    for (const ps of playerStates) ps.hand.push(...take(options.hands[ps.id] ?? []));
   } else {
     for (let i = 0; i < START_CARDS; i++) {
       for (const ps of playerStates) ps.hand.push(deck.pop()!);
     }
   }
 
-  if (options.deck) {
-    const top = options.deck.map((r) => {
-      const idx = deck.findIndex((c) => c.role === r);
-      if (idx < 0) throw new Error(`deck 中 ${r} 不足`);
-      return deck.splice(idx, 1)[0];
-    });
-    deck = [...deck, ...top.reverse()]; // draw 从数组末尾摸
-  }
+  if (options.deck) deck = [...deck, ...take(options.deck).reverse()]; // draw 从数组末尾摸
 
   return {
     phase: 'choosingAction',

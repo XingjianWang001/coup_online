@@ -53,7 +53,7 @@ const PHASE_TIMEOUTS: Record<TimedPhase, { ms: number; resolve: (g: GameState) =
 const isTimed = (phase: Phase): phase is TimedPhase => phase in PHASE_TIMEOUTS;
 
 // 剧本上的决定，交换留下的角色排好序，和 Room.asScripted 换出来的写法逐项比较
-const scripted = (move: TutorialMove): unknown => ('keep' in move ? { ...move, keep: [...move.keep].sort() } : move);
+const normalizeMove = (move: TutorialMove): unknown => ('keep' in move ? { ...move, keep: [...move.keep].sort() } : move);
 
 // 电脑出手前等待的区间（毫秒）。同一个问询窗口里质疑、阻挡、放弃用同一个分布，出手快慢不泄露手牌
 const COMPUTER_DELAY_MS: Record<TimedPhase, [number, number]> = {
@@ -791,7 +791,7 @@ export class Room {
   // 教程里你只能作剧本上的那一个决定；其余一律和不合规则的意图同样报错，牌局不动
   private requireScripted(playerId: string, intent: GameIntent): void {
     const step: TutorialStep = TUTORIAL_STEPS[this.tutorialStep!];
-    if (this.tutorialPlaying || !('you' in step) || !isDeepStrictEqual(this.asScripted(playerId, intent), scripted(step.you))) {
+    if (this.tutorialPlaying || !('you' in step) || !isDeepStrictEqual(this.asScripted(playerId, intent), normalizeMove(step.you))) {
       throw new ClientError({ code: 'invalidGameAction' });
     }
   }
