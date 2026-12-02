@@ -212,11 +212,12 @@ function newRoom(socket: Socket): Room {
 }
 
 // 入座成功后才占建房额度、登记房间：入座失败（昵称不合法等）不留下房间
-function openRoom(socket: Socket, room: Room, player: RoomPlayer): void {
+// 教程只记教程事件，不把建房、开局数吹大
+function openRoom(socket: Socket, room: Room, player: RoomPlayer, event: 'createRoom' | 'tutorial' = 'createRoom'): void {
   reserveRoomCreation(clientAddress(socket.handshake), rooms.size);
   rooms.set(room.code, room);
   emitJoined(socket, room, player);
-  recordVisit(clientAddress(socket.handshake), { event: 'createRoom' });
+  recordVisit(clientAddress(socket.handshake), { event });
 }
 
 function handleIntent(socket: Socket, raw: ClientIntent): void {
@@ -239,7 +240,7 @@ function handleIntent(socket: Socket, raw: ClientIntent): void {
     case 'startTutorial': {
       const room = newRoom(socket);
       const p = room.seatTutorial(socket.id);
-      openRoom(socket, room, p);
+      openRoom(socket, room, p, 'tutorial');
       room.startGame(p.id, socket.id);
       break;
     }

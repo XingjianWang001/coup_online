@@ -9,7 +9,7 @@ import type { GameRepository } from './repository.ts';
 function tutorialRoom() {
   vi.useFakeTimers();
   const repo = { save: vi.fn(), delete: vi.fn() } as unknown as GameRepository;
-  const events = { onBroadcast: vi.fn(), onEmpty: vi.fn(), onReaction: vi.fn(), onShowdownFocus: vi.fn() };
+  const events = { onBroadcast: vi.fn(), onEmpty: vi.fn(), onReaction: vi.fn(), onShowdownFocus: vi.fn(), onGameSummary: vi.fn() };
   // 随机源都给极端值：教程不该用到它们，用到了也不能改变剧本
   const room = new Room('ABC123', '', repo, events, { startingPlayerRandom: () => 0.999_999, computerRandom: () => 0, speechRandom: () => 0 });
   const me = room.seatTutorial('sock1');
@@ -76,6 +76,13 @@ describe('Room 教程', () => {
     expect(() => room.addPlayer('Mallory', 'sock2')).toThrow('roomNotFound');
   });
 
+  it('控制台快照标为教程，普通房间不标', () => {
+    const { room, repo, events } = tutorialRoom();
+    expect(room.consoleSnapshot()).toMatchObject({ tutorial: true });
+    const plain = new Room('DEF456', '', repo, events);
+    expect(plain.consoleSnapshot()).toMatchObject({ tutorial: false });
+  });
+
   it('按剧本发全部意图和「继续」，一局走完每个知识点，你获胜；电脑玩家一句表态也不发', () => {
     const t = tutorialRoom();
     const { room, me, events, seat } = t;
@@ -108,6 +115,19 @@ describe('Room 教程', () => {
     happened({ type: 'actionChosen', actorId: me.id, action: 'coup', targetId: alan });
     happened({ type: 'gameOver', winnerId: me.id });
     expect(room.game?.players.find((p) => p.id === me.id)?.revealed.map((c) => c.role)).toEqual(['assassin']);
+  });
+
+  it('走完和中途离开都不写牌局摘要：剧本局不算进胜率', () => {
+    const won = tutorialRoom();
+    playToWin(won);
+    expect(won.room.game?.phase).toBe('gameOver');
+    won.room.leavePlayer(won.me.id, 'sock1');
+    expect(won.events.onGameSummary).not.toHaveBeenCalled();
+
+    const left = tutorialRoom();
+    left.next(); // 发牌
+    left.room.leavePlayer(left.me.id, 'sock1');
+    expect(left.events.onGameSummary).not.toHaveBeenCalled();
   });
 
   it('剧本外的意图被拒，错误和不合规则的意图相同，牌局和步骤都不动', () => {

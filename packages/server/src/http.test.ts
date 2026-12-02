@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { connect, createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -72,5 +72,36 @@ describe('http server', () => {
     expect(((await stats.json()) as { since: unknown }).since).toBeNull();
     expect((await fetch(`http://127.0.0.1:${port}/api/stats`)).status).toBe(404);
     expect(await (await fetch(`http://127.0.0.1:${port}/`)).text()).not.toContain('/api/stats');
+  });
+});
+
+// 服务器里没有 socket.io-client：直接在 WebSocket 上说 socket.io 协议（4 开头是消息，0 连上命名空间，2 发事件）
+function openTutorial() {
+  return new Promise<void>((resolve, reject) => {
+    const ws = new WebSocket(`ws://127.0.0.1:${port}/socket.io/?EIO=4&transport=websocket`);
+    ws.onerror = () => reject(new Error('websocket error'));
+    ws.onmessage = ({ data }) => {
+      const packet = String(data);
+      if (packet.startsWith('0')) ws.send('40');
+      else if (packet.startsWith('40')) ws.send(`42${JSON.stringify(['intent', { type: 'startTutorial' }])}`);
+      else if (packet.startsWith('42["joined"')) {
+        ws.close();
+        resolve();
+      }
+    };
+  });
+}
+
+describe('访问', () => {
+  it('开教程记一个教程事件，不记建房和开局', async () => {
+    await openTutorial();
+    // 主页那次访问也在文件里，只看事件名
+    const events = () =>
+      readdirSync(dataDir)
+        .filter((name) => name.startsWith('visits-'))
+        .flatMap((name) => readFileSync(join(dataDir, name), 'utf8').trim().split('\n').map((line) => JSON.parse(line).event));
+    await expect.poll(events).toContain('tutorial');
+    expect(events()).not.toContain('createRoom');
+    expect(events()).not.toContain('startGame');
   });
 });
