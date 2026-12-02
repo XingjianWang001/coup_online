@@ -1354,6 +1354,12 @@ input:focus-visible {
   translate: 0 0;
 }
 
+/* 教程把焦点自动放到金色行动上：这时不弹气泡，免得盖住上方的讲解；悬浮、长按照常弹 */
+.action-tip-anchor:has(> button.primary:focus-visible):not(:hover, .open) .action-tip {
+  opacity: 0;
+  translate: 0 4px;
+}
+
 .action-tip-coins {
   display: inline-flex;
   align-items: center;

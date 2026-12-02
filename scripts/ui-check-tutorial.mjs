@@ -101,7 +101,7 @@ export default async function tutorialScenario(ui) {
       if (!view.stage) check(Math.abs(view.barGap) < 2, `${where} 讲解随底部行动栏贴在视口底边（差 ${view.barGap}px）`);
     }
     if (view.text !== lastText && shots[s.id]) {
-      if (s.id === 'deal') await sleep(1500); // 等牌翻开
+      await sleep(s.id === 'deal' ? 1500 : 400); // 等牌翻开、控制区高度过渡播完
       await ui.shot(shots[s.id]);
     }
     if (s.end) break;
