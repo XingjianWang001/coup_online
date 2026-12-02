@@ -61,6 +61,16 @@ function shuffle<T>(arr: T[]): T[] {
   return arr;
 }
 
+// 牌放回牌堆：平时洗匀；固定牌堆顺序时垫到底，刚放回的牌不会被马上摸回来，之后照预定顺序摸
+function returnToDeck(state: GameState, cards: Card[]): void {
+  if (state.fixedDeck) {
+    state.deck.unshift(...cards);
+  } else {
+    state.deck.push(...cards);
+    shuffle(state.deck);
+  }
+}
+
 function getPlayer(state: GameState, id: string): Player {
   const p = state.players.find((x) => x.id === id);
   if (!p) throw new GameRuleError(`player ${id} not found`);
@@ -83,8 +93,7 @@ function nextAliveAfter(state: GameState, id: string | null): Player {
 // 交换选牌中途结束（弃权、牌局结束）：摸到的牌放回牌堆，交换者只留原有手牌
 function returnExchangeDraw(state: GameState): void {
   if (state.phase !== 'choosingExchange' || !state.pending || state.exchangeKeepCount === null) return;
-  state.deck.push(...getPlayer(state, state.pending.actorId).hand.splice(state.exchangeKeepCount));
-  shuffle(state.deck);
+  returnToDeck(state, getPlayer(state, state.pending.actorId).hand.splice(state.exchangeKeepCount));
   state.exchangeKeepCount = null;
 }
 
@@ -208,15 +217,16 @@ function resolveEffect(state: GameState): GameEvent[] {
 
 export function createGame(
   players: { id: string; name: string }[],
-  options: { startingPlayerId: string; hands?: Record<string, Role[]> },
+  // deck：固定牌堆顺序（教程用，ADR 0018），从牌堆顶往下依次摸到这些角色，其余的牌排在后面；给了就不洗牌
+  options: { startingPlayerId: string; hands?: Record<string, Role[]>; deck?: Role[] },
 ): GameState {
   if (players.length < 2 || players.length > MAX_PLAYERS) {
     throw new GameRuleError(`players must be 2-${MAX_PLAYERS}`);
   }
   const startingPlayerIndex = players.findIndex((player) => player.id === options.startingPlayerId);
   if (startingPlayerIndex < 0) throw new GameRuleError('starting player not found');
-  const deck = DECK.map((role, i) => ({ id: `${role}-${i}`, role }));
-  shuffle(deck);
+  let deck = DECK.map((role, i) => ({ id: `${role}-${i}`, role }));
+  if (!options.deck) shuffle(deck);
 
   const playerStates: Player[] = players.map((p, index) => ({
     id: p.id,
@@ -242,10 +252,20 @@ export function createGame(
     }
   }
 
+  if (options.deck) {
+    const top = options.deck.map((r) => {
+      const idx = deck.findIndex((c) => c.role === r);
+      if (idx < 0) throw new Error(`deck 中 ${r} 不足`);
+      return deck.splice(idx, 1)[0];
+    });
+    deck = [...deck, ...top.reverse()]; // draw 从数组末尾摸
+  }
+
   return {
     phase: 'choosingAction',
     players: playerStates,
     deck,
+    fixedDeck: !!options.deck,
     turnOrder: players.map((p) => p.id),
     currentPlayerId: players[startingPlayerIndex].id,
     pending: null,
@@ -349,8 +369,7 @@ export function revealShowdownCard(state: GameState, playerId: string, cardId: s
   const resolved: GameEvent = { type: 'challengeResolved', truth, loserId: truth ? showdown.challengerId : playerId, claimantId: playerId, role: claimant.hand[slot].role, slot };
 
   if (truth) {
-    state.deck.push(claimant.hand[slot]);
-    shuffle(state.deck);
+    returnToDeck(state, [claimant.hand[slot]]);
     claimant.hand[slot] = draw(state, 1)[0];
     startLoss(state, showdown.challengerId, showdown.subject === 'action' ? { kind: 'proceedAction' } : { kind: 'cancelAction' });
     return [resolved];
@@ -498,8 +517,7 @@ export function resolveExchange(state: GameState, playerId: string, keepIds: str
   const keep = keepIds.map((id) => p.hand.find((c) => c.id === id)!);
   const rest = p.hand.filter((c) => !keepSet.has(c.id));
   p.hand = keep;
-  state.deck.push(...rest);
-  shuffle(state.deck);
+  returnToDeck(state, rest);
   state.exchangeKeepCount = null;
   return advanceTurn(state);
 }
