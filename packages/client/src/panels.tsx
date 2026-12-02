@@ -236,14 +236,17 @@ export function LeaveConfirmation(props: { locale: Locale; solo: boolean; onConf
   );
 }
 
+// onTutorial 只在还没进房间时给：房间里点了会离开房间
 export function RulesPanel({
   locale,
   onLocaleChange,
   onClose,
+  onTutorial,
 }: {
   locale: Locale;
   onLocaleChange: (locale: Locale) => void;
   onClose: () => void;
+  onTutorial?: () => void;
 }) {
   const [level, setLevel] = useState<RuleLevel>('quick');
   const closeButtonRef = useRef<HTMLButtonElement>(null);
@@ -275,6 +278,12 @@ export function RulesPanel({
             </button>
           </div>
         </div>
+        {onTutorial && (
+          <div className="rules-tutorial">
+            <p>{translate(locale, 'rulesTutorialPitch')}</p>
+            <button onClick={onTutorial}>{translate(locale, 'startTutorial')}</button>
+          </div>
+        )}
         <div className="rules-level-switch" role="group" aria-label={translate(locale, 'rulesLevel')}>
           {(['quick', 'full'] as const).map((option) => (
             <button

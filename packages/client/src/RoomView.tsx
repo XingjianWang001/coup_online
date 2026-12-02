@@ -71,6 +71,7 @@ function InviteLink(props: {
 interface RoomViewProps {
   roomCode: string;
   solo: boolean;
+  tutorial: boolean;
   hostId: string;
   me: string | undefined;
   players: LobbyPlayer[];
@@ -84,6 +85,7 @@ interface RoomViewProps {
   setSelectedAction: (a: ActionType | null) => void;
   onStart: () => void;
   onAction: (action: ActionType, targetId?: string) => void;
+  onLeave: () => void;
   socket: ReturnType<typeof connect>;
   clock: Clock | null;
   log: LogEntry[];
@@ -194,6 +196,7 @@ export function RoomView(props: RoomViewProps) {
       hand={props.hand}
       me={me}
       hostId={props.hostId}
+      tutorial={props.tutorial}
       computers={new Map(props.players.flatMap((p) => (p.strength ? [[p.id, p.strength] as const] : [])))}
       notice={props.notice}
       reactions={props.reactions}
@@ -206,6 +209,7 @@ export function RoomView(props: RoomViewProps) {
       selectedAction={props.selectedAction}
       setSelectedAction={props.setSelectedAction}
       onAction={props.onAction}
+      onLeave={props.onLeave}
       onIntent={(i) => send(props.socket, i)}
       locale={props.locale}
     />
@@ -403,6 +407,7 @@ function GameBoard(props: {
   hand: Card[];
   me: string | undefined;
   hostId: string;
+  tutorial: boolean;
   // 牌局中按大厅名单认出电脑玩家：电脑只在大厅阶段增减
   computers: ReadonlyMap<string, Strength>;
   notice: TransientNoticeState | null;
@@ -412,6 +417,7 @@ function GameBoard(props: {
   selectedAction: ActionType | null;
   setSelectedAction: (a: ActionType | null) => void;
   onAction: (action: ActionType, targetId?: string) => void;
+  onLeave: () => void;
   onIntent: (i: Parameters<typeof send>[1]) => void;
   clock: Clock | null;
   log: LogEntry[];
@@ -670,10 +676,15 @@ function GameBoard(props: {
 
         {postGameRevealLeft && <div className="waiting">{translate(props.locale, 'postGameRevealHint')}</div>}
 
+        {/* 教程没有再来一局：走完只回入口菜单 */}
         {controlMode === 'rematch' && (
-          <button className="primary" onClick={() => props.onIntent({ type: 'rematch' })}>
-            {translate(props.locale, 'rematch')}
-          </button>
+          props.tutorial ? (
+            <button className="primary" onClick={props.onLeave}>{translate(props.locale, 'backToMenu')}</button>
+          ) : (
+            <button className="primary" onClick={() => props.onIntent({ type: 'rematch' })}>
+              {translate(props.locale, 'rematch')}
+            </button>
+          )
         )}
 
         {state.phase === 'gameOver' && me !== props.hostId && (
@@ -684,7 +695,8 @@ function GameBoard(props: {
       </div>
       </div>
 
-        <ReactionTray state={state} me={me} locale={props.locale} onReact={(reaction) => props.onIntent({ type: 'react', reaction })} />
+        {/* 教程不教表态，也不让电脑的表态被误读成规则信号 */}
+        {!props.tutorial && <ReactionTray state={state} me={me} locale={props.locale} onReact={(reaction) => props.onIntent({ type: 'react', reaction })} />}
 
         {/* 别人的表态读给读屏用户；自己的不读 */}
         <div className="visually-hidden" aria-live="polite">

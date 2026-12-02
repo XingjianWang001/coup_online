@@ -1735,6 +1735,24 @@ button.reaction-toggle:hover:not(:disabled) {
   gap: var(--sp-2);
 }
 
+/* 还没进房间时的教程入口：一行说明加一个按钮，窄屏时按钮折到下一行 */
+.rules-tutorial {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2) var(--sp-4);
+}
+
+.rules-tutorial p {
+  margin: 0;
+  color: var(--text-2);
+}
+
+.rules-tutorial button {
+  flex-shrink: 0;
+}
+
 .rules-heading-actions select {
   min-height: 44px;
   padding-inline: var(--sp-3);
@@ -2966,9 +2984,10 @@ button.stage-slot[aria-disabled='true'] { cursor: default; }
     flex: 1;
   }
 
-  /* 空出来的高度放在表态上方：表态和记录贴着底栏，跟同在拇指区的控制区成一组，不悬在半空 */
-  .reaction {
-    margin-top: auto;
+  /* 空出来的高度放在自己座位下方（表态上方）：表态和记录贴着底栏，跟同在拇指区的控制区成一组，不悬在半空。
+     挂在座位上而不是表态上：教程没有表态面板 */
+  .board-content > .seat.self {
+    margin-bottom: auto;
   }
 
   .controls {

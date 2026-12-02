@@ -99,6 +99,7 @@ export function App() {
     showdown,
     motions,
   } = session;
+  const tutorial = session.tutorialStep !== null;
   // 收到 left 时会话已清空，提示用哪种说法、回哪一页要看离开前是不是单人模式
   const soloRef = useRef(solo);
   soloRef.current = solo;
@@ -320,6 +321,14 @@ export function App() {
     (publicState.phase === 'choosingExchange' && publicState.pending?.actorId === me)
   );
 
+  // 教程不带昵称，服务器给你的名字固定是「你」：座位、叙述和记录里按当前界面语言显示，换语言跟着换
+  const tableState = useMemo(
+    () => publicState && tutorial
+      ? { ...publicState, players: publicState.players.map((p) => (p.id === me ? { ...p, name: translate(locale, 'soloName') } : p)) }
+      : publicState,
+    [publicState, tutorial, me, locale],
+  );
+
   function createRoom() {
     setError(null);
     send(socket, { type: 'createRoom', name });
@@ -330,6 +339,12 @@ export function App() {
     setError(null);
     saveSoloChoice(browserStorage(), choice);
     send(socket, { type: 'startSolo', name: translate(locale, 'soloName'), ...choice });
+  }
+
+  function startTutorial() {
+    setError(null);
+    setShowRules(false);
+    send(socket, { type: 'startTutorial' });
   }
 
   function joinRoom() {
@@ -366,9 +381,9 @@ export function App() {
     send(socket, { type: 'leaveRoom' });
   }
 
-  // 牌局进行中离开需确认（视为弃权）；大厅阶段或牌局结束后直接离开。
+  // 牌局进行中离开需确认（视为弃权）；大厅阶段、牌局结束后或教程里直接离开。
   function requestLeave() {
-    if (publicState && publicState.phase !== 'gameOver') setConfirmLeave(true);
+    if (!tutorial && publicState && publicState.phase !== 'gameOver') setConfirmLeave(true);
     else leaveRoom();
   }
 
@@ -406,7 +421,7 @@ export function App() {
         </div>
       </header>
 
-      {showRules && <RulesPanel locale={locale} onLocaleChange={changeLocale} onClose={closeRules} />}
+      {showRules && <RulesPanel locale={locale} onLocaleChange={changeLocale} onClose={closeRules} onTutorial={joined ? undefined : startTutorial} />}
 
       {showSettings && (
         <SettingsPanel
@@ -435,14 +450,14 @@ export function App() {
         />
       )}
 
-      {showdown && publicState && (
+      {showdown && tableState && (
         <ShowdownStage
           key={`${showdown.id}:${joinCount}`}
           view={showdown}
-          state={publicState}
+          state={tableState}
           me={me}
           locale={locale}
-          clock={publicState.phase === 'showdown' ? clock : null}
+          clock={tableState.phase === 'showdown' ? clock : null}
           onFocus={(slot) => send(socket, { type: 'focusShowdownCard', slot })}
           onReveal={(cardId) => send(socket, { type: 'revealShowdownCard', cardId })}
           onDone={finishShowdown}
@@ -486,7 +501,7 @@ export function App() {
           {/* 入场动画挂在这一层：只在进入口时播，切页不重播 */}
           <div className="entry-stage">
             {entryView === 'menu' && (
-              <EntryMenu locale={locale} onView={switchEntryView} onSettings={() => setShowSettings(true)} onCredits={() => setShowCredits(true)} />
+              <EntryMenu locale={locale} onView={switchEntryView} onTutorial={startTutorial} onSettings={() => setShowSettings(true)} onCredits={() => setShowCredits(true)} />
             )}
             {entryView === 'solo' && (
               <SoloForm locale={locale} initial={loadSoloChoice(browserStorage())} onStart={startSolo} onBack={() => switchEntryView('menu')} />
@@ -511,10 +526,11 @@ export function App() {
         <RoomView
           roomCode={joined}
           solo={solo}
+          tutorial={tutorial}
           hostId={hostId}
           me={me}
           players={players}
-          publicState={publicState}
+          publicState={tableState}
           hand={hand}
           notice={notice}
           reactions={reactions}
@@ -528,6 +544,7 @@ export function App() {
           setSelectedAction={setSelectedAction}
           onStart={startGame}
           onAction={chooseAction}
+          onLeave={leaveRoom}
           socket={socket}
           tunnelUrl={tunnelUrl}
           canStartTunnel={canStartTunnel}

@@ -96,6 +96,17 @@ describe('translate', () => {
     expect(translate('zh-CN', 'computerStrength', { name: 'Ada' })).toBe('Ada 的强度');
   });
 
+  it('names the Tutorial entries and the way back to the Entry in both locales', () => {
+    expect(translate('en', 'tutorial')).toBe('Tutorial');
+    expect(translate('zh-CN', 'tutorial')).toBe('教程');
+    expect(translate('en', 'startTutorial')).toBe('Start tutorial');
+    expect(translate('zh-CN', 'startTutorial')).toBe('开始教程');
+    expect(translate('en', 'rulesTutorialPitch')).toBe('New to Coup? Learn by playing a guided game.');
+    expect(translate('zh-CN', 'rulesTutorialPitch')).toBe('没玩过政变？跟着教程边打边学。');
+    expect(translate('en', 'backToMenu')).toBe('Back to menu');
+    expect(translate('zh-CN', 'backToMenu')).toBe('返回菜单');
+  });
+
   it('uses grammatical singular and plural coin displays', () => {
     expect(localizeCoinCount('en', 1)).toBe('1 coin');
     expect(localizeCoinCount('en', 2)).toBe('2 coins');
