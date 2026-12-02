@@ -33,7 +33,7 @@ const alanPassesThenIncome = [alan({ type: 'passChallenge' }), alan({ type: 'cho
 
 // 金币（你 / Ada / Alan）写在每步后面，开局各 2。
 // 对手只有 4 点影响力，放不下大纲里的五次失去影响力（质疑成功 1、质疑失败 1、一次丢两点 2、政变 1），
-// 所以「质疑失败、对质、洗回补摸」并进「一次丢两点」：Ada 质疑你的刺客，你亮刺客、洗回、补到大使
+// 所以「质疑失败、对质、洗回补摸」并进「一次丢两点」：Ada 质疑你的刺客，你翻开刺客、洗回、补到大使
 export const TUTORIAL_STEPS = [
   { id: 'deal', computers: [] },
   { id: 'income', you: { type: 'chooseAction', action: 'income' } }, // 3/2/2

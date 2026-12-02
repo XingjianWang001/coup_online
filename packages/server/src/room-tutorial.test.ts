@@ -102,7 +102,7 @@ describe('Room 教程', () => {
     happened({ type: 'blocked', blockerId: me.id, role: 'duke' });
     // 质疑成功：Alan 诈称公爵被抓
     happened({ type: 'challengeResolved', truth: false, claimantId: alan, loserId: alan, role: 'contessa' });
-    // 质疑失败：你亮出刺客，Ada 失去影响力，你补到大使；她接着又因暗杀失去一点，一次丢两点出局
+    // 质疑失败：你翻开刺客，Ada 失去影响力，你补到大使；她接着又因暗杀失去一点，一次丢两点出局
     happened({ type: 'challengeResolved', truth: true, claimantId: me.id, loserId: ada, role: 'assassin' });
     expect(log.filter((e) => e.type === 'influenceLost' && e.playerId === ada)).toHaveLength(2);
     happened({ type: 'eliminated', playerId: ada });

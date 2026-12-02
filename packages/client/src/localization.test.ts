@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { TUTORIAL_STEPS } from '@coup/shared';
+import { ROLE_ORDER, TUTORIAL_STEPS } from '@coup/shared';
 import { describeLesson, segmentsText } from './narration.ts';
 import {
   LOCALES,
   detectLocale,
+  lessonText,
   loadLocale,
   localizeNotice,
   localizeCoinCount,
@@ -104,7 +105,7 @@ describe('translate', () => {
     expect(translate('zh-CN', 'tutorial')).toBe('教程');
     expect(translate('en', 'startTutorial')).toBe('Start tutorial');
     expect(translate('zh-CN', 'startTutorial')).toBe('开始教程');
-    expect(translate('en', 'rulesTutorialPitch')).toBe('New to Coup? Learn by playing a guided game.');
+    expect(translate('en', 'rulesTutorialPitch')).toBe('New to Coup? Learn the rules by playing one game.');
     expect(translate('zh-CN', 'rulesTutorialPitch')).toBe('没玩过政变？跟着教程边打边学。');
     expect(translate('en', 'backToMenu')).toBe('Back to menu');
     expect(translate('zh-CN', 'backToMenu')).toBe('返回菜单');
@@ -123,11 +124,17 @@ describe('translate', () => {
     }
   });
 
+  it.each(LOCALES)('names only real roles in Lesson Step placeholders in %s', (locale) => {
+    for (const step of TUTORIAL_STEPS) {
+      for (const [, name] of lessonText(locale, step.id).matchAll(/\{([^}]*)\}/g)) expect(ROLE_ORDER, step.id).toContain(name);
+    }
+  });
+
   it('colours role names and names Ada and Alan in Lesson Steps', () => {
     expect(describeLesson('zh-CN', 'blockForeignAid')).toContainEqual({ text: '公爵', role: 'duke' });
     expect(describeLesson('en', 'contessaBluff')).toContainEqual({ text: 'Contessa', role: 'contessa' });
     expect(segmentsText(describeLesson('en', 'stealBluff'))).toContain('Alan');
-    expect(segmentsText(describeLesson('zh-CN', 'assassinateAda'))).toContain('Ada');
+    expect(segmentsText(describeLesson('zh-CN', 'adaChallenges'))).toContain('Ada');
   });
 
   it('uses grammatical singular and plural coin displays', () => {
