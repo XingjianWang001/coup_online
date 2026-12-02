@@ -96,9 +96,10 @@ function record(hands: Role[][], steps: [string, (t: Driver) => void][]): Step[]
     const to = Object.fromEntries([...inbox].filter(([, msgs]) => msgs.length));
     recorded.push({ step, to });
   }
-  // 服务器生成的 id 和 secret 是随机的：换成玩家代号，fixture 才稳定
+  // 服务器生成的 id 和 secret 是随机的：换成玩家代号（电脑玩家换成名字），fixture 才稳定
   let text = JSON.stringify(recorded);
   for (const [who, p] of players) text = text.replaceAll(p.secret, `secret-${who}`).replaceAll(p.id, who);
+  for (const p of room.playerList) text = text.replaceAll(p.id, p.name);
   return JSON.parse(text) as Step[];
 }
 
