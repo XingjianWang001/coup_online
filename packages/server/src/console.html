@@ -109,7 +109,7 @@ async function loadStats(all) {
   try {
     const s = await (await fetch(`/api/stats${all ? '?games=all' : ''}`, { cache: 'no-store' })).json();
     const f = s.funnel;
-    const steps = [['打开首页', f.home], ['建房', f.createRoom], ['进房 · 加入链接', f.joinLink], ['进房 · 房间码', f.joinCode], ['开局', f.startGame]];
+    const steps = [['打开首页', f.home], ['建房', f.createRoom], ['进房 · 加入链接', f.joinLink], ['进房 · 房间码', f.joinCode], ['开局', f.startGame], ['开教程', f.tutorial]];
     const w = s.winRate;
     const regionMax = Math.max(0, ...s.regions.map((r) => r[1]));
     el.innerHTML = `
