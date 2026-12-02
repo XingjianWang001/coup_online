@@ -1,5 +1,6 @@
 import type { GameState, GameEvent, Role, Phase } from '@coup/engine';
 import { randomBytes } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import {
   FORCED_COUP_COINS,
   GameRuleError,
@@ -25,7 +26,7 @@ import {
   revealShowdownCard,
 } from '@coup/engine';
 import type { GameRepository } from './repository.ts';
-import { ACTION_TIMEOUT_MS, DISCONNECT_GRACE_MS, isValidNickname, REACTION_MIN_INTERVAL_MS, REVEAL_MS, WINDOW_TIMEOUT_MS, type ClientIntent, type LobbyPlayer, type Reaction, type Strength } from '@coup/shared';
+import { ACTION_TIMEOUT_MS, DISCONNECT_GRACE_MS, isValidNickname, REACTION_MIN_INTERVAL_MS, REVEAL_MS, TUTORIAL_DECK, TUTORIAL_HANDS, TUTORIAL_STEPS, WINDOW_TIMEOUT_MS, type ClientIntent, type TutorialMove, type TutorialStep, type LobbyPlayer, type Reaction, type Strength } from '@coup/shared';
 import { ClientError } from './errors.ts';
 import { TUNINGS, decideComputerIntent, drawTemperament, type ComputerIntent, type Returned, type Temperament } from './computer.ts';
 import { AFTER_GAME_MS, afterGame, afterOwnClaim, afterResult, offTurn, onOwnTurn, probe, replyTo, speak, stagger, targeted, temper, type Heard, type Moment, type Said } from './speech.ts';
@@ -33,6 +34,10 @@ import { AFTER_GAME_MS, afterGame, afterOwnClaim, afterResult, offTurn, onOwnTur
 const FOCUS_MIN_INTERVAL_MS = 50;
 // 电脑玩家的名字不分语言（ADR 0008：文字归客户端，名字不翻译）。6 个够用：加第 6 位时房里只有 5 个名字可能撞上
 const COMPUTER_NAMES = ['Ada', 'Alan', 'Grace', 'Hedy', 'Linus', 'Edsger'];
+// 教程里你的名字：startTutorial 不带昵称，取单人模式中文界面的默认名
+const TUTORIAL_HUMAN_NAME = '你';
+// 教程里按下「继续」后电脑玩家每一招之间的间隔（ADR 0018：固定 1 秒，不用平时随机的思考延迟）
+const TUTORIAL_MOVE_MS = 1_000;
 
 // 每个进行中的阶段都要有时限和超时后的处理，否则在线却不操作的玩家能让牌局永远卡住（#24）。
 // 用 Record 而不是 switch：新增阶段时漏写这里会编译报错。
@@ -46,6 +51,9 @@ const PHASE_TIMEOUTS: Record<TimedPhase, { ms: number; resolve: (g: GameState) =
   choosingExchange: { ms: ACTION_TIMEOUT_MS, resolve: resolveExchangeTimeout },
 };
 const isTimed = (phase: Phase): phase is TimedPhase => phase in PHASE_TIMEOUTS;
+
+// 剧本上的决定，交换留下的角色排好序，和 Room.asScripted 换出来的写法逐项比较
+const scripted = (move: TutorialMove): unknown => ('keep' in move ? { ...move, keep: [...move.keep].sort() } : move);
 
 // 电脑出手前等待的区间（毫秒）。同一个问询窗口里质疑、阻挡、放弃用同一个分布，出手快慢不泄露手牌
 const COMPUTER_DELAY_MS: Record<TimedPhase, [number, number]> = {
@@ -155,6 +163,10 @@ export class Room {
   previousWinnerId: string | null = null;
   // 单人模式（ADR 0017）：不对外，谁也加入不了；再来一局不回大厅阶段，直接开下一局
   solo = false;
+  // 教程（ADR 0018）：停在剧本的第几步（TUTORIAL_STEPS 的下标），教程外为 null。教程房间同时是单人模式的隐藏房间
+  tutorialStep: number | null = null;
+  // 按下「继续」后电脑玩家的剧本出招还没出完：这期间再按「继续」不算数
+  private tutorialPlaying = false;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private computerTimers = new Map<string, ReturnType<typeof setTimeout>>();
   // 电脑还没发出的表态和对质时的对准。speechTimers 说的是眼前的事，换阶段或换行动者就清掉；
@@ -231,6 +243,13 @@ export class Room {
     const p = this.addPlayer(name, socketId);
     for (let i = 1; i < seats; i++) this.seatComputer(strength);
     this.solo = true;
+    return p;
+  }
+
+  // 教程：你加上名字表前两位（Ada、Alan）普通强度的电脑玩家。startTutorial 不带参数，你的名字固定
+  seatTutorial(socketId: string): RoomPlayer {
+    const p = this.seatSolo(TUTORIAL_HUMAN_NAME, socketId, TUTORIAL_HANDS.length, 'standard');
+    this.tutorialStep = 0;
     return p;
   }
 
@@ -314,6 +333,7 @@ export class Room {
     this.events.onBroadcast(this, []);
     const t = setTimeout(() => {
       if (this.players.get(id) !== p || p.connected || p.socketId !== socketId) return;
+      if (this.tutorialStep !== null) return this.destroy();
       // 游戏结束后（gameOver）断连：牌局已定胜负，forfeit 无意义，直接移除玩家让房间能排空回收。
       if (!this.game || this.game.phase === 'gameOver') {
         this.removePlayer(id);
@@ -374,6 +394,8 @@ export class Room {
   rematch(playerId: string, socketId: string): void {
     this.requireCurrentConnection(playerId, socketId);
     if (!this.game || this.humansStillPlaying()) throw new ClientError({ code: 'illegalIntent' });
+    // 教程没有再来一局，走完只回入口
+    if (this.tutorialStep !== null) throw new ClientError({ code: 'invalidGameAction' });
     if (playerId !== this.hostId) throw new ClientError({ code: 'hostOnly' });
     this.returnToLobby();
     if (this.solo) this.startGame(playerId, socketId);
@@ -405,15 +427,13 @@ export class Room {
       throw new ClientError({ code: 'minimumPlayers', params: { minimum: 2 } });
     }
     const entries = [...this.players.values()];
-    const random = (this.options.startingPlayerRandom ?? Math.random)();
-    if (!Number.isFinite(random) || random < 0 || random >= 1) {
-      throw new Error('starting player random value must be between 0 and 1');
-    }
-    const startingPlayerId = entries[Math.floor(random * entries.length)].id;
-    const { hands } = this.options;
+    const tutorial = this.tutorialStep !== null;
+    // 教程照剧本发牌、定牌堆顺序，你先手
+    const hands = tutorial ? TUTORIAL_HANDS : this.options.hands;
     this.game = createGame(entries.map((p) => ({ id: p.id, name: p.name })), {
-      startingPlayerId,
-      ...(hands && { hands: Object.fromEntries(entries.map((p, i) => [p.id, hands[i]])) }),
+      startingPlayerId: tutorial ? entries[0].id : this.drawStartingPlayer(entries),
+      ...(hands && { hands: Object.fromEntries(entries.map((p, i) => [p.id, [...hands[i]]])) }),
+      ...(tutorial && { deck: [...TUTORIAL_DECK] }),
     });
     this.gameNumber += 1;
     const computers = entries.filter((p) => p.isComputer);
@@ -424,15 +444,30 @@ export class Room {
     this.offTurnHeld.clear();
     this.returned.clear();
     this.repo.save(this.code, this.game);
-    this.startTimer(ACTION_TIMEOUT_MS);
-    this.scheduleComputers(COMPUTER_FIRST_MOVE_MS);
+    // 教程没有决策倒计时，电脑玩家等「继续」再按剧本出招
+    if (!tutorial) {
+      this.startTimer(ACTION_TIMEOUT_MS);
+      this.scheduleComputers(COMPUTER_FIRST_MOVE_MS);
+    }
     const events: GameEvent[] = [{ type: 'started', turnOrder: entries.map((p) => p.id) }];
     this.events.onBroadcast(this, events);
     return events;
   }
 
+  private drawStartingPlayer(entries: RoomPlayer[]): string {
+    const random = (this.options.startingPlayerRandom ?? Math.random)();
+    if (!Number.isFinite(random) || random < 0 || random >= 1) {
+      throw new Error('starting player random value must be between 0 and 1');
+    }
+    return entries[Math.floor(random * entries.length)].id;
+  }
+
   leavePlayer(playerId: string, socketId: string): GameEvent[] {
     this.requireCurrentConnection(playerId, socketId);
+    if (this.tutorialStep !== null) {
+      this.destroy();
+      return [];
+    }
     // 牌局结束后离开不算弃权，直接移除。
     const events = this.game && this.game.phase !== 'gameOver' ? this.apply((g) => forfeit(g, playerId)) : [];
     this.removePlayer(playerId);
@@ -463,6 +498,8 @@ export class Room {
       this.writeSummary(this.game.winnerId);
     }
     this.handOffOfflineHost();
+    // 教程（ADR 0018）：没有时限，电脑玩家只按剧本出招，不表态
+    if (this.tutorialStep !== null) return;
     const reveal = events.some((e) => e.type === 'challengeResolved') ? REVEAL_MS : 0;
     // 时限从进入阶段起算：有人放弃回应、已淘汰者弃权等不换阶段也不换行动者的变化不重新计时
     if (this.timerKey() !== timerKeyBefore) {
@@ -743,9 +780,86 @@ export class Room {
     const g = this.game;
     const window = intent.type === 'passChallenge' ? 'awaitingChallenge' : intent.type === 'passBlock' ? 'awaitingBlock' : null;
     if (window && g?.phase === window && g.passed.includes(playerId)) return [];
+    if (this.tutorialStep !== null) this.requireScripted(playerId, intent);
     const events = this.applyIntent(playerId, intent);
+    if (this.tutorialStep !== null) this.tutorialStep += 1;
     this.events.onBroadcast(this, events);
     return events;
+  }
+
+  // 教程里你只能作剧本上的那一个决定；其余一律和不合规则的意图同样报错，牌局不动
+  private requireScripted(playerId: string, intent: GameIntent): void {
+    const step: TutorialStep = TUTORIAL_STEPS[this.tutorialStep!];
+    if (this.tutorialPlaying || !('you' in step) || !isDeepStrictEqual(this.asScripted(playerId, intent), scripted(step.you))) {
+      throw new ClientError({ code: 'invalidGameAction' });
+    }
+  }
+
+  // 意图换成剧本的写法比较：牌只看角色，目标只看座位
+  private asScripted(playerId: string, intent: GameIntent): unknown {
+    const g = this.game!;
+    const role = (cardId: string) => g.players.find((p) => p.id === playerId)!.hand.find((c) => c.id === cardId)?.role;
+    switch (intent.type) {
+      case 'chooseAction':
+        return { type: intent.type, action: intent.action, ...(intent.targetId !== undefined && { target: g.turnOrder.indexOf(intent.targetId) }) };
+      case 'block':
+        return { type: intent.type, role: intent.role };
+      case 'revealShowdownCard':
+      case 'resolveLoss':
+        return { type: intent.type, role: role(intent.cardId) };
+      case 'resolveExchange':
+        return { type: intent.type, keep: intent.keepIds.map(role).sort() };
+      case 'revealPostGameCard':
+        return null;
+      default:
+        return { type: intent.type };
+    }
+  }
+
+  // 剧本的写法换成这名电脑玩家的意图：同一角色有两张时取第一张
+  private fromScripted(playerId: string, move: TutorialMove): GameIntent {
+    const g = this.game!;
+    const hand = [...g.players.find((p) => p.id === playerId)!.hand];
+    const take = (role: Role) => hand.splice(hand.findIndex((c) => c.role === role), 1)[0].id;
+    switch (move.type) {
+      case 'chooseAction':
+        return { type: move.type, action: move.action, targetId: move.target === undefined ? undefined : g.turnOrder[move.target] };
+      case 'block':
+        return { type: move.type, role: move.role };
+      case 'revealShowdownCard':
+      case 'resolveLoss':
+        return { type: move.type, cardId: take(move.role) };
+      case 'resolveExchange':
+        return { type: move.type, keepIds: move.keep.map(take) };
+      default:
+        return { type: move.type };
+    }
+  }
+
+  // 「继续」：不用你决定的步骤，电脑玩家每隔 1 秒按剧本出一招，出完停在下一步。出招期间重复按下（例如双击）不算数也不报错
+  continueTutorial(playerId: string, socketId: string): void {
+    this.requireCurrentConnection(playerId, socketId);
+    if (this.tutorialStep === null) throw new ClientError({ code: 'illegalIntent' });
+    if (this.tutorialPlaying) return;
+    const step: TutorialStep = TUTORIAL_STEPS[this.tutorialStep];
+    if (!('computers' in step)) throw new ClientError({ code: 'invalidGameAction' });
+    this.tutorialPlaying = true;
+    this.playScripted(step.computers, 0);
+  }
+
+  // 每招推送一次；最后一招和停到下一步一起推，客户端换讲解时牌局已是这一步的样子
+  private playScripted(moves: Extract<TutorialStep, { computers: unknown }>['computers'], i: number, events: GameEvent[] = []): void {
+    if (i === moves.length) {
+      this.tutorialPlaying = false;
+      this.tutorialStep! += 1;
+      this.events.onBroadcast(this, events);
+      return;
+    }
+    if (i > 0) this.events.onBroadcast(this, events);
+    this.later(TUTORIAL_MOVE_MS, () => {
+      const id = this.game!.turnOrder[moves[i].seat];
+      this.playScripted(moves, i + 1, this.applyIntent(id, this.fromScripted(id, moves[i].move)));
+    });
   }
 
   private applyIntent(playerId: string, intent: GameIntent): GameEvent[] {
@@ -805,6 +919,8 @@ export class Room {
   // 不给一条不改变牌局的表态弹错误
   react(playerId: string, socketId: string, reaction: Reaction): { playerId: string; reaction: Reaction } | null {
     this.requireCurrentConnection(playerId, socketId);
+    // 教程里没有表态：剧本外的意图，也免得电脑玩家接话
+    if (this.tutorialStep !== null) throw new ClientError({ code: 'invalidGameAction' });
     return this.relay(playerId, reaction);
   }
 
@@ -874,6 +990,15 @@ export class Room {
       })),
       game: this.game,
     };
+  }
+
+  // 教程房间不留（ADR 0018）：离开或宽限期过了就整个回收，不走弃权，没出完的剧本出招一并取消
+  private destroy(): void {
+    this.clearTimer(true);
+    for (const id of [...this.disconnectTimers.keys()]) this.clearDisconnectTimer(id);
+    this.clearEmptyTimer();
+    this.repo.delete(this.code);
+    this.events.onEmpty(this);
   }
 
   // 有人加入就重置空房计时，房间再次变空时重新计满 5 分钟。

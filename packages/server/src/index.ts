@@ -235,6 +235,20 @@ function handleIntent(socket: Socket, raw: ClientIntent): void {
       recordVisit(clientAddress(socket.handshake), { event: 'startGame' });
       break;
     }
+    // 教程（ADR 0018）：建房、坐好 Ada 和 Alan、照剧本开局一步完成
+    case 'startTutorial': {
+      const room = newRoom(socket);
+      const p = room.seatTutorial(socket.id);
+      openRoom(socket, room, p);
+      room.startGame(p.id, socket.id);
+      break;
+    }
+    case 'continueTutorial': {
+      const room = rooms.get(socket.data.roomCode);
+      if (!room) throw new ClientError({ code: 'roomNotFound' });
+      room.continueTutorial(socket.data.playerId, socket.id);
+      break;
+    }
     case 'joinRoom': {
       if (socket.data.roomCode) throw new ClientError({ code: 'illegalIntent' });
       if (!/^[0-9a-f]{6}$/i.test(raw.roomCode)) {
