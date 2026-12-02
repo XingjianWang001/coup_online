@@ -29,6 +29,10 @@ export type ClientIntent =
   | { type: 'joinRoom'; roomCode: string; name: string; playerId?: string; secret?: string; via?: 'link' | 'code' }
   // 单人模式一步开局（ADR 0017）：seats 含自己，全桌电脑玩家同一强度
   | { type: 'startSolo'; name: string; seats: number; strength: Strength }
+  // 教程一步开局（ADR 0018）：不带参数，坐好 Ada 和 Alan、照剧本发牌
+  | { type: 'startTutorial' }
+  // 教程里不用你决定的步骤：电脑玩家 1 秒后按剧本出招，出完停在下一步
+  | { type: 'continueTutorial' }
   | { type: 'startTunnel' }
   | { type: 'startGame' }
   | { type: 'rematch' }
@@ -80,6 +84,8 @@ export function parseClientIntent(raw: unknown): ClientIntent | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;
   switch (r.type) {
+    case 'startTutorial':
+    case 'continueTutorial':
     case 'startTunnel':
     case 'startGame':
     case 'rematch':
@@ -190,7 +196,8 @@ export type ServerMessage =
   // gameNumber：房间里第几局（尚未开局为 0），重连时据此判断离线期间是否已换了一局
   | { type: 'gameStarted'; turnOrder: string[]; gameNumber: number }
   | { type: 'publicState'; state: PublicState; remainingMs: number | null; deadlineAt: number | null; hostId: string }
-  | { type: 'privateState'; hand: Card[] }
+  // tutorialStep：教程停在剧本第几步（TUTORIAL_STEPS 的下标，讲解文字由客户端按它取），教程外为 null
+  | { type: 'privateState'; hand: Card[]; tutorialStep: number | null }
   | { type: 'events'; events: GameEvent[] }
   | { type: 'showdownFocus'; slot: number | null }
   | { type: 'reaction'; playerId: string; reaction: Reaction }

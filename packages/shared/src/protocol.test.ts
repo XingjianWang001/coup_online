@@ -37,6 +37,8 @@ describe('client intent protocol', () => {
     expect(parseClientIntent({ type: 'focusShowdownCard', slot: null })).toEqual({ type: 'focusShowdownCard', slot: null });
     expect(parseClientIntent({ type: 'resolveExchange', keepIds: ['a', 'b'] })).toEqual({ type: 'resolveExchange', keepIds: ['a', 'b'] });
     expect(parseClientIntent({ type: 'startSolo', name: '你', seats: 6, strength: 'strong', extra: 1 })).toEqual({ type: 'startSolo', name: '你', seats: 6, strength: 'strong' });
+    expect(parseClientIntent({ type: 'startTutorial', name: '你' })).toEqual({ type: 'startTutorial' });
+    expect(parseClientIntent({ type: 'continueTutorial', step: 3 })).toEqual({ type: 'continueTutorial' });
   });
 
   it('reads a join without a valid source as one by Room Code, so older clients still join', () => {
