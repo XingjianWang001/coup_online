@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type DependencyList, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type DependencyList, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
 import { ACTION_CLAIM, ASSASSINATE_COST, BLOCK_ROLES, COUP_COST, FORCED_COUP_COINS, MAX_PLAYERS, STRENGTHS, type ActionType, type Card, type LobbyPlayer, type PublicState, type Reaction, type Role, type Strength, type TUTORIAL_STEPS, type TutorialMove } from '@coup/shared';
 import { connect, send } from './socket.ts';
 import { actionName, ACTIONS, roleName, roleShortName } from './rules.ts';
@@ -71,7 +71,6 @@ function InviteLink(props: {
 interface RoomViewProps {
   roomCode: string;
   solo: boolean;
-  tutorial: boolean;
   lesson: Lesson | null;
   lessonInStage: boolean;
   hostId: string;
@@ -198,7 +197,6 @@ export function RoomView(props: RoomViewProps) {
       hand={props.hand}
       me={me}
       hostId={props.hostId}
-      tutorial={props.tutorial}
       lesson={props.lesson}
       lessonInStage={props.lessonInStage}
       computers={new Map(props.players.flatMap((p) => (p.strength ? [[p.id, p.strength] as const] : [])))}
@@ -228,9 +226,10 @@ export interface Lesson {
 
 // 讲解：平时在控制区顶部，舞台开着时在舞台里（大牌下方、舞台按钮上方）。不用你决定的步骤里带「继续」，它就是那个金色按钮
 export function LessonBlock({ lesson, locale, onContinue = lesson.onContinue }: { lesson: Lesson; locale: Locale; onContinue?: (() => void) | null }) {
+  const id = useId(); // 金色按钮的 aria-describedby 指向它，同时开着的几处讲解各用各的
   return (
     <div className="lesson">
-      <p className="lesson-text" aria-live="polite">
+      <p id={id} className="lesson-text" aria-live="polite">
         <Segments segments={describeLesson(locale, lesson.step.id)} />
       </p>
       {'computers' in lesson.step && (
@@ -242,12 +241,22 @@ export function LessonBlock({ lesson, locale, onContinue = lesson.onContinue }: 
   );
 }
 
-// 讲解换步（或 deps 里别的东西变了）后，焦点移到那个金色按钮上，按 Enter 就能触发
-export function useLessonFocus(root: RefObject<HTMLElement>, lesson: Lesson | null | undefined, deps: DependencyList = [], delayMs = 0) {
+// 讲解换步（或 deps 里别的东西变了）后，焦点移到那个金色按钮上，按 Enter 就能触发。
+// 讲解和舞台一起出现时 aria-live 不读（不算变化），所以金色按钮以讲解为描述，焦点落上去时一起读出
+export function useLessonFocus(root: RefObject<HTMLElement>, lesson: Lesson | null | undefined, deps: DependencyList = []) {
   useEffect(() => {
     if (!lesson) return;
-    const timer = setTimeout(() => root.current?.querySelector<HTMLElement>('button.primary:not(:disabled)')?.focus(), delayMs);
-    return () => clearTimeout(timer);
+    let gold: HTMLElement | null | undefined;
+    const timer = setTimeout(() => {
+      gold = root.current?.querySelector<HTMLElement>('button.primary:not(:disabled)');
+      const text = root.current?.querySelector('.lesson-text');
+      if (gold && text) gold.setAttribute('aria-describedby', text.id);
+      gold?.focus();
+    });
+    return () => {
+      clearTimeout(timer);
+      gold?.removeAttribute('aria-describedby');
+    };
   }, [lesson?.step.id, ...deps]);
 }
 
@@ -442,7 +451,6 @@ function GameBoard(props: {
   hand: Card[];
   me: string | undefined;
   hostId: string;
-  tutorial: boolean;
   lesson: Lesson | null;
   lessonInStage: boolean;
   // 牌局中按大厅名单认出电脑玩家：电脑只在大厅阶段增减
@@ -463,6 +471,7 @@ function GameBoard(props: {
   locale: Locale;
 }) {
   const { state, me } = props;
+  const tutorial = props.lesson !== null;
   const myView = state.players.find((p) => p.id === me);
   const isMyTurn = state.currentPlayerId === me;
   const aliveOthers = state.players.filter((p) => p.alive && p.id !== me);
@@ -487,8 +496,8 @@ function GameBoard(props: {
   }
 
   const amLosing = state.phase === 'choosingLoss' && state.lossPlayerId === me;
-  // 赛后揭晓：获胜者点暗牌向所有人翻开
-  const canPostGameReveal = state.phase === 'gameOver' && !!me && state.winnerId === me;
+  // 赛后揭晓：获胜者点暗牌向所有人翻开。教程终局只有「返回菜单」
+  const canPostGameReveal = !tutorial && state.phase === 'gameOver' && !!me && state.winnerId === me;
   const postGameRevealLeft = canPostGameReveal && (myView?.postGameRevealed.length ?? 0) < props.hand.length;
   const amExchanging = state.phase === 'choosingExchange' && pending?.actorId === me;
   // 牌局结束后，或真人玩家都已出局（只剩电脑在打）时，房主可以再来一局；旁观的其他真人照常旁观，不提示等房主
@@ -624,10 +633,11 @@ function GameBoard(props: {
   // 控制区外壳常驻，换内容（换模式、进出选目标、等待提示变化）时高度平滑过渡；内层按 controlKey 重挂载播入场动画
   const controlsRef = useRef<HTMLDivElement>(null);
   useSmoothHeight(controlsRef, [controlKey, props.selectedAction, waiting, props.locale, props.lesson?.step.id]);
-  // 教程里只放开剧本上的那一个选择：它换成金色主按钮，其余照常显示但禁用
+  // 教程里只放开剧本上的那一个选择：它换成金色主按钮，其余照常显示但禁用，悬浮或长按看功能说明（同行动气泡）
   const scripted: TutorialMove | null = props.lesson && 'you' in props.lesson.step ? props.lesson.step.you : null;
-  const only = (allowed: boolean, className?: string) =>
-    props.tutorial ? { className: allowed ? 'primary' : className, disabled: !allowed } : { className };
+  const goldIfScripted = (allowed: boolean, className?: string) =>
+    tutorial ? { className: allowed ? 'primary' : className, disabled: !allowed } : { className };
+  const withTip = (tip: ReactNode, button: ReactNode) => (tutorial ? <TipAnchor tip={tip}>{button}</TipAnchor> : button);
   // 换内容后短暂 inert：别人抢先阻挡外援时，按钮原地从「阻挡」换成「质疑」，手快的那一下不能落到新按钮上。
   // 固定时长是刻意的粗略估计：盖过入场动画和一次手快的点击，远短于决策倒计时
   const [armedKey, setArmedKey] = useState(controlKey);
@@ -696,7 +706,7 @@ function GameBoard(props: {
             onSelect={props.setSelectedAction}
             targets={aliveOthers}
             onAction={props.onAction}
-            only={!props.tutorial ? undefined : scripted?.type === 'chooseAction' ? { action: scripted.action, targetId: scripted.target === undefined ? undefined : state.players[scripted.target]?.id } : null}
+            only={!tutorial ? undefined : scripted?.type === 'chooseAction' ? { action: scripted.action, targetId: scripted.target === undefined ? undefined : state.players[scripted.target]?.id } : null}
             locale={props.locale}
           />
         )}
@@ -704,10 +714,14 @@ function GameBoard(props: {
         {canChallenge && (
           <div className="row" role="group" aria-labelledby="challenge-heading">
             <p id="challenge-heading" className="decision-heading">{translate(props.locale, 'challengePrompt')} {timer}</p>
-            <button {...only(scripted?.type === 'challenge')} onClick={() => props.onIntent({ type: 'challenge' })}>{translate(props.locale, 'challenge')}</button>
-            <button {...only(scripted?.type === 'passChallenge', 'ghost')} onClick={() => props.onIntent({ type: 'passChallenge' })}>
-              {translate(props.locale, 'passChallenge')}
-            </button>
+            {withTip(translate(props.locale, 'challengeTip'), (
+              <button {...goldIfScripted(scripted?.type === 'challenge')} onClick={() => props.onIntent({ type: 'challenge' })}>{translate(props.locale, 'challenge')}</button>
+            ))}
+            {withTip(translate(props.locale, 'passChallengeTip'), (
+              <button {...goldIfScripted(scripted?.type === 'passChallenge', 'ghost')} onClick={() => props.onIntent({ type: 'passChallenge' })}>
+                {translate(props.locale, 'passChallenge')}
+              </button>
+            ))}
           </div>
         )}
 
@@ -715,13 +729,19 @@ function GameBoard(props: {
           <div className="row" role="group" aria-labelledby="block-heading">
             <p id="block-heading" className="decision-heading">{translate(props.locale, 'blockPrompt')} {timer}</p>
             {canBlockRoles.map((r) => (
-              <button key={r} {...only(scripted?.type === 'block' && scripted.role === r, `role-btn role--${r}`)} onClick={() => props.onIntent({ type: 'block', role: r })}>
-                {translate(props.locale, 'blockWith', { role: roleName(props.locale, r) })}
+              <Fragment key={r}>
+                {withTip(<span className={`role--${r}`}><RoleIcon role={r} /></span>, (
+                  <button {...goldIfScripted(scripted?.type === 'block' && scripted.role === r, `role-btn role--${r}`)} onClick={() => props.onIntent({ type: 'block', role: r })}>
+                    {translate(props.locale, 'blockWith', { role: roleName(props.locale, r) })}
+                  </button>
+                ))}
+              </Fragment>
+            ))}
+            {withTip(translate(props.locale, 'passBlockTip'), (
+              <button {...goldIfScripted(scripted?.type === 'passBlock', 'ghost')} onClick={() => props.onIntent({ type: 'passBlock' })}>
+                {translate(props.locale, 'passBlock')}
               </button>
             ))}
-            <button {...only(scripted?.type === 'passBlock', 'ghost')} onClick={() => props.onIntent({ type: 'passBlock' })}>
-              {translate(props.locale, 'passBlock')}
-            </button>
           </div>
         )}
 
@@ -729,7 +749,7 @@ function GameBoard(props: {
 
         {/* 教程没有再来一局：走完只回入口菜单 */}
         {controlMode === 'rematch' && (
-          props.tutorial ? (
+          tutorial ? (
             <button className="primary" onClick={props.onLeave}>{translate(props.locale, 'backToMenu')}</button>
           ) : (
             <button className="primary" onClick={() => props.onIntent({ type: 'rematch' })}>
@@ -747,7 +767,7 @@ function GameBoard(props: {
       </div>
 
         {/* 教程不教表态，也不让电脑的表态被误读成规则信号 */}
-        {!props.tutorial && <ReactionTray state={state} me={me} locale={props.locale} onReact={(reaction) => props.onIntent({ type: 'react', reaction })} />}
+        {!tutorial && <ReactionTray state={state} me={me} locale={props.locale} onReact={(reaction) => props.onIntent({ type: 'react', reaction })} />}
 
         {/* 别人的表态读给读屏用户；自己的不读 */}
         <div className="visually-hidden" aria-live="polite">
@@ -814,13 +834,6 @@ function Actions(props: {
   const sel = ACTIONS.find((a) => a.type === props.selectedAction);
   const tutorial = props.only !== undefined;
   const mustCoup = props.coins >= FORCED_COUP_COINS;
-  // 触屏长按看气泡（费用 + 声称的角色）；按住时显示，松手收起，这一下不算点了行动
-  const [held, setHeld] = useState<ActionType | null>(null);
-  const press = useRef<{ timer?: ReturnType<typeof setTimeout>; shown?: boolean }>({});
-  const release = () => {
-    clearTimeout(press.current.timer);
-    setHeld(null);
-  };
   const label = (action: ActionType): string => {
     const name = actionName(props.locale, action);
     const claim = ACTION_CLAIM[action];
@@ -867,26 +880,12 @@ function Actions(props: {
               : mustCoup;
         const allowed = tutorial && props.only?.action === a.type;
         return (
-          <span
+          <TipAnchor
             key={a.type}
-            className={`action-tip-anchor${held === a.type ? ' open' : ''}`}
-            onPointerDown={(event) => {
-              if (event.pointerType !== 'touch') return;
-              press.current.shown = false;
-              press.current.timer = setTimeout(() => {
-                press.current.shown = true;
-                setHeld(a.type);
-              }, LONG_PRESS_MS);
-            }}
-            onPointerUp={release}
-            onPointerCancel={release}
-            onClickCapture={(event) => {
-              if (!press.current.shown) return;
-              press.current.shown = false;
-              event.preventDefault();
-              event.stopPropagation();
-            }}
-            onContextMenu={(event) => event.preventDefault()}
+            tip={<>
+              {a.coins && <span className="action-tip-coins"><CoinIcon />{a.coins}</span>}
+              {a.claim && <span className={`role--${a.claim}`}><RoleIcon role={a.claim} /></span>}
+            </>}
           >
             <button
               className={allowed ? 'primary' : undefined}
@@ -899,13 +898,45 @@ function Actions(props: {
             >
               {actionName(props.locale, a.type)}
             </button>
-            <span className="action-tip" aria-hidden="true">
-              {a.coins && <span className="action-tip-coins"><CoinIcon />{a.coins}</span>}
-              {a.claim && <span className={`role--${a.claim}`}><RoleIcon role={a.claim} /></span>}
-            </span>
-          </span>
+          </TipAnchor>
         );
       })}
     </div>
+  );
+}
+
+// 按钮上方的气泡（行动的费用与声称的角色，教程里质疑、阻挡按钮的功能说明）：悬浮时显示；
+// 触屏长按显示，松手收起，这一下不算点了按钮。置灰的按钮也能看
+function TipAnchor({ tip, children }: { tip: ReactNode; children: ReactNode }) {
+  const [held, setHeld] = useState(false);
+  const press = useRef<{ timer?: ReturnType<typeof setTimeout>; shown?: boolean }>({});
+  const release = () => {
+    clearTimeout(press.current.timer);
+    setHeld(false);
+  };
+  return (
+    <span
+      className={`action-tip-anchor${held ? ' open' : ''}`}
+      onPointerDown={(event) => {
+        if (event.pointerType !== 'touch') return;
+        press.current.shown = false;
+        press.current.timer = setTimeout(() => {
+          press.current.shown = true;
+          setHeld(true);
+        }, LONG_PRESS_MS);
+      }}
+      onPointerUp={release}
+      onPointerCancel={release}
+      onClickCapture={(event) => {
+        if (!press.current.shown) return;
+        press.current.shown = false;
+        event.preventDefault();
+        event.stopPropagation();
+      }}
+      onContextMenu={(event) => event.preventDefault()}
+    >
+      {children}
+      <span className="action-tip" aria-hidden="true">{tip}</span>
+    </span>
   );
 }

@@ -488,6 +488,7 @@ export function App() {
           locale={locale}
           clock={clock}
           onLose={(cardId) => send(socket, { type: 'resolveLoss', cardId })}
+          lesson={lesson}
         />
       )}
 
@@ -543,7 +544,6 @@ export function App() {
         <RoomView
           roomCode={joined}
           solo={solo}
-          tutorial={tutorial}
           lesson={lesson}
           lessonInStage={Boolean(showcase || showdown || lossStageOpen || exchangeStageOpen)}
           hostId={hostId}

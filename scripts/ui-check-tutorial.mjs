@@ -31,6 +31,8 @@ const READ_LESSON = `(() => {
     inStage: !!stage && !!lesson && stage.contains(lesson) && stage.contains(gold[0] ?? null),
     atTop: !!lesson && controls?.firstElementChild?.contains(lesson) && controls.firstElementChild.classList.contains('open'),
     politeLive: text?.getAttribute('aria-live') === 'polite',
+    // 和舞台一起出现的讲解不算「变化」，aria-live 不读：焦点落到金色按钮上时由 aria-describedby 读出
+    describedBy: !!text?.id && gold.length === 1 && gold[0].getAttribute('aria-describedby') === text.id,
     lines: text ? Math.round(text.getBoundingClientRect().height / lineHeight) : 0,
     barGap: controls ? Math.round(innerHeight - controls.getBoundingClientRect().bottom) : null,
     ghost: !!document.querySelector(".seat-ghost"),
@@ -94,6 +96,7 @@ export default async function tutorialScenario(ui) {
     check(view.politeLive, `${where} 讲解是 aria-live="polite"`);
     check(view.stage ? view.inStage : view.atTop, `${where} 讲解${view.stage ? '在舞台里，金色按钮也在' : '在控制区顶部'}`);
     check(view.gold.length === 1, `${where} 只有一个可按的金色按钮「${view.gold[0]}」`);
+    check(view.describedBy, `${where} 金色按钮以讲解为描述`);
     check(s.end ? view.gold[0] === '返回菜单' : ('computers' in s) === (view.gold[0] === '继续'), `${where} ${'computers' in s ? '不用你决定，金色的是「继续」' : '金色的是剧本上的那个选择'}`);
     if (MOBILE) {
       maxLines = Math.max(maxLines, view.lines);
@@ -113,6 +116,7 @@ export default async function tutorialScenario(ui) {
   check(await ui.evaluate(`document.querySelector('.seat.winner')?.classList.contains('self')`), '剧本走到你获胜');
   check(await ui.evaluate(`!!document.querySelector('.lesson .role-name.role--duke, .log .role-name.role--duke')`), '角色名按角色色加粗');
   if (MOBILE) console.log(`讲解最多 ${maxLines} 行`);
+  check((await count('.post-game-reveal')) === 0 && !(await ui.evaluate(`document.querySelector('.controls .waiting')?.textContent ?? ''`)), '教程终局没有赛后揭晓：牌不可点，也没有揭晓提示');
 
   // 切成英文刷新：页面凭同一凭证重连回终局，讲解跟着换成英文
   await ui.evaluate(`localStorage.setItem('coup.locale', 'en')`);

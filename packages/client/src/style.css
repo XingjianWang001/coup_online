@@ -1295,6 +1295,8 @@ input:focus-visible {
   text-wrap: pretty;
 }
 .lesson > button { min-width: 120px; }
+/* 角色名不在行尾断开（「刺 / 客」） */
+.lesson-text .role-name { white-space: nowrap; }
 /* 收起要裁切，按钮的焦点外圈不能被裁掉：内边距留出外圈，负外边距抵消 */
 .lesson-region > .lesson { padding: 6px; margin: -6px; }
 .controls > .lesson-region.open + .controls-body:not(:empty) { margin-top: var(--sp-3); }
