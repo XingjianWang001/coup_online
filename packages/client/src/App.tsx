@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { parseServerError, type ActionType, type ServerError } from '@coup/shared';
+import { parseServerError, TUTORIAL_STEPS, type ActionType, type ServerError } from '@coup/shared';
 import { clearIdentity, clearRoomCode, connect, loadIdentity, loadRoomCode, onMessage, saveIdentity, saveRoomCode, send, type ServerMessage } from './socket.ts';
 import { estimateServerOffset } from './narration.ts';
 import { scheduleAutoDismiss } from './transient.ts';
@@ -12,7 +12,7 @@ import type { Clock } from './clock.tsx';
 import { DealShowcase } from './DealShowcase.tsx';
 import { EntryForm, EntryHand, EntryMenu, FilingFooter, loadSoloChoice, normalizeRoomCode, saveSoloChoice, SoloForm, type EntryView, type Filing, type SoloChoice } from './Entry.tsx';
 import { CreditsPanel, LeaveConfirmation, RulesPanel, SettingsPanel } from './panels.tsx';
-import { RoomView, TransientMessage, type LatestReaction, type ReactionBubble, type TransientNoticeState } from './RoomView.tsx';
+import { RoomView, TransientMessage, type LatestReaction, type Lesson, type ReactionBubble, type TransientNoticeState } from './RoomView.tsx';
 import { ExchangeStage, LossStage, ShowdownStage } from './ShowdownStage.tsx';
 
 const REACTION_MS = 3000; // 与 style.css 里 .nameplate-text 的淡出时刻对齐
@@ -99,7 +99,10 @@ export function App() {
     showdown,
     motions,
   } = session;
-  const tutorial = session.tutorialStep !== null;
+  const { tutorialStep } = session;
+  const tutorial = tutorialStep !== null;
+  // 「继续」按下后到下一步到来之前不能再按：服务器不回执（ADR 0018）
+  const [continuedStep, setContinuedStep] = useState<number | null>(null);
   // 收到 left 时会话已清空，提示用哪种说法、回哪一页要看离开前是不是单人模式
   const soloRef = useRef(solo);
   soloRef.current = solo;
@@ -347,6 +350,18 @@ export function App() {
     send(socket, { type: 'startTutorial' });
   }
 
+  function continueTutorial() {
+    setContinuedStep(tutorialStep);
+    send(socket, { type: 'continueTutorial' });
+  }
+  const lesson: Lesson | null = tutorialStep === null ? null : {
+    step: TUTORIAL_STEPS[tutorialStep],
+    onContinue: continuedStep === tutorialStep ? null : continueTutorial,
+  };
+  const lossStageOpen = !showdown && publicState?.phase === 'choosingLoss' && publicState.lossPlayerId === me;
+  // 公开状态先于手牌到达：等抽到的牌进了手牌再开，免得先闪一下旧手牌
+  const exchangeStageOpen = !showdown && publicState?.phase === 'choosingExchange' && publicState.pending?.actorId === me && hand.length > (publicState.exchangeKeepCount ?? 0);
+
   function joinRoom() {
     setError(null);
     send(socket, {
@@ -447,6 +462,7 @@ export function App() {
           locale={locale}
           clock={myMove ? clock : null}
           onClose={closeShowcase}
+          lesson={lesson}
         />
       )}
 
@@ -461,10 +477,11 @@ export function App() {
           onFocus={(slot) => send(socket, { type: 'focusShowdownCard', slot })}
           onReveal={(cardId) => send(socket, { type: 'revealShowdownCard', cardId })}
           onDone={finishShowdown}
+          lesson={lesson}
         />
       )}
 
-      {!showdown && publicState?.phase === 'choosingLoss' && publicState.lossPlayerId === me && (
+      {lossStageOpen && (
         <LossStage
           key={`${publicState.lossPlayerId}:${joinCount}`}
           hand={hand}
@@ -474,8 +491,7 @@ export function App() {
         />
       )}
 
-      {/* 公开状态先于手牌到达：等抽到的牌进了手牌再开，免得先闪一下旧手牌 */}
-      {!showdown && publicState?.phase === 'choosingExchange' && publicState.pending?.actorId === me && hand.length > (publicState.exchangeKeepCount ?? 0) && (
+      {exchangeStageOpen && (
         <ExchangeStage
           key={joinCount}
           hand={hand}
@@ -483,6 +499,7 @@ export function App() {
           locale={locale}
           clock={clock}
           onKeep={(keepIds) => send(socket, { type: 'resolveExchange', keepIds })}
+          lesson={lesson}
         />
       )}
 
@@ -527,6 +544,8 @@ export function App() {
           roomCode={joined}
           solo={solo}
           tutorial={tutorial}
+          lesson={lesson}
+          lessonInStage={Boolean(showcase || showdown || lossStageOpen || exchangeStageOpen)}
           hostId={hostId}
           me={me}
           players={players}

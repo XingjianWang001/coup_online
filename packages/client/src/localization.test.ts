@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { TUTORIAL_STEPS } from '@coup/shared';
+import { describeLesson, segmentsText } from './narration.ts';
 import {
+  LOCALES,
   detectLocale,
   loadLocale,
   localizeNotice,
@@ -105,6 +108,26 @@ describe('translate', () => {
     expect(translate('zh-CN', 'rulesTutorialPitch')).toBe('没玩过政变？跟着教程边打边学。');
     expect(translate('en', 'backToMenu')).toBe('Back to menu');
     expect(translate('zh-CN', 'backToMenu')).toBe('返回菜单');
+  });
+
+  // 讲解：每一步中英都有，简洁书面体——无感叹号、无省略号，不超过两句话，中文约 60 字
+  it.each(LOCALES)('gives every Tutorial step a short plain Lesson Step in %s', (locale) => {
+    for (const step of TUTORIAL_STEPS) {
+      const text = segmentsText(describeLesson(locale, step.id));
+      expect(text, step.id).toMatch(/\S/);
+      expect(text, step.id).not.toMatch(/[!！…]|\.\.\.|\{/);
+      // 该按哪个由金色按钮说，讲解不再用文字指挥
+      expect(text, step.id).not.toMatch(/[「」]|选中|点击|\b(press|pick|choose|select|click)\b/i);
+      expect(text.match(/[。？?]|\.(\s|$)/g)?.length ?? 0, step.id).toBeLessThanOrEqual(2);
+      expect(text.length, step.id).toBeLessThanOrEqual(locale === 'zh-CN' ? 66 : 150);
+    }
+  });
+
+  it('colours role names and names Ada and Alan in Lesson Steps', () => {
+    expect(describeLesson('zh-CN', 'blockForeignAid')).toContainEqual({ text: '公爵', role: 'duke' });
+    expect(describeLesson('en', 'contessaBluff')).toContainEqual({ text: 'Contessa', role: 'contessa' });
+    expect(segmentsText(describeLesson('en', 'stealBluff'))).toContain('Alan');
+    expect(segmentsText(describeLesson('zh-CN', 'assassinateAda'))).toContain('Ada');
   });
 
   it('uses grammatical singular and plural coin displays', () => {

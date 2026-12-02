@@ -1,4 +1,4 @@
-import { MAX_NICKNAME_CHARACTERS, parseServerError } from '@coup/shared';
+import { MAX_NICKNAME_CHARACTERS, parseServerError, type TutorialStepId } from '@coup/shared';
 
 export const LOCALES = ['zh-CN', 'en'] as const;
 
@@ -64,6 +64,7 @@ const english = {
   startTutorial: 'Start tutorial',
   rulesTutorialPitch: 'New to Coup? Learn by playing a guided game.',
   backToMenu: 'Back to menu',
+  continueTutorial: 'Continue',
   soloSeats: 'Players, including you',
   soloStrength: 'Computer player strength',
   soloName: 'You',
@@ -252,6 +253,7 @@ const simplifiedChinese = {
   startTutorial: '开始教程',
   rulesTutorialPitch: '没玩过政变？跟着教程边打边学。',
   backToMenu: '返回菜单',
+  continueTutorial: '继续',
   soloSeats: '人数（含你）',
   soloStrength: '电脑玩家强度',
   soloName: '你',
@@ -538,3 +540,76 @@ export function localizeNotice(locale: Locale, notice: NoticeDescriptor, me: str
 export function localizeCoinCount(locale: Locale, count: number): string {
   return translate(locale, count === 1 ? 'coinCountOne' : 'coinCount', { count });
 }
+
+// 讲解（ADR 0018）：教程每一步一条，按服务器给的步骤取。{角色} 换成按角色上色的角色名（narration.ts 的 describeLesson）。
+// 只讲眼下发生了什么、背后的规则，锁定的选择讲为什么；该按哪个由金色按钮说，讲解不写「点某某」
+const LESSONS: Record<Locale, Record<TutorialStepId, string>> = {
+  'zh-CN': {
+    deal: '你的两张暗牌{duke}和{assassin}就是影响力，两张都失去就出局。开局每人 2 金币，暗牌只有自己看得到。',
+    income: '轮到你行动。收入拿 1 金币，不用声称角色，所以没人能质疑或阻挡。',
+    adaForeignAid: '行动按座位轮流，下一个是 Ada。每一招都写在牌桌中央和记录里。',
+    blockForeignAid: 'Ada 用外援拿 2 金币，任何人都能声称{duke}来阻挡外援。你手里正好有{duke}，挡下它不必冒险。',
+    blockStands: '阻挡也是一次声称，别人可以质疑你有没有{duke}。没人质疑，阻挡就成立，Ada 拿不到这 2 金币。',
+    challengeAlan: 'Alan 声称{duke}征税拿 3 金币，任何人都可以质疑这个声称。质疑中说错的一方失去一点影响力。',
+    alanCaught: 'Alan 要亮一张牌证明自己有{duke}。亮不出就是质疑成功，亮出的那张成为明牌，他失去一点影响力。',
+    assassinateAda: '你有 3 金币，可以声称{assassin}花 3 金币暗杀 Ada，让她失去一点影响力。暗杀要声称角色，别人可以质疑。',
+    adaChallenges: '你声称了{assassin}，Ada 和 Alan 都可以质疑你。你真有这张牌，被质疑也不怕。',
+    revealAssassin: 'Ada 质疑你的{assassin}，而你真有，所以要亮的正是{assassin}。亮出来就是质疑失败，失去影响力的是 Ada。',
+    adaLosesTwo: '质疑失败的 Ada 失去一点影响力，暗杀随后再让她失去一点，她就此出局。你亮出的{assassin}洗回牌堆，补摸了一张。',
+    exchange: '你补到了{ambassador}。声称{ambassador}可以交换：先从牌堆摸两张，再从手里挑两张留下。',
+    exchangeAllowed: '交换也是声称，Alan 可以质疑你有没有{ambassador}。没人质疑，你就从牌堆摸两张。',
+    keepCards: '你摸到{assassin}和{duke}，留下{duke}和{assassin}，后面征税和暗杀都用得上。另两张洗回牌堆，别人看不到你留了什么。',
+    alanIncome: '你手里换成了{duke}和{assassin}，只有你知道。下一个行动的是 Alan。',
+    stealBluff: '你没有{captain}，也可以诈称它偷窃 Alan 2 金币，这就是诈唬。诈唬没被质疑，就和真的一样生效。',
+    alanChallengesSteal: '诈唬一旦被质疑就会露馅。Alan 可以质疑你有没有{captain}。',
+    bluffCaught: 'Alan 质疑了你，你亮不出{captain}，要失去一点影响力。留下{duke}还能继续征税，所以失去的是{assassin}。',
+    alanAssassinates: '诈唬失败，你失去{assassin}只剩{duke}，偷窃也没有生效。下一个行动的是 Alan。',
+    allowAssassination: 'Alan 声称{assassin}暗杀你，而你只剩一点影响力。质疑输了就会出局，不质疑还有机会阻挡。',
+    contessaBluff: '{contessa}能阻挡暗杀。你没有{contessa}，但阻挡也可以诈唬，没人质疑就成立。',
+    bluffStands: '你诈称{contessa}阻挡了暗杀。Alan 若质疑，你亮不出{contessa}就会出局。',
+    tax: 'Alan 没有质疑，诈唬成功，暗杀被挡下。征税要声称{duke}，拿 3 金币，攒到 7 金币就能政变。',
+    taxAllowed: '你真有{duke}，被质疑也不怕。Alan 可以质疑，也可以放过。',
+    taxAgain: '每个人的金币都公开。你有 3 金币，再征税一次就有 6 金币。',
+    taxAgainAllowed: '征税、偷窃、暗杀和交换要声称角色，收入、外援和政变不用。Alan 仍可以质疑你的{duke}。',
+    taxForCoup: '政变要 7 金币，你有 6 金币，再征税一次就够了。',
+    taxForCoupAllowed: '回合开始时有 10 金币或更多，就必须政变。你现在有 9 金币，下回合就能政变。',
+    coup: '政变花 7 金币让目标失去一点影响力，不能质疑也不能阻挡。Alan 只剩一点影响力，政变就能让他出局。',
+    alanOut: 'Alan 失去最后一点影响力，就此出局。',
+    won: '只剩你还有影响力，你赢了这局。之后可以去单人模式或多人模式打一局真正的牌局。',
+  },
+  en: {
+    deal: 'Your hidden cards, {duke} and {assassin}, are your influence; lose both and you are out. Everyone starts with 2 coins, and only you see your cards.',
+    income: 'Your turn. Income takes 1 coin without claiming a role, so nobody can challenge or block it.',
+    adaForeignAid: 'Turns go around the table, and Ada is next. Every move shows in the middle of the table and in the log.',
+    blockForeignAid: 'Ada takes Foreign Aid for 2 coins, and anyone claiming {duke} can block it. You really hold the {duke}, so blocking is safe.',
+    blockStands: 'A block is a claim too, so others may challenge your {duke}. If nobody does, the block stands and Ada gets nothing.',
+    challengeAlan: 'Alan claims {duke} to Tax for 3 coins, and anyone may challenge the claim. In a challenge, whoever turns out wrong loses one influence.',
+    alanCaught: 'Alan must reveal a card to prove the {duke}. Without one the challenge succeeds, and the card he shows is lost.',
+    assassinateAda: 'With 3 coins you can claim {assassin} and pay 3 to make Ada lose one influence. Like every role claim, it can be challenged.',
+    adaChallenges: 'You claimed {assassin}, so Ada or Alan may challenge you. Holding the real card, you have nothing to fear.',
+    revealAssassin: 'Ada challenges your {assassin}, and you really hold it, so that is the card to show. Her challenge fails and she loses influence instead.',
+    adaLosesTwo: 'Ada loses one influence for the failed challenge and one to the assassination, so she is out. Your {assassin} went back for a new card.',
+    exchange: 'You drew an {ambassador}. Claiming it lets you Exchange: draw two cards from the Deck, then keep two.',
+    exchangeAllowed: 'Exchange is a claim too, so Alan may challenge your {ambassador}. If he lets it pass, you draw two cards.',
+    keepCards: 'You drew an {assassin} and a {duke}; keeping {duke} and {assassin} sets up Tax and Assassinate. The other two go back unseen.',
+    alanIncome: 'Your hand is now {duke} and {assassin}, and only you know it. Alan moves next.',
+    stealBluff: 'You have no {captain}, but you may still claim one to Steal 2 coins from Alan; that is a bluff. Unchallenged, a bluff works like the truth.',
+    alanChallengesSteal: 'A challenged bluff is exposed. Alan may now challenge your {captain}.',
+    bluffCaught: 'Alan challenged and you cannot show a {captain}, so you lose one influence. Keeping the {duke} lets you go on taxing, so the {assassin} goes.',
+    alanAssassinates: 'The bluff failed: you lost the {assassin}, keep only the {duke}, and the Steal did nothing. Alan moves next.',
+    allowAssassination: 'Alan claims {assassin} to assassinate you, and you have one influence left. A lost challenge would put you out, while a block is still open.',
+    contessaBluff: 'The {contessa} blocks an assassination. You have none, but a block can be a bluff too, and it stands unless challenged.',
+    bluffStands: 'You bluffed the {contessa} to block the assassination. If Alan challenges, you cannot show it and you are out.',
+    tax: 'Alan let it stand, so the bluff worked and the assassination is blocked. Tax claims {duke} for 3 coins, and 7 coins pay for a Coup.',
+    taxAllowed: 'You really hold the {duke}, so a challenge holds no fear. Alan may challenge or let it pass.',
+    taxAgain: 'Everyone can see your coins. You have 3, and another Tax makes 6.',
+    taxAgainAllowed: 'Tax, Steal, Assassinate and Exchange need a claim; Income, Foreign Aid and Coup do not. Alan may still challenge your {duke}.',
+    taxForCoup: 'A Coup costs 7 coins and you have 6, so one more Tax is enough.',
+    taxForCoupAllowed: 'Starting a turn with 10 or more coins, you must Coup. You have 9, enough for a Coup next turn.',
+    coup: 'A Coup costs 7 coins and makes a player lose one influence; nobody can challenge or block it. Alan has one influence left, so this puts him out.',
+    alanOut: 'Losing his last influence puts Alan out.',
+    won: 'You are the only player with influence left, so you win. Solo and Multiplayer are next when you want a real game.',
+  },
+};
+
+export const lessonText = (locale: Locale, step: TutorialStepId): string => LESSONS[locale][step];

@@ -1,38 +1,50 @@
 // ui-check 场景：教程（ADR 0018）。入口菜单有「教程」；规则中心只在还没进房间时给教程入口；
 // 教程里没有表态面板和决策倒计时，Ada、Alan 标为电脑玩家；走完控制区只有「返回菜单」，切成英文时你的座位叫 You；
-// 离开不弹确认。讲解还没做（#131），剧本由机器人凭本机的重连凭证接管座位走完，页面刷新后凭同一凭证重连回来看终局。
+// 离开不弹确认。页面自己走完剧本：每一步等焦点落到唯一可按的金色按钮上，按 Enter 触发它（继续或剧本上的那个选择）。
+// 每一步断言讲解（#131）：舞台或发牌展示开着时在里面，否则在控制区顶部；只有一个可按的金色按钮；
+// 手机布局下讲解随底部行动栏、不超过 3 行。
 // 用法：pnpm ui-check scripts/ui-check-tutorial.mjs [截图目录]；手机布局加 MOBILE=1 W=390 H=844。不要给 LOCALE
 import { TUTORIAL_STEPS } from '../packages/shared/src/tutorial.ts';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const MOBILE = process.env.MOBILE === '1';
 
 function check(ok, what) {
   if (!ok) throw new Error(`断言失败：${what}`);
   console.log('✔', what);
 }
 
-// 剧本上的一步落成真正的意图：座位号换成玩家 id，角色换成手里那张牌的 id
-function intentFor(move, pub, hand) {
-  const cardId = (role) => hand.find((c) => c.role === role).id;
-  switch (move.type) {
-    case 'chooseAction':
-      return { type: 'chooseAction', action: move.action, targetId: move.target == null ? undefined : pub.players[move.target].id };
-    case 'block':
-      return { type: 'block', role: move.role };
-    case 'revealShowdownCard':
-    case 'resolveLoss':
-      return { type: move.type, cardId: cardId(move.role) };
-    case 'resolveExchange': {
-      const left = [...hand];
-      return { type: 'resolveExchange', keepIds: move.keep.map((role) => left.splice(left.findIndex((c) => c.role === role), 1)[0].id) };
-    }
-    default:
-      return { type: move.type };
-  }
-}
+// 页面上眼下的讲解和金色按钮。被 inert 盖住的（收起的讲解、刚换内容的控制区）不算可按
+const READ_LESSON = `(() => {
+  const live = (el) => !el.closest('[inert]');
+  const gold = [...document.querySelectorAll('button.primary:not(:disabled)')].filter(live);
+  const stage = document.querySelector('dialog[open]');
+  const lesson = [...document.querySelectorAll('.lesson')].find(live);
+  const controls = document.querySelector('.controls');
+  const text = lesson?.querySelector('.lesson-text');
+  const lineHeight = text ? parseFloat(getComputedStyle(text).lineHeight) : 0;
+  return JSON.stringify({
+    text: text?.textContent ?? null,
+    gold: gold.map((b) => b.textContent.trim()),
+    focused: gold.length === 1 && document.activeElement === gold[0],
+    stage: !!stage,
+    inStage: !!stage && !!lesson && stage.contains(lesson) && stage.contains(gold[0] ?? null),
+    atTop: !!lesson && controls?.firstElementChild?.contains(lesson) && controls.firstElementChild.classList.contains('open'),
+    politeLive: text?.getAttribute('aria-live') === 'polite',
+    lines: text ? Math.round(text.getBoundingClientRect().height / lineHeight) : 0,
+    barGap: controls ? Math.round(innerHeight - controls.getBoundingClientRect().bottom) : null,
+    ghost: !!document.querySelector(".seat-ghost"),
+  });
+})()`;
 
 export default async function tutorialScenario(ui) {
   const count = (selector) => ui.evaluate(`document.querySelectorAll(${JSON.stringify(selector)}).length`);
+  const read = async () => JSON.parse(await ui.evaluate(READ_LESSON));
+  const enter = async () => {
+    for (const type of ['keyDown', 'keyUp']) {
+      await ui.cdp('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, ...(type === 'keyDown' && { text: '\r' }) });
+    }
+  };
 
   // 先用中文，终局前切成英文；所以别给 LOCALE（它在每次加载时覆盖语言）
   await ui.goto('/');
@@ -51,45 +63,58 @@ export default async function tutorialScenario(ui) {
   await ui.shot('rules-entry');
   await ui.click('^(开始教程|Start tutorial)$', '.rules-tutorial');
 
-  await ui.waitFor('.showcase');
-  await sleep(1500);
-  await ui.shot('tutorial-deal');
-  await ui.evaluate(`document.querySelector('.showcase-overlay').click()`);
-  await ui.waitFor('.table');
-  await sleep(800);
+  await ui.waitFor('.showcase .lesson');
   check(!(await ui.evaluate(`!!document.querySelector('.rules-overlay')`)), '进教程时规则中心已关上');
   check((await count('.seat.opponent .computer-badge')) === 2, 'Ada 和 Alan 都标为电脑玩家');
   check((await count('.board section.reaction')) === 0, '没有表态面板');
   check((await count('[role="timer"]')) === 0, '没有决策倒计时');
-  await ui.shot('tutorial-board');
 
-  await ui.click('^(规则|Rules)$', '.header');
-  await ui.waitFor('.rules-overlay');
-  check((await count('.rules-tutorial')) === 0, '房间里的规则中心没有教程入口');
-  await ui.click('^(关闭规则|Close rules)$', '.header');
-
-  // 机器人凭本机的凭证接管座位，照剧本走完
-  const identity = JSON.parse(await ui.evaluate(`localStorage.getItem('coup_identity')`));
-  const roomCode = await ui.evaluate(`localStorage.getItem('coup_room')`);
-  const bot = ui.bot();
-  let step = null;
-  bot.socket.on('privateState', (m) => (step = m.tutorialStep));
-  bot.intent({ type: 'joinRoom', roomCode, name: 'Me', playerId: identity.playerId, secret: identity.secret });
-  await bot.next('joined');
-  while (step === null) await sleep(50);
-  while (!TUTORIAL_STEPS[step].end) {
-    const at = step;
-    const s = TUTORIAL_STEPS[at];
-    bot.intent(s.you ? intentFor(s.you, bot.state.pub, bot.state.hand) : { type: 'continueTutorial' });
-    for (let i = 0; step === at; i++) {
-      if (i > 200) throw new Error(`剧本停在第 ${at} 步（${s.id}）`);
-      await sleep(50);
+  // 页面自己走完剧本：讲解每换一次就是下一步
+  const shots = { deal: 'lesson-deal', income: 'lesson-controls', blockForeignAid: 'lesson-block', alanCaught: 'lesson-stage-watch', revealAssassin: 'lesson-stage-reveal', keepCards: 'lesson-stage-exchange', stealBluff: 'lesson-target', taxAgainAllowed: 'lesson-continue' };
+  let step = -1;
+  let lastText = null;
+  let lastGold = null;
+  let maxLines = 0;
+  for (;;) {
+    // 等到画面稳定：有讲解、恰好一个可按的金色按钮且焦点在它上面，并且和上一次按的不同
+    let view;
+    for (let i = 0, prev = ''; ; i++) {
+      if (i > 150) throw new Error(`第 ${step} 步之后停住了：${JSON.stringify(view)}`);
+      await sleep(100);
+      view = await read();
+      const key = JSON.stringify(view);
+      const changed = view.text !== lastText || view.gold[0] !== lastGold;
+      // 声称的背后灵飘出右侧座位时会短暂撑宽手机页面，等它散了再量
+      if (view.text && view.gold.length === 1 && view.focused && !view.ghost && changed && key === prev) break;
+      prev = key;
     }
+    if (view.text !== lastText) step += 1;
+    const s = TUTORIAL_STEPS[step];
+    const where = `第 ${step} 步（${s.id}）`;
+    check(view.politeLive, `${where} 讲解是 aria-live="polite"`);
+    check(view.stage ? view.inStage : view.atTop, `${where} 讲解${view.stage ? '在舞台里，金色按钮也在' : '在控制区顶部'}`);
+    check(view.gold.length === 1, `${where} 只有一个可按的金色按钮「${view.gold[0]}」`);
+    check(s.end ? view.gold[0] === '返回菜单' : ('computers' in s) === (view.gold[0] === '继续'), `${where} ${'computers' in s ? '不用你决定，金色的是「继续」' : '金色的是剧本上的那个选择'}`);
+    if (MOBILE) {
+      maxLines = Math.max(maxLines, view.lines);
+      check(view.lines <= 3, `${where} 讲解 ${view.lines} 行，不超过 3 行`);
+      if (!view.stage) check(Math.abs(view.barGap) < 2, `${where} 讲解随底部行动栏贴在视口底边（差 ${view.barGap}px）`);
+    }
+    if (view.text !== lastText && shots[s.id]) {
+      if (s.id === 'deal') await sleep(1500); // 等牌翻开
+      await ui.shot(shots[s.id]);
+    }
+    if (s.end) break;
+    lastText = view.text;
+    lastGold = view.gold[0];
+    await enter();
   }
-  check(bot.state.pub.phase === 'gameOver' && bot.state.pub.winnerId === identity.playerId, '剧本走到你获胜');
-  bot.socket.close();
+  check(step === TUTORIAL_STEPS.length - 1, `每一步都换了一条讲解（${step + 1} 条）`);
+  check(await ui.evaluate(`document.querySelector('.seat.winner')?.classList.contains('self')`), '剧本走到你获胜');
+  check(await ui.evaluate(`!!document.querySelector('.lesson .role-name.role--duke, .log .role-name.role--duke')`), '角色名按角色色加粗');
+  if (MOBILE) console.log(`讲解最多 ${maxLines} 行`);
 
-  // 切成英文刷新：页面凭同一凭证重连回终局
+  // 切成英文刷新：页面凭同一凭证重连回终局，讲解跟着换成英文
   await ui.evaluate(`localStorage.setItem('coup.locale', 'en')`);
   await ui.goto('/');
   await ui.waitFor('.seat.winner');
@@ -97,6 +122,7 @@ export default async function tutorialScenario(ui) {
   const buttons = await ui.evaluate(`[...document.querySelectorAll('.controls button')].map((b) => b.textContent.trim())`);
   check(JSON.stringify(buttons) === '["Back to menu"]', `终局控制区只有 Back to menu（实际 ${JSON.stringify(buttons)}）`);
   check(await ui.evaluate(`document.querySelector('.seat.self .name').textContent.includes('You')`), '英文界面里你的座位叫 You');
+  check(/^You are the only player/.test(await ui.evaluate(`document.querySelector('.lesson-text').textContent`)), '讲解换成英文');
   await ui.shot('tutorial-over-en');
   await ui.click('^Back to menu$', '.controls');
   await ui.waitFor('.entry-form');
@@ -107,6 +133,8 @@ export default async function tutorialScenario(ui) {
   await ui.waitFor('.showcase');
   await ui.evaluate(`document.querySelector('.showcase-overlay').click()`);
   await ui.waitFor('.table');
+  await sleep(600);
+  check(await ui.evaluate(`document.querySelector('.controls > .lesson-region.open .lesson-text')?.textContent.startsWith('Your hidden cards')`), '收起发牌展示后讲解回到控制区');
   await ui.click('^Leave game$', '.header');
   await ui.waitFor('.entry-form');
   check((await count('dialog[open]')) === 0, '离开教程不弹确认');

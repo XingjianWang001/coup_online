@@ -5,19 +5,24 @@ import type { Showcase } from './session.ts';
 import { translate, type Locale } from './localization.ts';
 import { DecisionTimer, type Clock } from './clock.tsx';
 import { BigCard } from './icons.tsx';
+import { LessonBlock, useLessonFocus, type Lesson } from './RoomView.tsx';
 
 // 发牌展示：大牌取自 prototype/role-icons 分支（1868656）的方案 C（线描图标 + 圆章 + 扑克式角标），只在这里出现。
 // 动画全在 CSS：--i 为牌位、--n 为牌数，用来算出各牌飞向屏幕上方同一个牌堆点的位移。
-export function DealShowcase({ showcase, locale, clock, onClose }: {
+export function DealShowcase({ showcase, locale, clock, onClose, lesson }: {
   showcase: Showcase;
   locale: Locale;
   clock: Clock | null;
   onClose: () => void;
+  lesson?: Lesson | null;
 }) {
   const confirmRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [openTip, setOpenTip] = useState<number | null>(null);
   useModalDialog(onClose, dialogRef, confirmRef);
+  useLessonFocus(dialogRef, lesson);
+  // 教程发牌这一步不用你决定：「继续」收起展示并往下走，取代「确定」
+  const continues = !!lesson && 'computers' in lesson.step;
 
   return (
     <dialog
@@ -57,10 +62,13 @@ export function DealShowcase({ showcase, locale, clock, onClose }: {
             );
           })}
         </div>
-        <div className="showcase-actions">
-          <DecisionTimer clock={clock} locale={locale} />
-          <button ref={confirmRef} onClick={onClose}>{translate(locale, 'confirm')}</button>
-        </div>
+        {lesson && <LessonBlock lesson={lesson} locale={locale} onContinue={() => { onClose(); lesson.onContinue?.(); }} />}
+        {!continues && (
+          <div className="showcase-actions">
+            <DecisionTimer clock={clock} locale={locale} />
+            <button ref={confirmRef} onClick={onClose}>{translate(locale, 'confirm')}</button>
+          </div>
+        )}
       </div>
     </dialog>
   );

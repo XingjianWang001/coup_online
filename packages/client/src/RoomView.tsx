@@ -1,8 +1,8 @@
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
-import { ACTION_CLAIM, ASSASSINATE_COST, BLOCK_ROLES, COUP_COST, FORCED_COUP_COINS, MAX_PLAYERS, STRENGTHS, type ActionType, type Card, type LobbyPlayer, type PublicState, type Reaction, type Role, type Strength } from '@coup/shared';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type DependencyList, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
+import { ACTION_CLAIM, ASSASSINATE_COST, BLOCK_ROLES, COUP_COST, FORCED_COUP_COINS, MAX_PLAYERS, STRENGTHS, type ActionType, type Card, type LobbyPlayer, type PublicState, type Reaction, type Role, type Strength, type TUTORIAL_STEPS, type TutorialMove } from '@coup/shared';
 import { connect, send } from './socket.ts';
 import { actionName, ACTIONS, roleName, roleShortName } from './rules.ts';
-import { describePending, describeReaction, describeWaiting, groupLog, nameOf, segmentsText, type LogEntry, type Segment } from './narration.ts';
+import { describeLesson, describePending, describeReaction, describeWaiting, groupLog, nameOf, segmentsText, type LogEntry, type Segment } from './narration.ts';
 import { copyToClipboard } from './clipboard.ts';
 import { prefersReducedMotion, useSmoothHeight } from './motion.ts';
 import type { SeatMotion } from './session.ts';
@@ -72,6 +72,8 @@ interface RoomViewProps {
   roomCode: string;
   solo: boolean;
   tutorial: boolean;
+  lesson: Lesson | null;
+  lessonInStage: boolean;
   hostId: string;
   me: string | undefined;
   players: LobbyPlayer[];
@@ -197,6 +199,8 @@ export function RoomView(props: RoomViewProps) {
       me={me}
       hostId={props.hostId}
       tutorial={props.tutorial}
+      lesson={props.lesson}
+      lessonInStage={props.lessonInStage}
       computers={new Map(props.players.flatMap((p) => (p.strength ? [[p.id, p.strength] as const] : [])))}
       notice={props.notice}
       reactions={props.reactions}
@@ -214,6 +218,37 @@ export function RoomView(props: RoomViewProps) {
       locale={props.locale}
     />
   );
+}
+
+// 教程这一步（ADR 0018）；onContinue 为 null：不用你决定的步骤里「继续」已经按过，等电脑玩家出完招
+export interface Lesson {
+  step: (typeof TUTORIAL_STEPS)[number];
+  onContinue: (() => void) | null;
+}
+
+// 讲解：平时在控制区顶部，舞台开着时在舞台里（大牌下方、舞台按钮上方）。不用你决定的步骤里带「继续」，它就是那个金色按钮
+export function LessonBlock({ lesson, locale, onContinue = lesson.onContinue }: { lesson: Lesson; locale: Locale; onContinue?: (() => void) | null }) {
+  return (
+    <div className="lesson">
+      <p className="lesson-text" aria-live="polite">
+        <Segments segments={describeLesson(locale, lesson.step.id)} />
+      </p>
+      {'computers' in lesson.step && (
+        <button className="primary" disabled={!lesson.onContinue} onClick={onContinue ?? undefined}>
+          {translate(locale, 'continueTutorial')}
+        </button>
+      )}
+    </div>
+  );
+}
+
+// 讲解换步（或 deps 里别的东西变了）后，焦点移到那个金色按钮上，按 Enter 就能触发
+export function useLessonFocus(root: RefObject<HTMLElement>, lesson: Lesson | null | undefined, deps: DependencyList = [], delayMs = 0) {
+  useEffect(() => {
+    if (!lesson) return;
+    const timer = setTimeout(() => root.current?.querySelector<HTMLElement>('button.primary:not(:disabled)')?.focus(), delayMs);
+    return () => clearTimeout(timer);
+  }, [lesson?.step.id, ...deps]);
 }
 
 // 明牌只靠视觉暗淡区分；读屏另给「已翻开」文案，界面不加字。
@@ -408,6 +443,8 @@ function GameBoard(props: {
   me: string | undefined;
   hostId: string;
   tutorial: boolean;
+  lesson: Lesson | null;
+  lessonInStage: boolean;
   // 牌局中按大厅名单认出电脑玩家：电脑只在大厅阶段增减
   computers: ReadonlyMap<string, Strength>;
   notice: TransientNoticeState | null;
@@ -586,7 +623,11 @@ function GameBoard(props: {
   const controlKey = controlMode === 'rematch' ? controlMode : `${controlMode}:${state.currentPlayerId ?? ''}:${pending?.actorId ?? ''}:${state.lossPlayerId ?? ''}`;
   // 控制区外壳常驻，换内容（换模式、进出选目标、等待提示变化）时高度平滑过渡；内层按 controlKey 重挂载播入场动画
   const controlsRef = useRef<HTMLDivElement>(null);
-  useSmoothHeight(controlsRef, [controlKey, props.selectedAction, waiting, props.locale]);
+  useSmoothHeight(controlsRef, [controlKey, props.selectedAction, waiting, props.locale, props.lesson?.step.id]);
+  // 教程里只放开剧本上的那一个选择：它换成金色主按钮，其余照常显示但禁用
+  const scripted: TutorialMove | null = props.lesson && 'you' in props.lesson.step ? props.lesson.step.you : null;
+  const only = (allowed: boolean, className?: string) =>
+    props.tutorial ? { className: allowed ? 'primary' : className, disabled: !allowed } : { className };
   // 换内容后短暂 inert：别人抢先阻挡外援时，按钮原地从「阻挡」换成「质疑」，手快的那一下不能落到新按钮上。
   // 固定时长是刻意的粗略估计：盖过入场动画和一次手快的点击，远短于决策倒计时
   const [armedKey, setArmedKey] = useState(controlKey);
@@ -594,6 +635,9 @@ function GameBoard(props: {
     const timer = setTimeout(() => setArmedKey(controlKey), CONTROLS_ARM_MS);
     return () => clearTimeout(timer);
   }, [controlKey]);
+  // 讲解在控制区时，焦点等控制区解除 inert 后再落到金色按钮上
+  const armed = armedKey === controlKey;
+  useLessonFocus(controlsRef, props.lessonInStage || !armed ? null : props.lesson, [armed, controlKey, props.selectedAction, props.lessonInStage]);
 
   const groups = groupLog(props.log, state, props.locale).reverse();
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
@@ -637,6 +681,12 @@ function GameBoard(props: {
       {seats.self && renderSeat(seats.self)}
 
       <div className="controls" ref={controlsRef}>
+      {/* 舞台开着时讲解在舞台里，这里收起（高度 0fr ↔ 1fr） */}
+      {props.lesson && (
+        <div className={`collapse lesson-region${props.lessonInStage ? '' : ' open'}`} {...{ inert: props.lessonInStage ? '' : undefined }}>
+          <LessonBlock lesson={props.lesson} locale={props.locale} />
+        </div>
+      )}
       <div className="controls-body" key={controlKey} {...{ inert: armedKey === controlKey ? undefined : '' }}>
         {state.phase === 'choosingAction' && isMyTurn && (
           <Actions
@@ -646,6 +696,7 @@ function GameBoard(props: {
             onSelect={props.setSelectedAction}
             targets={aliveOthers}
             onAction={props.onAction}
+            only={!props.tutorial ? undefined : scripted?.type === 'chooseAction' ? { action: scripted.action, targetId: scripted.target === undefined ? undefined : state.players[scripted.target]?.id } : null}
             locale={props.locale}
           />
         )}
@@ -653,8 +704,8 @@ function GameBoard(props: {
         {canChallenge && (
           <div className="row" role="group" aria-labelledby="challenge-heading">
             <p id="challenge-heading" className="decision-heading">{translate(props.locale, 'challengePrompt')} {timer}</p>
-            <button onClick={() => props.onIntent({ type: 'challenge' })}>{translate(props.locale, 'challenge')}</button>
-            <button className="ghost" onClick={() => props.onIntent({ type: 'passChallenge' })}>
+            <button {...only(scripted?.type === 'challenge')} onClick={() => props.onIntent({ type: 'challenge' })}>{translate(props.locale, 'challenge')}</button>
+            <button {...only(scripted?.type === 'passChallenge', 'ghost')} onClick={() => props.onIntent({ type: 'passChallenge' })}>
               {translate(props.locale, 'passChallenge')}
             </button>
           </div>
@@ -664,11 +715,11 @@ function GameBoard(props: {
           <div className="row" role="group" aria-labelledby="block-heading">
             <p id="block-heading" className="decision-heading">{translate(props.locale, 'blockPrompt')} {timer}</p>
             {canBlockRoles.map((r) => (
-              <button key={r} className={`role-btn role--${r}`} onClick={() => props.onIntent({ type: 'block', role: r })}>
+              <button key={r} {...only(scripted?.type === 'block' && scripted.role === r, `role-btn role--${r}`)} onClick={() => props.onIntent({ type: 'block', role: r })}>
                 {translate(props.locale, 'blockWith', { role: roleName(props.locale, r) })}
               </button>
             ))}
-            <button className="ghost" onClick={() => props.onIntent({ type: 'passBlock' })}>
+            <button {...only(scripted?.type === 'passBlock', 'ghost')} onClick={() => props.onIntent({ type: 'passBlock' })}>
               {translate(props.locale, 'passBlock')}
             </button>
           </div>
@@ -756,9 +807,12 @@ function Actions(props: {
   onSelect: (a: ActionType | null) => void;
   targets: { id: string; name: string }[];
   onAction: (a: ActionType, targetId?: string) => void;
+  // 教程：只放开这个行动（和目标），null 是一个都不放开；undefined 不在教程里
+  only?: { action: ActionType; targetId?: string } | null;
   locale: Locale;
 }) {
   const sel = ACTIONS.find((a) => a.type === props.selectedAction);
+  const tutorial = props.only !== undefined;
   const mustCoup = props.coins >= FORCED_COUP_COINS;
   // 触屏长按看气泡（费用 + 声称的角色）；按住时显示，松手收起，这一下不算点了行动
   const [held, setHeld] = useState<ActionType | null>(null);
@@ -786,12 +840,15 @@ function Actions(props: {
     return (
       <div className="actions" role="group" aria-labelledby="target-heading">
         <p id="target-heading" className="decision-heading">{translate(props.locale, heading)} {props.timer}</p>
-        {props.targets.map((t, i) => (
-          <button key={t.id} autoFocus={i === 0} onClick={() => props.onAction(sel.type, t.id)}>
-            {t.name}
-          </button>
-        ))}
-        <button className="ghost" onClick={() => props.onSelect(null)}>
+        {props.targets.map((t, i) => {
+          const allowed = !tutorial || props.only?.targetId === t.id;
+          return (
+            <button key={t.id} autoFocus={!tutorial && i === 0} className={tutorial && allowed ? 'primary' : undefined} disabled={!allowed} onClick={() => props.onAction(sel.type, t.id)}>
+              {t.name}
+            </button>
+          );
+        })}
+        <button className="ghost" disabled={tutorial} onClick={() => props.onSelect(null)}>
           {translate(props.locale, 'cancel')}
         </button>
       </div>
@@ -808,6 +865,7 @@ function Actions(props: {
             : a.type === 'assassinate'
               ? props.coins < ASSASSINATE_COST || mustCoup
               : mustCoup;
+        const allowed = tutorial && props.only?.action === a.type;
         return (
           <span
             key={a.type}
@@ -831,7 +889,8 @@ function Actions(props: {
             onContextMenu={(event) => event.preventDefault()}
           >
             <button
-              disabled={disabled}
+              className={allowed ? 'primary' : undefined}
+              disabled={disabled || (tutorial && !allowed)}
               aria-label={label(a.type)}
               onClick={() => {
                 if (a.needsTarget) props.onSelect(a.type);
