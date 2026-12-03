@@ -18,9 +18,9 @@ describe('official terminology', () => {
 
   it('keeps role summaries accurate after Influence is lost', () => {
     expect(roleDescription('en', 'captain')).toContain('up to 2 coins');
-    expect(roleDescription('en', 'ambassador')).toContain('shuffle 2 back');
+    expect(roleDescription('en', 'ambassador')).toContain('keep as many as you had');
     expect(roleDescription('zh-CN', 'captain')).toContain('至多 2 金币');
-    expect(roleDescription('zh-CN', 'ambassador')).toContain('将 2 张洗回牌堆');
+    expect(roleDescription('zh-CN', 'ambassador')).toContain('保留与原手牌相同数量');
   });
 
   // 手机大牌只容得下 6 个字母（见 CardName）；更长的名字必须有放得下的缩写
