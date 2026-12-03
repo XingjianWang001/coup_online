@@ -1276,8 +1276,43 @@ input:focus-visible {
   padding: var(--sp-4);
 }
 
-/* 没有要作的决定也没有消息（例如出局后旁观）时不显示空框 */
-.controls:has(> .controls-body:empty) { display: none; }
+/* 没有要作的决定也没有消息（例如出局后旁观）时不显示空框；教程里有讲解就照常显示 */
+.controls:not(:has(> .lesson-region.open)):has(> .controls-body:empty) { display: none; }
+
+/* 讲解（教程）：控制区顶部一段，「继续」在它右端；舞台开着时同一段在舞台里，大牌下方、舞台按钮上方 */
+.lesson {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-4);
+}
+.lesson-text {
+  flex: 1 1 18em;
+  margin: 0;
+  color: var(--text);
+  font-size: 15px;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+.lesson > button { min-width: 120px; }
+/* 角色名不在行尾断开（「刺 / 客」） */
+.lesson-text .role-name { white-space: nowrap; }
+/* 收起要裁切，按钮的焦点外圈不能被裁掉：内边距留出外圈，负外边距抵消 */
+.lesson-region > .lesson { padding: 6px; margin: -6px; }
+.controls > .lesson-region.open + .controls-body:not(:empty) { margin-top: var(--sp-3); }
+.stage .lesson,
+.showcase .lesson {
+  flex-direction: column;
+  max-width: 32em;
+  text-align: center;
+}
+.stage .lesson-text,
+.showcase .lesson-text {
+  flex: none;
+  color: var(--text);
+  text-wrap: balance;
+}
+.stage-foot > .lesson { margin-bottom: var(--sp-4); }
 
 .actions {
   display: grid;
@@ -1319,6 +1354,12 @@ input:focus-visible {
 .action-tip-anchor:has(:focus-visible) .action-tip {
   opacity: 1;
   translate: 0 0;
+}
+
+/* 教程把焦点自动放到金色行动上：这时不弹气泡，免得盖住上方的讲解；悬浮、长按照常弹 */
+.action-tip-anchor:has(> button.primary:focus-visible):not(:hover, .open) .action-tip {
+  opacity: 0;
+  translate: 0 4px;
 }
 
 .action-tip-coins {
@@ -1733,6 +1774,63 @@ button.reaction-toggle:hover:not(:disabled) {
   display: flex;
   align-items: center;
   gap: var(--sp-2);
+}
+
+/* 还没进房间时的教程入口：一行说明加一个按钮，窄屏时按钮折到下一行 */
+.rules-tutorial {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2) var(--sp-4);
+}
+
+.rules-tutorial p {
+  margin: 0;
+  color: var(--text-2);
+}
+
+.rules-tutorial button {
+  flex-shrink: 0;
+}
+
+/* 教程的剧情铺垫和规则说明：标题、正文、靠右的按钮竖排；规则说明沿用规则中心的正文样式 */
+.tutorial-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+  width: min(560px, 100%);
+}
+
+.tutorial-dialog h2 {
+  margin: 0;
+  color: var(--text);
+  font-family: inherit;
+}
+
+.tutorial-dialog .rule-section {
+  padding: 0;
+}
+
+.tutorial-dialog .rule-section h3 {
+  margin-top: var(--sp-3);
+}
+
+.tutorial-story {
+  display: grid;
+  gap: var(--sp-3);
+}
+
+.tutorial-story p {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 15px;
+  line-height: 1.65;
+}
+
+.tutorial-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
 }
 
 .rules-heading-actions select {
@@ -2795,7 +2893,8 @@ button.stage-slot[aria-disabled='true'] { cursor: default; }
   }
 
   .rule-section p,
-  .rule-section li {
+  .rule-section li,
+  .tutorial-story p {
     font-size: 16px;
   }
 
@@ -2966,9 +3065,10 @@ button.stage-slot[aria-disabled='true'] { cursor: default; }
     flex: 1;
   }
 
-  /* 空出来的高度放在表态上方：表态和记录贴着底栏，跟同在拇指区的控制区成一组，不悬在半空 */
-  .reaction {
-    margin-top: auto;
+  /* 空出来的高度放在自己座位下方（表态上方）：表态和记录贴着底栏，跟同在拇指区的控制区成一组，不悬在半空。
+     挂在座位上而不是表态上：教程没有表态面板 */
+  .board-content > .seat.self {
+    margin-bottom: auto;
   }
 
   .controls {
@@ -2985,6 +3085,9 @@ button.stage-slot[aria-disabled='true'] { cursor: default; }
        ponytail: 视口矮于控制区（约 260px）时栏顶看不全；真遇到再加 max-height + 气泡朝下。 */
     box-shadow: 0 -8px 24px oklch(0.08 0.01 155 / 0.55);
   }
+
+  /* 随底部行动栏，最多 3 行 */
+  .lesson-text { font-size: 14px; }
 }
 
 /* 窄桌的行动叙述可换行，计时跟随控制区。 */

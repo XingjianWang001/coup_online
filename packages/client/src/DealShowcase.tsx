@@ -5,19 +5,27 @@ import type { Showcase } from './session.ts';
 import { translate, type Locale } from './localization.ts';
 import { DecisionTimer, type Clock } from './clock.tsx';
 import { BigCard } from './icons.tsx';
+import { LessonBlock, useLessonFocus, type Lesson } from './RoomView.tsx';
+import { TutorialRuleTip } from './panels.tsx';
 
 // 发牌展示：大牌取自 prototype/role-icons 分支（1868656）的方案 C（线描图标 + 圆章 + 扑克式角标），只在这里出现。
 // 动画全在 CSS：--i 为牌位、--n 为牌数，用来算出各牌飞向屏幕上方同一个牌堆点的位移。
-export function DealShowcase({ showcase, locale, clock, onClose }: {
+export function DealShowcase({ showcase, locale, clock, onClose, lesson }: {
   showcase: Showcase;
   locale: Locale;
   clock: Clock | null;
   onClose: () => void;
+  lesson?: Lesson | null;
 }) {
   const confirmRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [openTip, setOpenTip] = useState<number | null>(null);
+  // 最后一张牌翻开（减弱动效时淡入）后才弹教程的角色速查
+  const [landed, setLanded] = useState(false);
   useModalDialog(onClose, dialogRef, confirmRef);
+  useLessonFocus(dialogRef, lesson);
+  // 教程发牌这一步不用你决定：「继续」收起展示并往下走，取代「确定」
+  const continues = !!lesson && 'computers' in lesson.step;
 
   return (
     <dialog
@@ -36,7 +44,12 @@ export function DealShowcase({ showcase, locale, clock, onClose }: {
             const tipId = `showcase-tip-${i}`;
             return (
               <div key={i} className="showcase-slot" style={{ '--i': i, '--order': i, '--tip': `var(--${card.role})` } as CSSProperties}>
-                <div className="showcase-flipper dealt">
+                <div
+                  className="showcase-flipper dealt"
+                  onAnimationEnd={(event) => {
+                    if (i === showcase.cards.length - 1 && event.target === event.currentTarget && event.animationName !== 'deal-in') setLanded(true);
+                  }}
+                >
                   <div className="card-back" aria-hidden="true" />
                   <button
                     type="button"
@@ -57,11 +70,15 @@ export function DealShowcase({ showcase, locale, clock, onClose }: {
             );
           })}
         </div>
-        <div className="showcase-actions">
-          <DecisionTimer clock={clock} locale={locale} />
-          <button ref={confirmRef} onClick={onClose}>{translate(locale, 'confirm')}</button>
-        </div>
+        {lesson && <LessonBlock lesson={lesson} locale={locale} onContinue={() => { onClose(); lesson.onContinue?.(); }} />}
+        {!continues && (
+          <div className="showcase-actions">
+            <DecisionTimer clock={clock} locale={locale} />
+            <button ref={confirmRef} onClick={onClose}>{translate(locale, 'confirm')}</button>
+          </div>
+        )}
       </div>
+      {lesson?.ruleTip && landed && <TutorialRuleTip tip={lesson.ruleTip} locale={locale} onClose={lesson.onRuleTipRead} />}
     </dialog>
   );
 }

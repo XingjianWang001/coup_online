@@ -67,7 +67,7 @@ function roomHtml(room) {
   }).join('');
   const g = room.game;
   return `<details class="room" data-code="${esc(room.code)}"${open.has(room.code) ? ' open' : ''}>
-    <summary><span class="code">${esc(room.code)}</span>${room.solo ? '<span>单人</span>' : ''}
+    <summary><span class="code">${esc(room.code)}</span>${room.tutorial ? '<span>教程</span>' : room.solo ? '<span>单人</span>' : ''}
       <span>${esc(PHASE[room.phase] ?? room.phase)}</span>
       <span class="tier-${esc(room.tier)}">${esc(TIER[room.tier] ?? room.tier)}</span>
       <span>第 ${esc(room.gameNumber)} 局</span><span>${roster || '—'}</span></summary>
@@ -109,7 +109,7 @@ async function loadStats(all) {
   try {
     const s = await (await fetch(`/api/stats${all ? '?games=all' : ''}`, { cache: 'no-store' })).json();
     const f = s.funnel;
-    const steps = [['打开首页', f.home], ['建房', f.createRoom], ['进房 · 加入链接', f.joinLink], ['进房 · 房间码', f.joinCode], ['开局', f.startGame]];
+    const steps = [['打开首页', f.home], ['建房', f.createRoom], ['进房 · 加入链接', f.joinLink], ['进房 · 房间码', f.joinCode], ['开局', f.startGame], ['开教程', f.tutorial]];
     const w = s.winRate;
     const regionMax = Math.max(0, ...s.regions.map((r) => r[1]));
     el.innerHTML = `

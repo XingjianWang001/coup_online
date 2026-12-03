@@ -185,6 +185,22 @@ describe('断线重连', () => {
   });
 });
 
+describe('教程', () => {
+  it('停在剧本的哪一步跟着手牌到；教程外没有这一步', () => {
+    expect(run(received('tutorial', 'a', 'a 开教程')).tutorialStep).toBe(0);
+    expect(run(received('tutorial', 'a', 'a 继续：Ada 外援')).tutorialStep).toBe(3);
+    expect(run(received('duel', 'a', 'a 开局')).tutorialStep).toBeNull();
+  });
+
+  it('断线重连时 joined 先到，手牌之前也不丢掉这一步', () => {
+    let s = run(received('tutorial', 'a', 'a 断线'));
+    for (const msg of received('tutorial', 'a', 'a 重连', 'a 断线')) {
+      s = reduceSession(s, msg, 0);
+      expect(s.tutorialStep, msg.type).toBe(3);
+    }
+  });
+});
+
 describe('座位动效', () => {
   // 两人局，自己是 a（手里女伯爵 + 公爵），开局金币 a 1、b 2
   const upTo = (step: string) => run(received('seats', 'a', step));

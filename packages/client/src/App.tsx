@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { parseServerError, type ActionType, type ServerError } from '@coup/shared';
+import { parseServerError, TUTORIAL_STEPS, type ActionType, type ServerError } from '@coup/shared';
 import { clearIdentity, clearRoomCode, connect, loadIdentity, loadRoomCode, onMessage, saveIdentity, saveRoomCode, send, type ServerMessage } from './socket.ts';
 import { estimateServerOffset } from './narration.ts';
 import { scheduleAutoDismiss } from './transient.ts';
@@ -11,8 +11,9 @@ import { loadLocale, localizeServerError, persistLocale, translate, type Locale,
 import type { Clock } from './clock.tsx';
 import { DealShowcase } from './DealShowcase.tsx';
 import { EntryForm, EntryHand, EntryMenu, FilingFooter, loadSoloChoice, normalizeRoomCode, saveSoloChoice, SoloForm, type EntryView, type Filing, type SoloChoice } from './Entry.tsx';
-import { CreditsPanel, LeaveConfirmation, RulesPanel, SettingsPanel } from './panels.tsx';
-import { RoomView, TransientMessage, type LatestReaction, type ReactionBubble, type TransientNoticeState } from './RoomView.tsx';
+import { CreditsPanel, LeaveConfirmation, RulesPanel, SettingsPanel, TutorialIntro, TutorialRuleTip } from './panels.tsx';
+import { TUTORIAL_RULE_TIPS } from './rules.ts';
+import { RoomView, TransientMessage, type LatestReaction, type Lesson, type ReactionBubble, type TransientNoticeState } from './RoomView.tsx';
 import { ExchangeStage, LossStage, ShowdownStage } from './ShowdownStage.tsx';
 
 const REACTION_MS = 3000; // 与 style.css 里 .nameplate-text 的淡出时刻对齐
@@ -99,6 +100,13 @@ export function App() {
     showdown,
     motions,
   } = session;
+  const { tutorialStep } = session;
+  const tutorial = tutorialStep !== null;
+  // 「继续」按下后到下一步到来之前不能再按：服务器不回执（ADR 0018）
+  const [continuedStep, setContinuedStep] = useState<number | null>(null);
+  // 规则说明已经关掉的那一步；重进教程时清空
+  const [readTipStep, setReadTipStep] = useState<number | null>(null);
+  const [showTutorialIntro, setShowTutorialIntro] = useState(false);
   // 收到 left 时会话已清空，提示用哪种说法、回哪一页要看离开前是不是单人模式
   const soloRef = useRef(solo);
   soloRef.current = solo;
@@ -137,6 +145,8 @@ export function App() {
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [serverOffsetMs, setServerOffsetMs] = useState<number | null>(null);
   const closeRules = useCallback(() => setShowRules(false), []);
+  const openTutorialIntro = useCallback(() => setShowTutorialIntro(true), []);
+  const closeTutorialIntro = useCallback(() => setShowTutorialIntro(false), []);
   const closeSettings = useCallback(() => setShowSettings(false), []);
   const closeCredits = useCallback(() => setShowCredits(false), []);
   const closeLeaveConfirmation = useCallback(() => setConfirmLeave(false), []);
@@ -320,6 +330,14 @@ export function App() {
     (publicState.phase === 'choosingExchange' && publicState.pending?.actorId === me)
   );
 
+  // 教程不带昵称，服务器给你的名字固定是「你」：座位、叙述和记录里按当前界面语言显示，换语言跟着换
+  const tableState = useMemo(
+    () => publicState && tutorial
+      ? { ...publicState, players: publicState.players.map((p) => (p.id === me ? { ...p, name: translate(locale, 'soloName') } : p)) }
+      : publicState,
+    [publicState, tutorial, me, locale],
+  );
+
   function createRoom() {
     setError(null);
     send(socket, { type: 'createRoom', name });
@@ -331,6 +349,30 @@ export function App() {
     saveSoloChoice(browserStorage(), choice);
     send(socket, { type: 'startSolo', name: translate(locale, 'soloName'), ...choice });
   }
+
+  function startTutorial() {
+    setError(null);
+    setShowRules(false);
+    setShowTutorialIntro(false);
+    // 上一局留下的步号会和新一局同号的那步撞上：「继续」当成已经按过，一直置灰
+    setContinuedStep(null);
+    setReadTipStep(null);
+    send(socket, { type: 'startTutorial' });
+  }
+
+  function continueTutorial() {
+    setContinuedStep(tutorialStep);
+    send(socket, { type: 'continueTutorial' });
+  }
+  const lesson: Lesson | null = tutorialStep === null ? null : {
+    step: TUTORIAL_STEPS[tutorialStep],
+    onContinue: continuedStep === tutorialStep ? null : continueTutorial,
+    ruleTip: readTipStep === tutorialStep ? null : (TUTORIAL_RULE_TIPS[TUTORIAL_STEPS[tutorialStep].id] ?? null),
+    onRuleTipRead: () => setReadTipStep(tutorialStep),
+  };
+  const lossStageOpen = !showdown && publicState?.phase === 'choosingLoss' && publicState.lossPlayerId === me;
+  // 公开状态先于手牌到达：等抽到的牌进了手牌再开，免得先闪一下旧手牌
+  const exchangeStageOpen = !showdown && publicState?.phase === 'choosingExchange' && publicState.pending?.actorId === me && hand.length > (publicState.exchangeKeepCount ?? 0);
 
   function joinRoom() {
     setError(null);
@@ -366,9 +408,9 @@ export function App() {
     send(socket, { type: 'leaveRoom' });
   }
 
-  // 牌局进行中离开需确认（视为弃权）；大厅阶段或牌局结束后直接离开。
+  // 牌局进行中离开需确认（视为弃权）；大厅阶段、牌局结束后或教程里直接离开。
   function requestLeave() {
-    if (publicState && publicState.phase !== 'gameOver') setConfirmLeave(true);
+    if (!tutorial && publicState && publicState.phase !== 'gameOver') setConfirmLeave(true);
     else leaveRoom();
   }
 
@@ -406,7 +448,9 @@ export function App() {
         </div>
       </header>
 
-      {showRules && <RulesPanel locale={locale} onLocaleChange={changeLocale} onClose={closeRules} />}
+      {showRules && <RulesPanel locale={locale} onLocaleChange={changeLocale} onClose={closeRules} onTutorial={joined ? undefined : openTutorialIntro} />}
+
+      {showTutorialIntro && <TutorialIntro locale={locale} onStart={startTutorial} onClose={closeTutorialIntro} />}
 
       {showSettings && (
         <SettingsPanel
@@ -432,35 +476,37 @@ export function App() {
           locale={locale}
           clock={myMove ? clock : null}
           onClose={closeShowcase}
+          lesson={lesson}
         />
       )}
 
-      {showdown && publicState && (
+      {showdown && tableState && (
         <ShowdownStage
           key={`${showdown.id}:${joinCount}`}
           view={showdown}
-          state={publicState}
+          state={tableState}
           me={me}
           locale={locale}
-          clock={publicState.phase === 'showdown' ? clock : null}
+          clock={tableState.phase === 'showdown' ? clock : null}
           onFocus={(slot) => send(socket, { type: 'focusShowdownCard', slot })}
           onReveal={(cardId) => send(socket, { type: 'revealShowdownCard', cardId })}
           onDone={finishShowdown}
+          lesson={lesson}
         />
       )}
 
-      {!showdown && publicState?.phase === 'choosingLoss' && publicState.lossPlayerId === me && (
+      {lossStageOpen && (
         <LossStage
           key={`${publicState.lossPlayerId}:${joinCount}`}
           hand={hand}
           locale={locale}
           clock={clock}
           onLose={(cardId) => send(socket, { type: 'resolveLoss', cardId })}
+          lesson={lesson}
         />
       )}
 
-      {/* 公开状态先于手牌到达：等抽到的牌进了手牌再开，免得先闪一下旧手牌 */}
-      {!showdown && publicState?.phase === 'choosingExchange' && publicState.pending?.actorId === me && hand.length > (publicState.exchangeKeepCount ?? 0) && (
+      {exchangeStageOpen && (
         <ExchangeStage
           key={joinCount}
           hand={hand}
@@ -468,8 +514,12 @@ export function App() {
           locale={locale}
           clock={clock}
           onKeep={(keepIds) => send(socket, { type: 'resolveExchange', keepIds })}
+          lesson={lesson}
         />
       )}
+
+      {/* 发牌这一步的说明叠在发牌展示里，等牌翻开才弹 */}
+      {lesson?.ruleTip && !showcase && <TutorialRuleTip tip={lesson.ruleTip} locale={locale} onClose={lesson.onRuleTipRead} />}
 
       <TransientMessage
         value={error}
@@ -486,7 +536,7 @@ export function App() {
           {/* 入场动画挂在这一层：只在进入口时播，切页不重播 */}
           <div className="entry-stage">
             {entryView === 'menu' && (
-              <EntryMenu locale={locale} onView={switchEntryView} onSettings={() => setShowSettings(true)} onCredits={() => setShowCredits(true)} />
+              <EntryMenu locale={locale} onView={switchEntryView} onTutorial={openTutorialIntro}onSettings={() => setShowSettings(true)} onCredits={() => setShowCredits(true)} />
             )}
             {entryView === 'solo' && (
               <SoloForm locale={locale} initial={loadSoloChoice(browserStorage())} onStart={startSolo} onBack={() => switchEntryView('menu')} />
@@ -511,10 +561,12 @@ export function App() {
         <RoomView
           roomCode={joined}
           solo={solo}
+          lesson={lesson}
+          lessonInStage={Boolean(showcase || showdown || lossStageOpen || exchangeStageOpen)}
           hostId={hostId}
           me={me}
           players={players}
-          publicState={publicState}
+          publicState={tableState}
           hand={hand}
           notice={notice}
           reactions={reactions}
@@ -528,6 +580,7 @@ export function App() {
           setSelectedAction={setSelectedAction}
           onStart={startGame}
           onAction={chooseAction}
+          onLeave={leaveRoom}
           socket={socket}
           tunnelUrl={tunnelUrl}
           canStartTunnel={canStartTunnel}

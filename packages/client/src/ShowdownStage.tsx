@@ -8,6 +8,7 @@ import type { ShowdownView } from './session.ts';
 import { translate, translateParts, type Locale } from './localization.ts';
 import { DecisionTimer, type Clock } from './clock.tsx';
 import { BigCard, RoleIcon } from './icons.tsx';
+import { LessonBlock, useLessonFocus, type Lesson } from './RoomView.tsx';
 
 // ---------- 对质舞台与私下选牌（动效：聚光、静止的牌带发热边框、快速翻牌、盖章；原型分支未归档） ----------
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -81,12 +82,13 @@ export function ShowdownStage(props: {
   onFocus: (slot: number | null) => void;
   onReveal: (cardId: string) => void;
   onDone: () => void;
+  lesson?: Lesson | null;
 }) {
-  const { view, state, locale } = props;
+  const { view, state, locale, lesson } = props;
   const mine = view.claimantId === props.me;
   const hand = mine ? view.hand ?? [] : [];
   const [hover, setHover] = useState<number | null>(null);
-  const [picked, setPicked] = useState<number | null>(null);
+  const [picked, setPicked] = usePickedSlot(hand, lesson, 'revealShowdownCard');
   const [asking, setAsking] = useState(false);
   const [sent, setSent] = useState(false);
   const root = useRef<HTMLDialogElement>(null);
@@ -96,6 +98,7 @@ export function ShowdownStage(props: {
   const onDone = useRef(props.onDone);
   onDone.current = props.onDone;
   useModalDialog(() => {}, root, firstFocus as RefObject<HTMLElement>);
+  useLessonFocus(root, lesson);
 
   const choosing = !view.reveal && !sent;
   // 被质疑者对准的牌：悬停优先，其次点选；旁观者看服务器转发的。揭晓时被翻开的那张保持抬起，牌不再动
@@ -278,7 +281,7 @@ export function ShowdownStage(props: {
                   incoming={swapped ? (mine && view.newCard ? <BigCard role={view.newCard.role} locale={locale} /> : <StageBack />) : undefined}
                   focus={focus === i}
                   picked={!view.reveal ? picked === i : mine && view.reveal.slot === i}
-                  interactive={choosing}
+                  interactive={choosing && !lesson}
                   label={own && roleName(locale, own.role)}
                   onFocus={(on) => setHover((h) => (on ? i : h === i ? null : h))}
                   onPick={() => setPicked(i)}
@@ -295,7 +298,7 @@ export function ShowdownStage(props: {
           ) : (
             <div className="stage-status">
               {/* 旁观者必须看到在等谁，否则会以为要自己操作 */}
-              {!mine && <p>{translate(locale, 'waitingForShowdown', { name: claimant })}</p>}
+              {lesson ? <LessonBlock lesson={lesson} locale={locale} /> : !mine && <p>{translate(locale, 'waitingForShowdown', { name: claimant })}</p>}
               <div className="stage-actions">
                 {!asking && <DecisionTimer clock={props.clock} locale={locale} />}
                 {mine && (
@@ -323,14 +326,15 @@ export function ShowdownStage(props: {
 }
 
 // 失去影响力（政变、暗杀、质疑失败的质疑者）：只有本人看到的放大选牌；翻开的牌褪色下沉后才发出意图
-export function LossStage(props: { hand: Card[]; locale: Locale; clock: Clock | null; onLose: (cardId: string) => void }) {
-  const { hand, locale } = props;
-  const [picked, setPicked] = useState<number | null>(null);
+export function LossStage(props: { hand: Card[]; locale: Locale; clock: Clock | null; onLose: (cardId: string) => void; lesson?: Lesson | null }) {
+  const { hand, locale, lesson } = props;
+  const [picked, setPicked] = usePickedSlot(hand, lesson, 'resolveLoss');
   const [sent, setSent] = useState(false);
   const root = useRef<HTMLDialogElement>(null);
   const firstFocus = useRef<HTMLElement | null>(null);
   const slots = useRef<(HTMLElement | null)[]>([]);
   useModalDialog(() => {}, root, firstFocus as RefObject<HTMLElement>);
+  useLessonFocus(root, lesson);
 
   async function lose() {
     if (picked === null || sent) return;
@@ -363,7 +367,7 @@ export function LossStage(props: { hand: Card[]; locale: Locale; clock: Clock | 
                 up={<BigCard role={card.role} locale={locale} />}
                 focus={false}
                 picked={picked === i}
-                interactive={!sent}
+                interactive={!sent && !lesson}
                 label={roleName(locale, card.role)}
                 onPick={() => setPicked(i)}
               />
@@ -371,6 +375,7 @@ export function LossStage(props: { hand: Card[]; locale: Locale; clock: Clock | 
           ))}
         </div>
         <div className="stage-foot">
+          {lesson && <LessonBlock lesson={lesson} locale={locale} />}
           <div className="stage-actions">
             <DecisionTimer clock={props.clock} locale={locale} />
             <button className="primary" disabled={picked === null || sent} onClick={lose}>{translate(locale, 'revealThis')}</button>
@@ -381,6 +386,14 @@ export function LossStage(props: { hand: Card[]; locale: Locale; clock: Clock | 
   );
 }
 
+// 教程里翻开或失去哪张由剧本定：那张已选好、牌不可换，金色的只剩确认按钮；教程外是自己点选的那张
+function usePickedSlot(hand: Card[], lesson: Lesson | null | undefined, type: 'revealShowdownCard' | 'resolveLoss') {
+  const [chosen, setChosen] = useState<number | null>(null);
+  const move = lesson && 'you' in lesson.step ? lesson.step.you : null;
+  const slot = move?.type === type && 'role' in move ? hand.findIndex((c) => c.role === move.role) : -1;
+  return [lesson ? (slot < 0 ? null : slot) : chosen, setChosen] as const;
+}
+
 // 大使交换：只有本人看到的放大选牌；弃牌像对质换牌一样飞回牌堆后才发出意图
 export function ExchangeStage(props: {
   hand: Card[];
@@ -388,18 +401,27 @@ export function ExchangeStage(props: {
   locale: Locale;
   clock: Clock | null;
   onKeep: (cardIds: string[]) => void;
+  lesson?: Lesson | null;
 }) {
-  const { hand, keepCount, locale } = props;
-  const [kept, setKept] = useState<string[]>([]);
+  const { hand, keepCount, locale, lesson } = props;
+  const [chosen, setChosen] = useState<string[]>([]);
+  // 教程里留哪几张由剧本定：已选好、不可换，同一角色有两张时取第一张
+  const scripted = lesson && 'you' in lesson.step && lesson.step.you.type === 'resolveExchange' ? lesson.step.you.keep : null;
+  const left = [...hand];
+  const kept = !lesson ? chosen : (scripted ?? []).flatMap((role) => {
+    const i = left.findIndex((c) => c.role === role);
+    return i < 0 ? [] : left.splice(i, 1).map((c) => c.id);
+  });
   const [sent, setSent] = useState(false);
   const root = useRef<HTMLDialogElement>(null);
   const firstFocus = useRef<HTMLElement | null>(null);
   const slots = useRef<(HTMLElement | null)[]>([]);
   useModalDialog(() => {}, root, firstFocus as RefObject<HTMLElement>);
+  useLessonFocus(root, lesson);
 
   // 选满后再点未选的牌不响应，须先取消一张
   const toggle = (id: string) =>
-    setKept((k) => (k.includes(id) ? k.filter((x) => x !== id) : k.length < keepCount ? [...k, id] : k));
+    setChosen((k) => (k.includes(id) ? k.filter((x) => x !== id) : k.length < keepCount ? [...k, id] : k));
 
   async function keep() {
     if (kept.length !== keepCount || sent) return;
@@ -435,7 +457,7 @@ export function ExchangeStage(props: {
                 up={<BigCard role={card.role} locale={locale} />}
                 focus={false}
                 picked={kept.includes(card.id)}
-                interactive={!sent}
+                interactive={!sent && !lesson}
                 label={roleName(locale, card.role)}
                 onPick={() => toggle(card.id)}
               />
@@ -443,6 +465,7 @@ export function ExchangeStage(props: {
           ))}
         </div>
         <div className="stage-foot">
+          {lesson && <LessonBlock lesson={lesson} locale={locale} />}
           <div className="stage-actions">
             <DecisionTimer clock={props.clock} locale={locale} />
             <button className="primary" disabled={kept.length !== keepCount || sent} onClick={keep}>{translate(locale, 'confirmKeep')}</button>

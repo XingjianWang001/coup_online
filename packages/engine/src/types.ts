@@ -68,6 +68,7 @@ export interface GameState {
   phase: Phase;
   players: Player[];
   deck: Card[];
+  fixedDeck: boolean; // 固定牌堆顺序：放回的牌垫到底而不是洗匀
   turnOrder: string[]; // 玩家 id 按行动顺序
   currentPlayerId: string | null;
   pending: PendingAction | null;

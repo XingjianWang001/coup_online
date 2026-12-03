@@ -1,5 +1,5 @@
 import { ACTION_CLAIM, ACTION_TIMEOUT_MS, ASSASSINATE_COST, COUP_COST, DISCONNECT_GRACE_MS, needsTarget, ROLE_ORDER, STEAL_AMOUNT, WINDOW_TIMEOUT_MS } from '@coup/shared';
-import type { ActionType, Role } from '@coup/shared';
+import type { ActionType, Role, TutorialStepId } from '@coup/shared';
 import type { Locale } from './localization.ts';
 
 export const ROLES = ROLE_ORDER;
@@ -36,15 +36,26 @@ const ACTION_NAMES: Record<Locale, Record<ActionType, string>> = {
 const ROLE_DESCRIPTIONS: Record<Locale, Record<Role, string>> = {
   'zh-CN': {
     duke: '征税：获得 3 金币；可阻挡外援。', assassin: '暗杀：支付 3 金币，指定一人失去 1 影响力。',
-    captain: '偷窃：从一名玩家处偷取至多 2 金币；可阻挡偷窃。', ambassador: '交换：从牌堆抽 2 张，再将 2 张洗回牌堆；可阻挡偷窃。', contessa: '反暗杀：可阻挡暗杀。',
+    captain: '偷窃：从一名玩家处偷取至多 2 金币；可阻挡偷窃。', ambassador: '交换：从牌堆抽 2 张，再保留与原手牌相同数量的牌；可阻挡偷窃。', contessa: '反暗杀：可阻挡暗杀。',
   },
   en: {
     duke: 'Tax: take 3 coins; may block Foreign Aid.', assassin: 'Assassinate: pay 3 coins to make a player lose 1 influence.',
-    captain: 'Steal: take up to 2 coins from a player; may block Steal.', ambassador: 'Exchange: draw 2 cards, then shuffle 2 back; may block Steal.', contessa: 'May block Assassinate.',
+    captain: 'Steal: take up to 2 coins from a player; may block Steal.', ambassador: 'Exchange: draw 2 cards, then keep as many as you had; may block Steal.', contessa: 'May block Assassinate.',
   },
 };
 
 export type RuleLevel = 'quick' | 'full';
+
+// 教程第一次讲到某条规则时弹出的说明（ADR 0018）：发牌时是角色速查，政变取行动里的那一条加十金币规则，其余取简要规则里同 id 的一节
+export type RuleTip = 'roles' | 'actions' | 'claims' | 'challenges' | 'blocks' | 'coup';
+export const TUTORIAL_RULE_TIPS: Partial<Record<TutorialStepId, RuleTip>> = {
+  deal: 'roles',
+  income: 'actions',
+  blockForeignAid: 'blocks',
+  blockStands: 'claims',
+  challengeAlan: 'challenges',
+  coup: 'coup',
+};
 
 export interface RuleSection {
   id: string;

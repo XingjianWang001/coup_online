@@ -6,11 +6,13 @@ import { translate, type Locale } from './localization.ts';
 export type EntryView = 'menu' | 'solo' | 'multiplayer';
 
 // 入口菜单（CONTEXT.md「入口」）：经加入链接进来的人不经过这里
-export function EntryMenu(props: { locale: Locale; onView: (view: EntryView) => void; onSettings: () => void; onCredits: () => void }) {
+// 教程不问任何东西，先弹剧情铺垫，点「开始」就开局
+export function EntryMenu(props: { locale: Locale; onView: (view: EntryView) => void; onTutorial: () => void; onSettings: () => void; onCredits: () => void }) {
   return (
     <div className="entry-form">
       <button className="primary" onClick={() => props.onView('solo')}>{translate(props.locale, 'soloMode')}</button>
       <button onClick={() => props.onView('multiplayer')}>{translate(props.locale, 'multiplayerMode')}</button>
+      <button onClick={props.onTutorial}>{translate(props.locale, 'tutorial')}</button>
       <div className="entry-links">
         <button className="entry-switch" onClick={props.onSettings}>{translate(props.locale, 'settings')}</button>
         <button className="entry-switch" onClick={props.onCredits}>{translate(props.locale, 'credits')}</button>

@@ -17,6 +17,8 @@ interface Driver {
   leave(who: Who): void;
   start(who: Who): void;
   rematch(who: Who): void;
+  tutorial(who: Who): void; // 开教程：建房、坐好 Ada 和 Alan、照剧本开局（同 index.ts 的 startTutorial）
+  continueTutorial(who: Who): void; // 按「继续」，等电脑玩家照剧本出完招
   act(who: Who, intent: GameIntent): void;
   card(who: Who, role?: Role): string; // 手里这个角色（不给时第一张）的牌 id
   id(who: Who): string; // 玩家 id，用作行动目标
@@ -67,6 +69,18 @@ function record(hands: Role[][], steps: [string, (t: Driver) => void][]): Step[]
       room.leavePlayer(id, socketId);
       connections.delete(socketId);
     },
+    tutorial(who) {
+      const socketId = `${who}${++connectionCount}`;
+      const p = room.seatTutorial(socketId);
+      players.set(who, p);
+      connections.set(socketId, { who, rooms: new Set([room.code]) });
+      pushJoined(io, room, p, false);
+      room.startGame(p.id, socketId);
+    },
+    continueTutorial(who) {
+      room.continueTutorial(player(who).id, player(who).socketId);
+      vi.advanceTimersByTime(10_000);
+    },
     start: (who) => void room.startGame(player(who).id, player(who).socketId),
     rematch: (who) => room.rematch(player(who).id, player(who).socketId),
     act: (who, intent) => void room.dispatch(player(who).id, player(who).socketId, intent),
@@ -82,9 +96,10 @@ function record(hands: Role[][], steps: [string, (t: Driver) => void][]): Step[]
     const to = Object.fromEntries([...inbox].filter(([, msgs]) => msgs.length));
     recorded.push({ step, to });
   }
-  // 服务器生成的 id 和 secret 是随机的：换成玩家代号，fixture 才稳定
+  // 服务器生成的 id 和 secret 是随机的：换成玩家代号（电脑玩家换成名字），fixture 才稳定
   let text = JSON.stringify(recorded);
   for (const [who, p] of players) text = text.replaceAll(p.secret, `secret-${who}`).replaceAll(p.id, who);
+  for (const p of room.playerList) text = text.replaceAll(p.id, p.name);
   return JSON.parse(text) as Step[];
 }
 
@@ -210,6 +225,16 @@ it('录下的消息序列与服务端当前的推送一致', async () => {
       ['c 不质疑暗杀', (t) => t.act('c', { type: 'passChallenge' })],
       ['b 不阻挡暗杀', (t) => t.act('b', { type: 'passBlock' })],
       ['b 失去公爵', (t) => t.act('b', { type: 'resolveLoss', cardId: t.card('b', 'duke') })],
+    ]),
+    // 教程（ADR 0018）：a 开教程，照剧本走到 Ada 外援；a 断线重连，停在同一步
+    tutorial: record([], [
+      ['a 开教程', (t) => t.tutorial('a')],
+      ['a 继续：发牌', (t) => t.continueTutorial('a')],
+      ['a 收入', (t) => t.act('a', { type: 'chooseAction', action: 'income' })],
+      ['a 继续：Ada 外援', (t) => t.continueTutorial('a')],
+      ['a 断线', (t) => t.drop('a')],
+      ['a 重连', (t) => t.join('a')],
+      ['a 以公爵阻挡', (t) => t.act('a', { type: 'block', role: 'duke' })],
     ]),
   };
   const text = `{\n${Object.entries(flows)

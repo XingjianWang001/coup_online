@@ -45,7 +45,8 @@ export interface Session {
   tunnelUrl: string | null;
   canStartTunnel: boolean;
   tunnelLoading: boolean;
-  solo: boolean; // 单人模式（ADR 0017）：不显示房间码和加入链接
+  solo: boolean; // 单人模式（ADR 0017）：不显示房间码和加入链接；教程也是
+  tutorialStep: number | null; // 教程（ADR 0018）停在剧本第几步，教程外为 null；随手牌一起到
   gameNumber: number; // 记录属于房间里的第几局
   selectedAction: ActionType | null;
   // 下一份手牌到达时要展示的发牌类型
@@ -73,6 +74,7 @@ export const initialSession: Session = {
   canStartTunnel: false,
   tunnelLoading: false,
   solo: false,
+  tutorialStep: null,
   gameNumber: 0,
   selectedAction: null,
   awaitingShowcase: null,
@@ -93,6 +95,7 @@ export function reduceSession(s: Session, msg: ServerMessage, now: number): Sess
         ...initialSession,
         publicState: s.publicState,
         hand: s.hand,
+        tutorialStep: s.tutorialStep,
         // 离线期间再来一局并已开局（错过了 lobby 与 gameStarted）：上一局的记录不能带进这一局
         log: msg.gameNumber === s.gameNumber ? s.log : [],
         stories: msg.gameNumber === s.gameNumber ? s.stories : {},
@@ -145,6 +148,7 @@ export function reduceSession(s: Session, msg: ServerMessage, now: number): Sess
       return {
         ...s,
         hand: msg.hand,
+        tutorialStep: msg.tutorialStep,
         awaitingShowcase: null,
         showcase: s.awaitingShowcase === 'deal' ? { kind: 'deal', cards: msg.hand } : s.showcase,
         showdown: s.showdown && showdownWithHand(s.showdown, msg.hand),

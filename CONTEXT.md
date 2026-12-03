@@ -48,6 +48,10 @@ _Avoid_: 大厅、牌桌
 一位真人玩家和选定人数、同一强度的电脑玩家打牌：房间不对外，没有房间码、加入链接和大厅阶段，谁也加入不了。这位真人玩家的昵称就是「你」。
 _Avoid_: 单机、离线模式、人机
 
+**教程 Tutorial**
+一局照剧本走的牌局，让不懂政变的人边打边学全部基础规则：你和 2 名电脑玩家，起手牌、牌堆和电脑玩家的每一步都事先定好；每一步配一条讲解，只放开这一步要学的那个决定；没有决策倒计时。一直打到你获胜。从入口或规则中心进入，随时可以离开房间；走完只能回到入口，没有再来一局。不产生牌局摘要，也不记录谁走完过。
+_Avoid_: 新手模式、引导、训练、练习模式
+
 **多人模式 Multiplayer Mode**
 创建或加入一个对外的房间，经大厅阶段开局；房主可以添加电脑玩家补位。
 
@@ -220,7 +224,7 @@ _Avoid_: 退出、逃跑
 ### 界面
 
 **入口 Entry**
-打开网站后、进入房间之前的页面：选单人模式或多人模式，或打开设置、制作人员。经加入链接进来的人直接看到加入那个房间的表单。
+打开网站后、进入房间之前的页面：选单人模式、多人模式或教程，或打开设置、制作人员。经加入链接进来的人直接看到加入那个房间的表单。
 _Avoid_: 大厅、首页
 
 **制作人员 Credits**
@@ -257,6 +261,10 @@ _Avoid_: 叙述条、旁白
 浮在页头那一行上、短暂出现随后自动消失的一条消息，如牌局开始、某人失去影响力、某人被淘汰；从屏幕上沿滑下、到点滑回，不推动牌桌和控制区。几条接连到来时排队，一条滑走才放下一条；发牌展示和对质舞台开着时先不放。牌局结束不弹提示条，获胜者由叙述和座位交代。
 _Avoid_: 通知
 
+**讲解 Lesson Step**
+教程里一步一条的说明：眼下发生了什么、这条规则是什么；金色按钮已经标出该按哪个，讲解不再用文字指示你选什么。总在此刻能按的按钮旁边：平时在控制区顶部，发牌展示和各个舞台开着时在舞台里。这一步要你作决定时，只有那一个选择可按；不用你作决定时，按「继续」进入下一步。不会自动消失，到下一步才换成下一条。
+_Avoid_: 提示条、提示、引导气泡
+
 **控制区 Controls**
 自己座位下方、放自己眼下要作的决定的区域：行动与目标按钮、质疑与阻挡按钮、等待提示和决策倒计时；牌局结束后或真人玩家都已出局时，房主在这里再来一局。出局后不再有等待提示和倒计时，没有要放的东西时不显示。
 _Avoid_: 操作区、行动栏
@@ -276,7 +284,7 @@ _Avoid_: 表情栏、聊天框
 _Avoid_: 日志
 
 **规则中心 Rules Center**
-从页头随时打开的规则说明，含角色、行动与角色图标的对照，可切换详细程度。
+从页头随时打开的规则说明，含角色、行动与角色图标的对照，可切换详细程度；还没进房间时，从这里也能进入教程。
 _Avoid_: 规则面板
 
 **设置 Settings**
@@ -299,17 +307,18 @@ _Avoid_: 雨爱模式
 | 房间码 | `.roomcode` | — |
 | 加入链接 | `.invite` | — |
 | 名单 | `.playerlist`（添加电脑的按钮在 `.roster-head`） | computer、announce、speech、reply、showdown-hesitation |
-| 发牌展示 | `.showcase`（点 `.showcase-overlay` 关闭） | 默认，以及其余开局的场景；dialog |
+| 发牌展示 | `.showcase`（点 `.showcase-overlay` 关闭） | 默认，以及其余开局的场景；dialog、tutorial |
 | 牌桌 | `.table` | table、decision-clock |
-| 座位 | `.seat`（`.seat.self`、`.seat.opponent`；获胜者 `.seat.winner`；按玩家找用 `[data-seat="<玩家 ID>"]`） | table、motion、reaction、decision-clock、spectate-rematch |
+| 座位 | `.seat`（`.seat.self`、`.seat.opponent`；获胜者 `.seat.winner`；按玩家找用 `[data-seat="<玩家 ID>"]`） | table、motion、reaction、decision-clock、spectate-rematch、tutorial |
 | 牌列 | `.seat .cards-row` | decision-clock、motion、after-game |
 | 铭牌 | `.nameplate`（亮起时 `.nameplate.speaking`） | reaction、announce、speech、reply、after-game、table |
 | 叙述 | `.narration` | table、decision-clock |
 | 提示条 | `.notice` | table |
-| 控制区 | `.controls`（行动与目标按钮在 `.actions`） | block-switch、decision-clock、table、motion、spectate-rematch |
-| 决策倒计时 | `[role="timer"]` | decision-clock、table |
-| 对质舞台 | `.stage-overlay:has(.stage-spot)` | showdown-hesitation、dialog |
-| 表态面板 | `.reaction` | reaction、reply |
+| 控制区 | `.controls`（行动与目标按钮在 `.actions`） | block-switch、decision-clock、table、motion、spectate-rematch、tutorial |
+| 讲解 | `.lesson`（文字 `.lesson-text`；控制区里包在 `.lesson-region` 中，舞台开着时收起） | tutorial |
+| 决策倒计时 | `[role="timer"]` | decision-clock、table、tutorial |
+| 对质舞台 | `.stage-overlay:has(.stage-spot)` | showdown-hesitation、dialog、tutorial |
+| 表态面板 | `.reaction` | reaction、reply、tutorial |
 | 记录 | `.log`（每组的标题行 `.log-header`） | announce、computer |
-| 规则中心 | `.rules` | dialog |
+| 规则中心 | `.rules`（未进房间时的教程入口 `.rules-tutorial`） | dialog、tutorial |
 | 设置 | `.settings-panel`（点 `.settings-overlay` 关闭；背景音乐在 `.music-options`，致谢里的音乐素材在 `.music-credits`） | dialog、music |

@@ -1,5 +1,5 @@
-import type { ActionType, GameEvent, Phrase, PublicState, Reaction, Role } from '@coup/shared';
-import { translate, translateParts, type Locale, type MessageKey } from './localization.ts';
+import type { ActionType, GameEvent, Phrase, PublicState, Reaction, Role, TutorialStepId } from '@coup/shared';
+import { lessonText, translate, translateParts, type Locale, type MessageKey } from './localization.ts';
 import { ACTIONS, actionName, roleName } from './rules.ts';
 
 export function nameOf(state: PublicState, id: string | null | undefined): string {
@@ -31,6 +31,13 @@ function describeChosenAction(
   if (action.targetId) segments.push(translate(locale, 'narrationTarget', { target: nameOf(state, action.targetId) }));
   return segments;
 }
+
+/** 教程这一步的讲解：文案里的 {角色} 换成按角色上色的角色名 */
+export const describeLesson = (locale: Locale, step: TutorialStepId): Segment[] =>
+  lessonText(locale, step)
+    .split(/\{(\w+)\}/)
+    .map((chunk, i) => (i % 2 ? roleSegment(locale, chunk as Role) : chunk))
+    .filter((s) => s !== '');
 
 /** 描述当前待处理的声称/行动/阻挡；无待处理时返回 null。 */
 export function describePending(state: PublicState, locale: Locale = 'zh-CN'): Segment[] | null {

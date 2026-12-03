@@ -148,13 +148,13 @@ export function createMusic(): Music {
   // 平方曲线：听感上每一格的变化差不多大
   const level = () => (settings.muted ? 0 : (settings.volume / 100) ** 2);
 
-  // 先载入入口和大厅要用的分轨，其余在后台载入；本机静音时一条都不下，取消静音后才开始
+  // 一条一条按用到的先后载入：manifest 里 states 的键顺序就是大厅 → 牌局 → … → 胜利。
+  // 不并行：服务器带宽小（实测约 400 KB/s），并行时牌局要的鼓刷得和胜利曲等一起等到差不多全部下完。
+  // 本机静音时一条都不下，取消静音后才开始
   async function load() {
     if (loading) return;
     loading = true;
-    const first = Object.keys(STATES.lobby) as Track[];
-    await Promise.all(first.map(fetchTrack));
-    await Promise.all(TRACKS.filter((t) => !first.includes(t)).map(fetchTrack));
+    for (const track of new Set(Object.values(STATES).flatMap((s) => Object.keys(s) as Track[]))) await fetchTrack(track);
   }
 
   async function fetchTrack(track: Track) {

@@ -25,7 +25,8 @@ export function summarizeStats(games: Summary[], visits: VisitRecord[], gamesSin
     winRate.finished += 1;
     winRate[g.winner] += 1;
   }
-  const funnel = { home: 0, createRoom: 0, joinLink: 0, joinCode: 0, startGame: 0 };
+  // 开教程不在漏斗上，和漏斗各步一样按访问次数另记一行
+  const funnel = { home: 0, createRoom: 0, joinLink: 0, joinCode: 0, startGame: 0, tutorial: 0 };
   const regions = new Map<string, Set<string>>();
   for (const v of visits) {
     const day = v.at.slice(0, 10);

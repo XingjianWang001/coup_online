@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { ROLE_ORDER, TUTORIAL_STEPS } from '@coup/shared';
+import { describeLesson, segmentsText } from './narration.ts';
 import {
+  LOCALES,
   detectLocale,
+  lessonText,
   loadLocale,
   localizeNotice,
   localizeCoinCount,
@@ -94,6 +98,43 @@ describe('translate', () => {
     expect(translate('zh-CN', 'removeComputer', { name: 'Ada' })).toBe('移除 Ada');
     expect(translate('en', 'computerStrength', { name: 'Ada' })).toBe('Strength of Ada');
     expect(translate('zh-CN', 'computerStrength', { name: 'Ada' })).toBe('Ada 的强度');
+  });
+
+  it('names the Tutorial entries and the way back to the Entry in both locales', () => {
+    expect(translate('en', 'tutorial')).toBe('Tutorial');
+    expect(translate('zh-CN', 'tutorial')).toBe('教程');
+    expect(translate('en', 'startTutorial')).toBe('Start tutorial');
+    expect(translate('zh-CN', 'startTutorial')).toBe('开始教程');
+    expect(translate('en', 'rulesTutorialPitch')).toBe('New to Coup? Learn the rules by playing one game.');
+    expect(translate('zh-CN', 'rulesTutorialPitch')).toBe('没玩过政变？跟着教程边打边学。');
+    expect(translate('en', 'backToMenu')).toBe('Back to menu');
+    expect(translate('zh-CN', 'backToMenu')).toBe('返回菜单');
+  });
+
+  // 讲解：每一步中英都有，简洁书面体——无感叹号、无省略号，不超过两句话，中文约 60 字
+  it.each(LOCALES)('gives every Tutorial step a short plain Lesson Step in %s', (locale) => {
+    for (const step of TUTORIAL_STEPS) {
+      const text = segmentsText(describeLesson(locale, step.id));
+      expect(text, step.id).toMatch(/\S/);
+      expect(text, step.id).not.toMatch(/[!！…]|\.\.\.|\{/);
+      // 该按哪个由金色按钮说，讲解不再用文字指挥
+      expect(text, step.id).not.toMatch(/[「」]|选中|点击|\b(press|pick|choose|select|click)\b/i);
+      expect(text.match(/[。？?]|\.(\s|$)/g)?.length ?? 0, step.id).toBeLessThanOrEqual(2);
+      expect(text.length, step.id).toBeLessThanOrEqual(locale === 'zh-CN' ? 66 : 150);
+    }
+  });
+
+  it.each(LOCALES)('names only real roles in Lesson Step placeholders in %s', (locale) => {
+    for (const step of TUTORIAL_STEPS) {
+      for (const [, name] of lessonText(locale, step.id).matchAll(/\{([^}]*)\}/g)) expect(ROLE_ORDER, step.id).toContain(name);
+    }
+  });
+
+  it('colours role names and names Ada and Alan in Lesson Steps', () => {
+    expect(describeLesson('zh-CN', 'blockForeignAid')).toContainEqual({ text: '公爵', role: 'duke' });
+    expect(describeLesson('en', 'contessaBluff')).toContainEqual({ text: 'Contessa', role: 'contessa' });
+    expect(segmentsText(describeLesson('en', 'stealBluff'))).toContain('Alan');
+    expect(segmentsText(describeLesson('zh-CN', 'adaChallenges'))).toContain('Ada');
   });
 
   it('uses grammatical singular and plural coin displays', () => {

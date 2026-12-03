@@ -18,7 +18,7 @@ function broadcast(io: Pusher, room: Room): void {
     });
     for (const p of room.players.values()) {
       const priv = room.getPrivateState(p.id);
-      if (priv && room.isCurrentConnection(p.id, p.socketId)) io.to(p.socketId).emit('privateState', { hand: priv.hand });
+      if (priv && room.isCurrentConnection(p.id, p.socketId)) io.to(p.socketId).emit('privateState', { hand: priv.hand, tutorialStep: room.tutorialStep });
     }
   }
 }
