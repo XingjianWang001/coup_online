@@ -1,0 +1,12 @@
+#!/bin/sh
+# Rejects pushing private/* branches anywhere but the private repository; origin is public.
+# Catches pushes by branch name only; `git push origin <sha>:dev` from a private commit still goes through.
+case "$2" in *coup_online-private*) exit 0 ;; esac
+while read -r local_ref _ remote_ref _; do
+  case "$local_ref $remote_ref" in
+    *refs/heads/private/*)
+      echo "pre-push: $local_ref -> $remote_ref targets $1 ($2). private/* branches go only to the private remote." >&2
+      exit 1 ;;
+  esac
+done
+exit 0

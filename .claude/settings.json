@@ -1,5 +1,25 @@
 {
-  "description": "Lockfile guard before edits. Typecheck and tests run on Stop via .agents/hooks/verify.sh; design hooks come from the impeccable plugin.",
+  "description": "Lockfile guard before edits; typecheck and tests on Stop via .agents/hooks/verify.sh (shared with Codex). Ask before history-rewriting git and deploys. Design hooks come from the impeccable plugin.",
+  "permissions": {
+    "ask": [
+      "Bash(git push*--force*)",
+      "Bash(git push* -f*)",
+      "Bash(git reset --hard*)",
+      "Bash(git clean -*f*)",
+      "Bash(git checkout -- *)",
+      "Bash(*deploy.sh*)",
+      "Bash(*deploy.cmd*)",
+      "Bash(*deploy-stats.cmd*)",
+      "PowerShell(git push*--force*)",
+      "PowerShell(git push* -f*)",
+      "PowerShell(git reset --hard*)",
+      "PowerShell(git clean -*f*)",
+      "PowerShell(git checkout -- *)",
+      "PowerShell(*deploy.sh*)",
+      "PowerShell(*deploy.cmd*)",
+      "PowerShell(*deploy-stats.cmd*)"
+    ]
+  },
   "hooks": {
     "PreToolUse": [
       {
@@ -9,6 +29,18 @@
             "type": "command",
             "command": "\"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-lockfile.sh\"",
             "timeout": 5
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/.agents/hooks/verify.sh\"",
+            "timeout": 180,
+            "statusMessage": "Typecheck + tests"
           }
         ]
       }
