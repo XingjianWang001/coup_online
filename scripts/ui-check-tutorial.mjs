@@ -1,4 +1,5 @@
-// ui-check 场景：教程（ADR 0018）。入口菜单有「教程」；规则中心只在还没进房间时给教程入口；
+// ui-check 场景：教程（ADR 0018）。入口菜单有「教程」；规则中心只在还没进房间时给教程入口，点了先弹剧情铺垫；
+// 角色速查、七种行动、阻挡、声称、质疑的规则说明各在剧本上的一步弹一次；
 // 教程里没有表态面板和决策倒计时，Ada、Alan 标为电脑玩家；走完控制区只有「返回菜单」，切成英文时你的座位叫 You；
 // 离开不弹确认。页面自己走完剧本：每一步等焦点落到唯一可按的金色按钮上，按 Enter 触发它（继续或剧本上的那个选择）。
 // 每一步断言讲解（#131）：舞台或发牌展示开着时在里面，否则在控制区顶部；只有一个可按的金色按钮；
@@ -65,6 +66,13 @@ export default async function tutorialScenario(ui) {
   await ui.shot('rules-entry');
   await ui.click('^(开始教程|Start tutorial)$', '.rules-tutorial');
 
+  // 剧情铺垫叠在规则中心上，「开始」才进教程
+  await ui.waitFor('.tutorial-dialog');
+  await sleep(600);
+  check(await ui.evaluate(`!!document.querySelector('.rules-overlay') && document.activeElement.textContent.trim() === '开始'`), '剧情铺垫叠在规则中心上，焦点在「开始」');
+  await ui.shot('tutorial-intro');
+  await ui.click('^开始$', '.tutorial-dialog');
+
   await ui.waitFor('.showcase .lesson');
   check(!(await ui.evaluate(`!!document.querySelector('.rules-overlay')`)), '进教程时规则中心已关上');
   check((await count('.seat.opponent .computer-badge')) === 2, 'Ada 和 Alan 都标为电脑玩家');
@@ -77,12 +85,33 @@ export default async function tutorialScenario(ui) {
   let lastText = null;
   let lastGold = null;
   let maxLines = 0;
+  // 规则说明：每条弹一次，焦点在「知道了」上，按 Enter 关掉后焦点回到讲解的金色按钮
+  const tips = [];
   for (;;) {
     // 等到画面稳定：有讲解、恰好一个可按的金色按钮且焦点在它上面，并且和上一次按的不同
     let view;
     for (let i = 0, prev = ''; ; i++) {
       if (i > 150) throw new Error(`第 ${step} 步之后停住了：${JSON.stringify(view)}`);
       await sleep(100);
+      const tip = JSON.parse(await ui.evaluate(`JSON.stringify((() => {
+        const h2 = document.querySelector('dialog[open] .tutorial-dialog h2');
+        const otherGold = [...document.querySelectorAll('button.primary:not(:disabled)')].filter((b) => !b.closest('.tutorial-dialog'));
+        return h2 && { title: h2.textContent, focused: document.activeElement?.textContent.trim() === '知道了', otherGold: otherGold.length };
+      })())`));
+      if (tip) {
+        if (!tips.includes(tip.title)) {
+          check(tip.focused, `规则说明「${tip.title}」的焦点在「知道了」`);
+          check(tip.otherGold === 0, `规则说明「${tip.title}」关掉之前，讲解没有「继续」，剧本上的选择也不能按`);
+          tips.push(tip.title);
+          await sleep(500);
+          // 声称的背后灵会短暂撑宽手机页面，散了再截
+          while (await ui.evaluate(`!!document.querySelector('.seat-ghost')`)) await sleep(100);
+          check(await ui.evaluate(`document.querySelector('dialog[open] .tutorial-dialog').getBoundingClientRect().right <= innerWidth`), `规则说明「${tip.title}」没有超出视口`);
+          await ui.shot(`tip-${tips.length}`);
+          await enter();
+        }
+        continue;
+      }
       view = await read();
       const key = JSON.stringify(view);
       const changed = view.text !== lastText || view.gold[0] !== lastGold;
@@ -113,6 +142,7 @@ export default async function tutorialScenario(ui) {
     await enter();
   }
   check(step === TUTORIAL_STEPS.length - 1, `每一步都换了一条讲解（${step + 1} 条）`);
+  check(JSON.stringify(tips) === JSON.stringify(['角色与金币', '七种行动', '阻挡', '声称', '质疑', '政变']), `规则说明依次弹出（${tips.join('、')}）`);
   check(await ui.evaluate(`document.querySelector('.seat.winner')?.classList.contains('self')`), '剧本走到你获胜');
   check(await ui.evaluate(`!!document.querySelector('.lesson .role-name.role--duke, .log .role-name.role--duke')`), '角色名按角色色加粗');
   if (MOBILE) console.log(`讲解最多 ${maxLines} 行`);
@@ -134,11 +164,32 @@ export default async function tutorialScenario(ui) {
 
   // 牌局中途离开：不弹确认，直接回入口菜单
   await ui.click('^Tutorial$', '.entry-form');
+  await ui.waitFor('.tutorial-dialog');
+  await ui.click('^Start$', '.tutorial-dialog');
   await ui.waitFor('.showcase');
   await ui.evaluate(`document.querySelector('.showcase-overlay').click()`);
   await ui.waitFor('.table');
+  // 牌没翻开就收起了发牌展示：角色速查改在牌桌上弹
+  await ui.waitFor('.tutorial-dialog');
+  await ui.click('^Got it$', '.tutorial-dialog');
   await sleep(600);
   check(await ui.evaluate(`document.querySelector('.controls > .lesson-region.open .lesson-text')?.textContent.startsWith('Your hidden cards')`), '收起发牌展示后讲解回到控制区');
+
+  // 按过发牌那步的「继续」再离开、重开：新一局同一步的「继续」不能当成已经按过
+  await ui.click('^Continue$', '.controls');
+  await sleep(1500);
+  await ui.click('^Leave game$', '.header');
+  await ui.waitFor('.entry-form');
+  await ui.click('^Tutorial$', '.entry-form');
+  await ui.waitFor('.tutorial-dialog');
+  await ui.click('^Start$', '.tutorial-dialog');
+  await ui.waitFor('.showcase-overlay .tutorial-dialog');
+  await ui.click('^Got it$', '.tutorial-dialog');
+  await sleep(600);
+  check(await ui.evaluate(`document.querySelector('.showcase .lesson button.primary')?.disabled === false`), '重开教程后发牌那步的「继续」可以按');
+  await ui.evaluate(`document.querySelector('.showcase-overlay').click()`);
+  await ui.waitFor('.table');
+  await sleep(600);
   await ui.click('^Leave game$', '.header');
   await ui.waitFor('.entry-form');
   check((await count('dialog[open]')) === 0, '离开教程不弹确认');

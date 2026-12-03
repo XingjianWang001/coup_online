@@ -1,5 +1,5 @@
-import { Fragment, useEffect, useRef, useState, type CSSProperties } from 'react';
-import { coinLegend, roleDescription, roleName, ROLES, rulesFor, type RuleLevel } from './rules.ts';
+import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { actionName, coinLegend, roleDescription, roleName, ROLES, rulesFor, type RuleLevel, type RuleSection, type RuleTip } from './rules.ts';
 import { useModalDialog } from './dialog.ts';
 import { CARD_STYLES, type CardStyle } from './cardStyle.ts';
 import { LANGUAGE_OPTIONS, translate, type Locale } from './localization.ts';
@@ -302,24 +302,7 @@ export function RulesPanel({
               {section.roleReferenceBefore && (
                 <section className="rule-section role-reference" aria-labelledby="rule-roles">
                   <h3 id="rule-roles">{translate(locale, 'rolesTitle')}</h3>
-                  <div className="role-reference-list">
-                    {ROLES.map((role) => (
-                      <div key={role} className={`role-reference-item role--${role}`}>
-                        <RoleIcon role={role} />
-                        <div>
-                          <b>{roleName(locale, role)}</b>
-                          <p>{roleDescription(locale, role)}</p>
-                        </div>
-                      </div>
-                    ))}
-                    <div className="role-reference-item coin-legend">
-                      <CoinIcon />
-                      <div>
-                        <b>{coinLegend(locale).name}</b>
-                        <p>{coinLegend(locale).description}</p>
-                      </div>
-                    </div>
-                  </div>
+                  <RoleReferenceList locale={locale} />
                 </section>
               )}
               <section
@@ -327,15 +310,128 @@ export function RulesPanel({
                 aria-labelledby={`rule-${section.id}`}
               >
                 <h3 id={`rule-${section.id}`}>{section.title}</h3>
-                <p>{section.body}</p>
-                {section.items && (
-                  <ul>
-                    {section.items.map((item) => <li key={item}>{item}</li>)}
-                  </ul>
-                )}
+                <RuleSectionBody section={section} />
               </section>
             </Fragment>
           ))}
+        </div>
+      </div>
+    </dialog>
+  );
+}
+
+function RoleReferenceList({ locale }: { locale: Locale }) {
+  return (
+    <div className="role-reference-list">
+      {ROLES.map((role) => (
+        <div key={role} className={`role-reference-item role--${role}`}>
+          <RoleIcon role={role} />
+          <div>
+            <b>{roleName(locale, role)}</b>
+            <p>{roleDescription(locale, role)}</p>
+          </div>
+        </div>
+      ))}
+      <div className="role-reference-item coin-legend">
+        <CoinIcon />
+        <div>
+          <b>{coinLegend(locale).name}</b>
+          <p>{coinLegend(locale).description}</p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function RuleSectionBody({ section }: { section: RuleSection }) {
+  return (
+    <>
+      <p>{section.body}</p>
+      {section.items && (
+        <ul>
+          {section.items.map((item) => <li key={item}>{item}</li>)}
+        </ul>
+      )}
+    </>
+  );
+}
+
+// 教程开场的剧情铺垫：「开始」才进教程；「返回」、Esc、点遮罩都退回原处
+export function TutorialIntro({ locale, onStart, onClose }: { locale: Locale; onStart: () => void; onClose: () => void }) {
+  const startButtonRef = useRef<HTMLButtonElement>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  useModalDialog(onClose, dialogRef, startButtonRef);
+
+  return (
+    <dialog
+      ref={dialogRef}
+      className="overlay"
+      aria-labelledby="tutorial-intro-title"
+      onClick={(event) => event.target === event.currentTarget && onClose()}
+    >
+      <div className="panel tutorial-dialog">
+        <h2 id="tutorial-intro-title">{translate(locale, 'tutorialIntroTitle')}</h2>
+        <div className="tutorial-story">
+          {translate(locale, 'tutorialIntro').split('\n').map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
+        </div>
+        <div className="tutorial-dialog-actions">
+          <button className="ghost" onClick={onClose}>{translate(locale, 'back')}</button>
+          <button ref={startButtonRef} className="primary" onClick={onStart}>{translate(locale, 'beginTutorial')}</button>
+        </div>
+      </div>
+    </dialog>
+  );
+}
+
+// 教程里第一次讲到某条规则时的说明（TUTORIAL_RULE_TIPS），内容取自规则中心的简要规则。关掉就算看过，不能再打开。
+// 换步后稍等一会再弹，先让人看清牌桌上发生了什么
+export function TutorialRuleTip(props: { tip: RuleTip; locale: Locale; onClose: () => void }) {
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setShown(true), RULE_TIP_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  return shown ? <RuleTipDialog {...props} /> : null;
+}
+
+const RULE_TIP_DELAY_MS = 600;
+
+// 角色速查和七种行动较长，用规则中心的面板（窄屏铺满）。政变是简要规则里的那一条行动，加上十金币规则
+function RuleTipDialog({ tip, locale, onClose }: { tip: RuleTip; locale: Locale; onClose: () => void }) {
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  useModalDialog(onClose, dialogRef, buttonRef);
+  const quick = rulesFor(locale);
+  const find = (id: string) => quick.find((s) => s.id === id)!;
+  const long = tip === 'roles' || tip === 'actions';
+  let title: string;
+  let body: ReactNode;
+  if (tip === 'roles') {
+    title = translate(locale, 'rolesTitle');
+    body = <RoleReferenceList locale={locale} />;
+  } else if (tip === 'coup') {
+    title = actionName(locale, 'coup');
+    const item = find('actions').items!.find((i) => i.startsWith(title))!.slice(title.length).replace(/^[：:]\s*/, '');
+    const tenCoins = find('mandatory-coup');
+    body = <><p>{item[0].toUpperCase() + item.slice(1)}</p><h3>{tenCoins.title}</h3><p>{tenCoins.body}</p></>;
+  } else {
+    const section = find(tip);
+    title = section.title;
+    body = <RuleSectionBody section={section} />;
+  }
+
+  return (
+    <dialog
+      ref={dialogRef}
+      className={`overlay${long ? ' rules-overlay' : ''}`}
+      aria-labelledby="rule-tip-title"
+      onClick={(event) => event.target === event.currentTarget && onClose()}
+    >
+      <div className={`panel tutorial-dialog${long ? ' rules' : ''}`}>
+        <h2 id="rule-tip-title">{title}</h2>
+        <div className="rules-body rule-section">{body}</div>
+        <div className="tutorial-dialog-actions">
+          <button ref={buttonRef} className="primary" onClick={onClose}>{translate(locale, 'gotIt')}</button>
         </div>
       </div>
     </dialog>

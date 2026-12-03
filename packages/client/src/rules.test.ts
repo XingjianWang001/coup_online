@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { actionName, roleDescription, roleName, roleShortName, ROLES, rulesFor, type RuleLevel } from './rules.ts';
+import { actionName, roleDescription, roleName, roleShortName, ROLES, rulesFor, TUTORIAL_RULE_TIPS, type RuleLevel } from './rules.ts';
 
 describe('official terminology', () => {
   it('uses the official role names in both locales', () => {
@@ -78,6 +78,19 @@ describe('bilingual rules center', () => {
       .toContain('starting player begins with 1 coin');
     expect(rulesFor('zh-CN', 'full').find((section) => section.id === 'setup')?.body)
       .toContain('起始玩家以 1 枚金币开局');
+  });
+
+  // 教程的规则说明按 id 取简要规则的一节（政变取行动里以「政变」开头的那条和十金币规则），取不到弹窗就是空的
+  it('finds the quick rules behind every tutorial rule tip', () => {
+    for (const locale of ['zh-CN', 'en'] as const) {
+      const ids = rulesFor(locale).map((section) => section.id);
+      for (const tip of Object.values(TUTORIAL_RULE_TIPS)) {
+        if (tip === 'coup') {
+          expect(ids).toContain('mandatory-coup');
+          expect(rulesFor(locale).find((s) => s.id === 'actions')!.items!.some((i) => i.startsWith(`${actionName(locale, 'coup')}:`) || i.startsWith(`${actionName(locale, 'coup')}：`))).toBe(true);
+        } else if (tip !== 'roles') expect(ids).toContain(tip);
+      }
+    }
   });
 
   it('keeps random starting-player selection in online-play rules', () => {

@@ -6,7 +6,7 @@ import { translate, type Locale } from './localization.ts';
 export type EntryView = 'menu' | 'solo' | 'multiplayer';
 
 // 入口菜单（CONTEXT.md「入口」）：经加入链接进来的人不经过这里
-// 教程不问任何东西，一点就开局
+// 教程不问任何东西，先弹剧情铺垫，点「开始」就开局
 export function EntryMenu(props: { locale: Locale; onView: (view: EntryView) => void; onTutorial: () => void; onSettings: () => void; onCredits: () => void }) {
   return (
     <div className="entry-form">

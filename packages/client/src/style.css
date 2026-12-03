@@ -1794,6 +1794,45 @@ button.reaction-toggle:hover:not(:disabled) {
   flex-shrink: 0;
 }
 
+/* 教程的剧情铺垫和规则说明：标题、正文、靠右的按钮竖排；规则说明沿用规则中心的正文样式 */
+.tutorial-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+  width: min(560px, 100%);
+}
+
+.tutorial-dialog h2 {
+  margin: 0;
+  color: var(--text);
+  font-family: inherit;
+}
+
+.tutorial-dialog .rule-section {
+  padding: 0;
+}
+
+.tutorial-dialog .rule-section h3 {
+  margin-top: var(--sp-3);
+}
+
+.tutorial-story {
+  display: grid;
+  gap: var(--sp-3);
+}
+
+.tutorial-story p {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 15px;
+  line-height: 1.65;
+}
+
+.tutorial-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
 .rules-heading-actions select {
   min-height: 44px;
   padding-inline: var(--sp-3);
@@ -2854,7 +2893,8 @@ button.stage-slot[aria-disabled='true'] { cursor: default; }
   }
 
   .rule-section p,
-  .rule-section li {
+  .rule-section li,
+  .tutorial-story p {
     font-size: 16px;
   }
 

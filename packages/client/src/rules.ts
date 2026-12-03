@@ -1,5 +1,5 @@
 import { ACTION_CLAIM, ACTION_TIMEOUT_MS, ASSASSINATE_COST, COUP_COST, DISCONNECT_GRACE_MS, needsTarget, ROLE_ORDER, STEAL_AMOUNT, WINDOW_TIMEOUT_MS } from '@coup/shared';
-import type { ActionType, Role } from '@coup/shared';
+import type { ActionType, Role, TutorialStepId } from '@coup/shared';
 import type { Locale } from './localization.ts';
 
 export const ROLES = ROLE_ORDER;
@@ -45,6 +45,17 @@ const ROLE_DESCRIPTIONS: Record<Locale, Record<Role, string>> = {
 };
 
 export type RuleLevel = 'quick' | 'full';
+
+// 教程第一次讲到某条规则时弹出的说明（ADR 0018）：发牌时是角色速查，政变取行动里的那一条加十金币规则，其余取简要规则里同 id 的一节
+export type RuleTip = 'roles' | 'actions' | 'claims' | 'challenges' | 'blocks' | 'coup';
+export const TUTORIAL_RULE_TIPS: Partial<Record<TutorialStepId, RuleTip>> = {
+  deal: 'roles',
+  income: 'actions',
+  blockForeignAid: 'blocks',
+  blockStands: 'claims',
+  challengeAlan: 'challenges',
+  coup: 'coup',
+};
 
 export interface RuleSection {
   id: string;

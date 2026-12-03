@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type DependencyList, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
 import { ACTION_CLAIM, ASSASSINATE_COST, BLOCK_ROLES, COUP_COST, FORCED_COUP_COINS, MAX_PLAYERS, STRENGTHS, type ActionType, type Card, type LobbyPlayer, type PublicState, type Reaction, type Role, type Strength, type TUTORIAL_STEPS, type TutorialMove } from '@coup/shared';
 import { connect, send } from './socket.ts';
-import { actionName, ACTIONS, roleName, roleShortName } from './rules.ts';
+import { actionName, ACTIONS, roleName, roleShortName, type RuleTip } from './rules.ts';
 import { describeLesson, describePending, describeReaction, describeWaiting, groupLog, nameOf, segmentsText, type LogEntry, type Segment } from './narration.ts';
 import { copyToClipboard } from './clipboard.ts';
 import { prefersReducedMotion, useSmoothHeight } from './motion.ts';
@@ -219,12 +219,16 @@ export function RoomView(props: RoomViewProps) {
 }
 
 // 教程这一步（ADR 0018）；onContinue 为 null：不用你决定的步骤里「继续」已经按过，等电脑玩家出完招
+// ruleTip：这一步还没看过的规则说明，看完前它盖在上面，讲解先不抢焦点
 export interface Lesson {
   step: (typeof TUTORIAL_STEPS)[number];
   onContinue: (() => void) | null;
+  ruleTip: RuleTip | null;
+  onRuleTipRead: () => void;
 }
 
-// 讲解：平时在控制区顶部，舞台开着时在舞台里（大牌下方、舞台按钮上方）。不用你决定的步骤里带「继续」，它就是那个金色按钮
+// 讲解：平时在控制区顶部，舞台开着时在舞台里（大牌下方、舞台按钮上方）。不用你决定的步骤里带「继续」，它就是那个金色按钮；
+// 这一步的规则说明关掉之后才出现
 export function LessonBlock({ lesson, locale, onContinue = lesson.onContinue }: { lesson: Lesson; locale: Locale; onContinue?: (() => void) | null }) {
   const id = useId(); // 金色按钮的 aria-describedby 指向它，同时开着的几处讲解各用各的
   return (
@@ -232,7 +236,7 @@ export function LessonBlock({ lesson, locale, onContinue = lesson.onContinue }: 
       <p id={id} className="lesson-text" aria-live="polite">
         <Segments segments={describeLesson(locale, lesson.step.id)} />
       </p>
-      {'computers' in lesson.step && (
+      {'computers' in lesson.step && !lesson.ruleTip && (
         <button className="primary" disabled={!lesson.onContinue} onClick={onContinue ?? undefined}>
           {translate(locale, 'continueTutorial')}
         </button>
@@ -245,7 +249,7 @@ export function LessonBlock({ lesson, locale, onContinue = lesson.onContinue }: 
 // 讲解和舞台一起出现时 aria-live 不读（不算变化），所以金色按钮以讲解为描述，焦点落上去时一起读出
 export function useLessonFocus(root: RefObject<HTMLElement>, lesson: Lesson | null | undefined, deps: DependencyList = []) {
   useEffect(() => {
-    if (!lesson) return;
+    if (!lesson || lesson.ruleTip) return;
     let gold: HTMLElement | null | undefined;
     const timer = setTimeout(() => {
       gold = root.current?.querySelector<HTMLElement>('button.primary:not(:disabled)');
@@ -257,7 +261,7 @@ export function useLessonFocus(root: RefObject<HTMLElement>, lesson: Lesson | nu
       clearTimeout(timer);
       gold?.removeAttribute('aria-describedby');
     };
-  }, [lesson?.step.id, ...deps]);
+  }, [lesson?.step.id, lesson?.ruleTip, ...deps]);
 }
 
 // 明牌只靠视觉暗淡区分；读屏另给「已翻开」文案，界面不加字。
@@ -633,8 +637,9 @@ function GameBoard(props: {
   // 控制区外壳常驻，换内容（换模式、进出选目标、等待提示变化）时高度平滑过渡；内层按 controlKey 重挂载播入场动画
   const controlsRef = useRef<HTMLDivElement>(null);
   useSmoothHeight(controlsRef, [controlKey, props.selectedAction, waiting, props.locale, props.lesson?.step.id]);
-  // 教程里只放开剧本上的那一个选择：它换成金色主按钮，其余照常显示但禁用，悬浮或长按看功能说明（同行动气泡）
-  const scripted: TutorialMove | null = props.lesson && 'you' in props.lesson.step ? props.lesson.step.you : null;
+  // 教程里只放开剧本上的那一个选择：它换成金色主按钮，其余照常显示但禁用，悬浮或长按看功能说明（同行动气泡）。
+  // 这一步的规则说明关掉之前一个也不放开
+  const scripted: TutorialMove | null = props.lesson && !props.lesson.ruleTip && 'you' in props.lesson.step ? props.lesson.step.you : null;
   const goldIfScripted = (allowed: boolean, className?: string) =>
     tutorial ? { className: allowed ? 'primary' : className, disabled: !allowed } : { className };
   const withTip = (tip: ReactNode, button: ReactNode) => (tutorial ? <TipAnchor tip={tip}>{button}</TipAnchor> : button);
