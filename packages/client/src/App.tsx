@@ -347,6 +347,8 @@ export function App() {
   function startTutorial() {
     setError(null);
     setShowRules(false);
+    // 上一局留下的步号会和新一局同号的那步撞上：「继续」当成已经按过，一直置灰
+    setContinuedStep(null);
     send(socket, { type: 'startTutorial' });
   }
 
