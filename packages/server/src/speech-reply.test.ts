@@ -19,7 +19,8 @@ import {
 } from '@coup/engine';
 import type { Phrase, Reaction } from '@coup/shared';
 import { replyTo, type Heard, type Options } from './speech.ts';
-import { Room, type GameIntent, type RoomOptions } from './room.ts';
+import { Room, type RoomOptions } from './room.ts';
+import type { GameIntent } from './computer.ts';
 import type { GameRepository } from './repository.ts';
 
 // 一桌按真实流程推进的牌局：a 先手，did 记下引擎产生的事件（和 Room.gameEvents 一样），hear 记下桌上的表态（和 Room 的听到记录一样）

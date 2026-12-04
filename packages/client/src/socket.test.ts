@@ -25,15 +25,18 @@ describe('send', () => {
   it('断线时丢弃牌局意图，免得重连后先于重新加入补发到不在房间的连接', () => {
     const socket = fakeSocket(false);
     send(socket, { type: 'chooseAction', action: 'income' });
+    send(socket, { type: 'continueTutorial' });
     expect(socket.emit).not.toHaveBeenCalled();
   });
 
-  it('创建、加入或离开房间在断线时照常发出，等连上后补发', () => {
+  it('创建、加入或离开房间、单人开局和开始教程在断线时照常发出，等连上后补发', () => {
     const socket = fakeSocket(false);
     send(socket, { type: 'createRoom', name: '张三' });
+    send(socket, { type: 'startSolo', name: '张三', seats: 4, strength: 'standard' });
+    send(socket, { type: 'startTutorial' });
     send(socket, { type: 'joinRoom', roomCode: 'ABC123', name: '张三' });
     send(socket, { type: 'leaveRoom' }); // 服务器对不在房间的连接也回 left，客户端退回入口
-    expect(socket.emit).toHaveBeenCalledTimes(3);
+    expect(socket.emit).toHaveBeenCalledTimes(5);
   });
 
   it('在线时直接发出', () => {
