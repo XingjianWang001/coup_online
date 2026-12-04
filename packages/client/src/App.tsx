@@ -3,34 +3,27 @@ import { flushSync } from 'react-dom';
 import { parseServerError, TUTORIAL_STEPS, type ActionType, type ServerError } from '@coup/shared';
 import { clearIdentity, clearRoomCode, connect, loadIdentity, loadRoomCode, onMessage, saveIdentity, saveRoomCode, send, type ServerMessage } from './socket.ts';
 import { estimateServerOffset } from './narration.ts';
-import { scheduleAutoDismiss } from './transient.ts';
-import { closeShowdown, dropMotion, initialSession, reduceSession, rejoinIntent, type Session } from './session.ts';
+import { scheduleAutoDismiss, TRANSIENT_MS } from './transient.ts';
+import { clockPlaces, initialSession, lessonInStage, noticeHeld, openStages, rejoinIntent, sessionReducer } from './session.ts';
 import { loadCardStyle, persistCardStyle, preloadCardStyle, type CardStyle } from './cardStyle.ts';
 import { createMusic, finalDuel, loadMusicSettings, musicStateFor, persistMusicSettings, type MusicSettings } from './music.ts';
-import { loadLocale, localizeServerError, persistLocale, translate, type Locale, type NoticeDescriptor } from './localization.ts';
+import { loadLocale, localizeServerError, persistLocale, translate, type Locale } from './localization.ts';
 import type { Clock } from './clock.tsx';
 import { DealShowcase } from './DealShowcase.tsx';
 import { EntryForm, EntryHand, EntryMenu, FilingFooter, loadSoloChoice, normalizeRoomCode, saveSoloChoice, SoloForm, type EntryView, type Filing, type SoloChoice } from './Entry.tsx';
 import { CreditsPanel, LeaveConfirmation, RulesPanel, SettingsPanel, TutorialIntro, TutorialRuleTip } from './panels.tsx';
 import { TUTORIAL_RULE_TIPS } from './rules.ts';
-import { RoomView, TransientMessage, type LatestReaction, type Lesson, type ReactionBubble, type TransientNoticeState } from './RoomView.tsx';
+import { RoomView, TransientMessage, type Lesson } from './RoomView.tsx';
 import { ExchangeStage, LossStage, ShowdownStage } from './ShowdownStage.tsx';
 
 const REACTION_MS = 3000; // 与 style.css 里 .nameplate-text 的淡出时刻对齐
+// 不短于 style.css 里牌局提示条的滑出（--notice-exit-duration）
 const NOTICE_GAP_MS = 300;
 
 interface TransientErrorState {
   id: number;
   // 离开房间/座位被接管不是服务器错误，但与错误共用同一条红色提示。
   error: ServerError | { notice: 'leftRoomNotice' | 'leftGameNotice' | 'replacedRoomNotice' };
-}
-
-type SessionAction = { msg: ServerMessage; now: number } | { patch: Partial<Session> } | { closeShowdown: true } | { dropMotion: number };
-
-function sessionReducer(s: Session, a: SessionAction): Session {
-  if ('closeShowdown' in a) return closeShowdown(s);
-  if ('dropMotion' in a) return dropMotion(s, a.dropMotion);
-  return 'msg' in a ? reduceSession(s, a.msg, a.now) : { ...s, ...a.patch };
 }
 
 // 加入链接的 ?room= 参数：仅首次加载读取一次，读后从 URL 清除，避免刷新时重复触发。
@@ -99,6 +92,10 @@ export function App() {
     showcase,
     showdown,
     motions,
+    notice,
+    noticeQueue,
+    reactions,
+    latestReaction,
   } = session;
   const { tutorialStep } = session;
   const tutorial = tutorialStep !== null;
@@ -113,25 +110,10 @@ export function App() {
   // 进过房间之后再回入口，不重播入口的点灯
   const enteredRoom = useRef(false);
   if (joined) enteredRoom.current = true;
-  const setSelectedAction = useCallback((a: ActionType | null) => dispatchSession({ patch: { selectedAction: a } }), []);
+  const setSelectedAction = useCallback((action: ActionType | null) => dispatchSession({ type: 'selectAction', action }), []);
   const [error, setError] = useState<TransientErrorState | null>(null);
   const errorIdRef = useRef(0);
-  const [notice, setNotice] = useState<TransientNoticeState | null>(null);
-  const [noticeQueue, setNoticeQueue] = useState<TransientNoticeState[]>([]);
-  const noticeIdRef = useRef(0);
-  const [reactions, setReactions] = useState<Record<string, ReactionBubble>>({});
-  const [latestReaction, setLatestReaction] = useState<LatestReaction | null>(null);
-  const reactionIdRef = useRef(0);
-  const reactionTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
-  // id 缺省：不管是哪一条都收起（玩家点掉）；给了 id：只在仍是这一条时收起（到时自动消失，不误删新顶上来的）
-  const dropReaction = useCallback((playerId: string, id?: number) => {
-    setReactions((current) => {
-      if (!current[playerId] || (id !== undefined && current[playerId].id !== id)) return current;
-      const next = { ...current };
-      delete next[playerId];
-      return next;
-    });
-  }, []);
+  const dismissReaction = useCallback((playerId: string) => dispatchSession({ type: 'dismissReaction', playerId }), []);
   const [showRules, setShowRules] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showCredits, setShowCredits] = useState(false);
@@ -150,9 +132,9 @@ export function App() {
   const closeSettings = useCallback(() => setShowSettings(false), []);
   const closeCredits = useCallback(() => setShowCredits(false), []);
   const closeLeaveConfirmation = useCallback(() => setConfirmLeave(false), []);
-  const closeShowcase = useCallback(() => dispatchSession({ patch: { showcase: null } }), []);
-  const finishShowdown = useCallback(() => dispatchSession({ closeShowdown: true }), []);
-  const finishMotion = useCallback((id: number) => dispatchSession({ dropMotion: id }), []);
+  const closeShowcase = useCallback(() => dispatchSession({ type: 'closeShowcase' }), []);
+  const finishShowdown = useCallback(() => dispatchSession({ type: 'closeShowdown' }), []);
+  const finishMotion = useCallback((id: number) => dispatchSession({ type: 'motionDone', id }), []);
 
   function changeLocale(nextLocale: Locale) {
     setLocale(nextLocale);
@@ -188,16 +170,10 @@ export function App() {
     setError({ id: errorIdRef.current, error });
   };
 
-  const showNotice = (descriptor: NoticeDescriptor) => {
-    noticeIdRef.current += 1;
-    const next = { id: noticeIdRef.current, descriptor };
-    setNoticeQueue((queue) => [...queue, next]);
-  };
-
-  // 会话状态由 reduceSession 推导；这里只处理副作用：身份持久化、错误与提示。
+  // 会话状态（含提示条和表态）由会话 reducer 推导；这里只处理副作用：身份持久化、错误提示、离开后回哪一页。
   useEffect(() => {
     const off = onMessage(socket, (msg: ServerMessage) => {
-      dispatchSession({ msg, now: performance.now() });
+      dispatchSession({ type: 'message', msg, now: performance.now() });
       switch (msg.type) {
         case 'joined':
           setError(null);
@@ -209,35 +185,8 @@ export function App() {
           replaced = false;
           break;
         case 'gameStarted':
-          setError(null);
-          setNoticeQueue([]);
-          showNotice({ key: 'gameStarted' });
-          setReactions({});
-          setLatestReaction(null);
-          break;
-        case 'reaction': {
-          const id = ++reactionIdRef.current;
-          setReactions((current) => ({ ...current, [msg.playerId]: { id, reaction: msg.reaction } }));
-          setLatestReaction({ id, playerId: msg.playerId, reaction: msg.reaction });
-          clearTimeout(reactionTimers.current.get(msg.playerId));
-          reactionTimers.current.set(msg.playerId, setTimeout(() => {
-            dropReaction(msg.playerId, id);
-            // 读屏文字随铭牌一起清掉：否则之后切换语言会把这条旧表态再读一遍
-            setLatestReaction((latest) => (latest?.id === id ? null : latest));
-          }, REACTION_MS));
-          break;
-        }
         case 'events':
           setError(null);
-          // 终局由桌心的胜者和戴冠座位交代，这一批不再弹提示。
-          // 同一批里先失去影响力、再被淘汰时只报淘汰
-          if (msg.events.some((e) => e.type === 'gameOver')) break;
-          for (const e of msg.events) {
-            if (e.type === 'eliminated') showNotice({ key: 'playerEliminated', playerId: e.playerId });
-            if (e.type === 'influenceLost' && !msg.events.some((o) => o.type === 'eliminated' && o.playerId === e.playerId)) {
-              showNotice({ key: 'influenceLostNotice', playerId: e.playerId });
-            }
-          }
           break;
         case 'error':
           showError(parseServerError(msg));
@@ -278,18 +227,24 @@ export function App() {
   }, [socket]);
 
   useAutoDismiss(error, setError);
-  // 提示条排队：发牌展示和对质舞台挡着牌桌时先不放，等它们收起；一条滑出后才放下一条，每条都停满时长。
-  // NOTICE_GAP_MS 不短于 style.css 里牌局提示条的滑出（--notice-exit-duration）
-  const noticeHeld = Boolean(showcase || showdown);
-  useAutoDismiss(notice, setNotice);
+  // 提示条、表态的计时器只负责到点派发；该不该生效（舞台压着、一条滑走后才放下一条、是不是还是这一条）由会话 reducer 判断
+  const stages = openStages(session);
+  const held = noticeHeld(stages);
   useEffect(() => {
-    if (notice || noticeHeld || !noticeQueue.length) return;
-    const timeout = setTimeout(() => {
-      setNotice(noticeQueue[0]);
-      setNoticeQueue((queue) => queue.slice(1));
-    }, NOTICE_GAP_MS);
+    if (!notice) return;
+    const timeout = setTimeout(() => dispatchSession({ type: 'dismissNotice', id: notice.id }), TRANSIENT_MS);
     return () => clearTimeout(timeout);
-  }, [notice, noticeHeld, noticeQueue]);
+  }, [notice]);
+  useEffect(() => {
+    if (notice || held || !noticeQueue.length) return;
+    const timeout = setTimeout(() => dispatchSession({ type: 'releaseNotice' }), NOTICE_GAP_MS);
+    return () => clearTimeout(timeout);
+  }, [notice, held, noticeQueue]);
+  useEffect(() => {
+    const timeouts = Object.entries(reactions).map(([playerId, { id, at }]) =>
+      setTimeout(() => dispatchSession({ type: 'dismissReaction', playerId, id }), at + REACTION_MS - performance.now()));
+    return () => timeouts.forEach(clearTimeout);
+  }, [reactions]);
 
   // 用一次往返估计客户端与服务器的时钟偏差，取最近几次中延迟最低的样本。
   useEffect(() => {
@@ -324,11 +279,7 @@ export function App() {
   const clock = useMemo<Clock>(() => ({ snapshot: countdownSnapshot, serverOffsetMs }), [countdownSnapshot, serverOffsetMs]);
 
   const me = identity?.playerId;
-  // 发牌展示期间倒计时照走：轮到我行动时在展示里给出剩余时间
-  const myMove = !!publicState && (
-    (publicState.phase === 'choosingAction' && publicState.currentPlayerId === me) ||
-    (publicState.phase === 'choosingExchange' && publicState.pending?.actorId === me)
-  );
+  const clocks = clockPlaces(session, stages);
 
   // 教程不带昵称，服务器给你的名字固定是「你」：座位、叙述和记录里按当前界面语言显示，换语言跟着换
   const tableState = useMemo(
@@ -370,9 +321,6 @@ export function App() {
     ruleTip: readTipStep === tutorialStep ? null : (TUTORIAL_RULE_TIPS[TUTORIAL_STEPS[tutorialStep].id] ?? null),
     onRuleTipRead: () => setReadTipStep(tutorialStep),
   };
-  const lossStageOpen = !showdown && publicState?.phase === 'choosingLoss' && publicState.lossPlayerId === me;
-  // 公开状态先于手牌到达：等抽到的牌进了手牌再开，免得先闪一下旧手牌
-  const exchangeStageOpen = !showdown && publicState?.phase === 'choosingExchange' && publicState.pending?.actorId === me && hand.length > (publicState.exchangeKeepCount ?? 0);
 
   function joinRoom() {
     setError(null);
@@ -392,7 +340,7 @@ export function App() {
   }
 
   function startTunnel() {
-    dispatchSession({ patch: { tunnelLoading: true } });
+    dispatchSession({ type: 'tunnelLoading' });
     setError(null);
     send(socket, { type: 'startTunnel' });
   }
@@ -474,7 +422,7 @@ export function App() {
         <DealShowcase
           showcase={showcase}
           locale={locale}
-          clock={myMove ? clock : null}
+          clock={clocks.deal ? clock : null}
           onClose={closeShowcase}
           lesson={lesson}
         />
@@ -487,7 +435,7 @@ export function App() {
           state={tableState}
           me={me}
           locale={locale}
-          clock={tableState.phase === 'showdown' ? clock : null}
+          clock={clocks.showdown ? clock : null}
           onFocus={(slot) => send(socket, { type: 'focusShowdownCard', slot })}
           onReveal={(cardId) => send(socket, { type: 'revealShowdownCard', cardId })}
           onDone={finishShowdown}
@@ -495,7 +443,7 @@ export function App() {
         />
       )}
 
-      {lossStageOpen && (
+      {stages.loss && publicState && (
         <LossStage
           key={`${publicState.lossPlayerId}:${joinCount}`}
           hand={hand}
@@ -506,7 +454,7 @@ export function App() {
         />
       )}
 
-      {exchangeStageOpen && (
+      {stages.exchange && publicState && (
         <ExchangeStage
           key={joinCount}
           hand={hand}
@@ -519,7 +467,7 @@ export function App() {
       )}
 
       {/* 发牌这一步的说明叠在发牌展示里，等牌翻开才弹 */}
-      {lesson?.ruleTip && !showcase && <TutorialRuleTip tip={lesson.ruleTip} locale={locale} onClose={lesson.onRuleTipRead} />}
+      {lesson?.ruleTip && !stages.deal && <TutorialRuleTip tip={lesson.ruleTip} locale={locale} onClose={lesson.onRuleTipRead} />}
 
       <TransientMessage
         value={error}
@@ -562,7 +510,7 @@ export function App() {
           roomCode={joined}
           solo={solo}
           lesson={lesson}
-          lessonInStage={Boolean(showcase || showdown || lossStageOpen || exchangeStageOpen)}
+          lessonInStage={lessonInStage(stages)}
           hostId={hostId}
           me={me}
           players={players}
@@ -571,8 +519,8 @@ export function App() {
           notice={notice}
           reactions={reactions}
           latestReaction={latestReaction}
-          onDismissReaction={dropReaction}
-          clock={showcase || showdown ? null : clock}
+          onDismissReaction={dismissReaction}
+          clock={clocks.controls ? clock : null}
           log={log}
           motions={motions}
           onMotionDone={finishMotion}
