@@ -450,7 +450,7 @@ function SeatGhost({ motion, onDone }: { motion: Extract<SeatMotion, { kind: 'gh
 // 针对性行动的目标在问询与对质期间被标出；进入选失去的影响力后让位给 losing
 const TARGETED_PHASES: ReadonlySet<PublicState['phase']> = new Set(['awaitingChallenge', 'awaitingBlock', 'showdown']);
 
-function GameBoard(props: {
+export function GameBoard(props: {
   state: PublicState;
   hand: Card[];
   me: string | undefined;
