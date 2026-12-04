@@ -1,4 +1,5 @@
-import type { ActionType, Card, ClientIntent, LobbyPlayer, PublicState, Role, ServerMessage } from '@coup/shared';
+import type { ActionType, Card, ClientIntent, GameEvent, LobbyPlayer, PublicState, Reaction, Role, ServerMessage } from '@coup/shared';
+import type { NoticeDescriptor } from './localization.ts';
 import type { LogEntry } from './narration.ts';
 import type { Identity } from './socket.ts';
 
@@ -31,6 +32,24 @@ export type SeatMotion =
   // honest：自己声称、手里正好有这个角色（只有本机知道，别人的屏幕上永远是普通背后灵）
   | { id: number; playerId: string; kind: 'ghost'; role: Role; honest: boolean };
 
+// 提示条（CONTEXT.md）：id 递增，过渡动画和到点收起靠它对号
+export interface TransientNoticeState {
+  id: number;
+  descriptor: NoticeDescriptor;
+}
+
+// 表态：每位玩家最多一条，新的顶掉旧的，停留时长到了自己消失。at 为收到时的 performance.now()，计时从它算起
+export interface ReactionBubble {
+  id: number;
+  reaction: Reaction;
+  at: number;
+}
+
+// 最近一条表态单独留着给读屏朗读：铭牌上的表态过期时不能让更早的一条被重新朗读
+export interface LatestReaction extends ReactionBubble {
+  playerId: string;
+}
+
 // 房间会话：服务器下发的「这个房间」的状态，加上随牌局一起重置的本地选择。
 export interface Session {
   roomCode: string | null;
@@ -58,6 +77,12 @@ export interface Session {
   // 每位玩家的故事（CONTEXT.md）：最近一次实际交换以来声称过的角色，只有不在故事里的才是新声称、才放背后灵。
   // 从本局实时事件累积；刷新页面后从空开始，每人第一次再声称会重放一次（有意的简化：服务器不补发事件历史）
   stories: Record<string, Role[]>;
+  notice: TransientNoticeState | null; // 正在显示的提示条
+  noticeQueue: TransientNoticeState[];
+  nextNoticeId: number;
+  reactions: Record<string, ReactionBubble>; // 铭牌上的表态，按座位
+  latestReaction: LatestReaction | null;
+  nextReactionId: number;
 }
 
 export const initialSession: Session = {
@@ -83,6 +108,12 @@ export const initialSession: Session = {
   motions: [],
   heldMotions: [],
   stories: {},
+  notice: null,
+  noticeQueue: [],
+  nextNoticeId: 1,
+  reactions: {},
+  latestReaction: null,
+  nextReactionId: 1,
 };
 
 // now 为收到消息时的 performance.now()，用于倒计时按实际经过时间递减。
@@ -129,7 +160,20 @@ export function reduceSession(s: Session, msg: ServerMessage, now: number): Sess
         stories: {},
       };
     case 'gameStarted':
-      return { ...s, log: [], nextLogId: 0, gameNumber: msg.gameNumber, awaitingShowcase: 'deal', motions: [], heldMotions: [], stories: {} };
+      // 上一局没放完的提示条不带进新一局
+      return {
+        ...withNotices({ ...s, noticeQueue: [] }, [{ key: 'gameStarted' }]),
+        log: [],
+        nextLogId: 0,
+        gameNumber: msg.gameNumber,
+        awaitingShowcase: 'deal',
+        motions: [],
+        heldMotions: [],
+        stories: {},
+        // 上一局结束后说的短语不留到新一局
+        reactions: {},
+        latestReaction: null,
+      };
     case 'publicState': {
       // 牌局结束或自己被淘汰：手里已没有可看的牌，收起发牌展示
       const out = msg.state.phase === 'gameOver' || msg.state.players?.find((p) => p.id === s.playerId)?.alive === false;
@@ -159,7 +203,7 @@ export function reduceSession(s: Session, msg: ServerMessage, now: number): Sess
       const resolved = msg.events.find((e) => e.type === 'challengeResolved');
       const { motions, stories } = seatMotions(s, entries);
       return {
-        ...s,
+        ...withNotices(s, eventNotices(msg.events)),
         stories,
         ...(resolved ? { heldMotions: withMotions(s.heldMotions, motions) } : { motions: withMotions(s.motions, motions) }),
         log: [...s.log, ...entries].slice(-500),
@@ -177,9 +221,103 @@ export function reduceSession(s: Session, msg: ServerMessage, now: number): Sess
       return { ...s, tunnelUrl: msg.url, tunnelLoading: false };
     case 'left':
       return initialSession;
-    case 'reaction':
-      return s; // 表态一闪而过、不留痕，由 App 管理铭牌上的表态，不进会话状态
+    case 'reaction': {
+      const bubble = { id: s.nextReactionId, reaction: msg.reaction, at: now };
+      return {
+        ...s,
+        reactions: { ...s.reactions, [msg.playerId]: bubble },
+        latestReaction: { ...bubble, playerId: msg.playerId },
+        nextReactionId: s.nextReactionId + 1,
+      };
+    }
   }
+}
+
+// 本地动作：界面上的操作和到点的计时器派发，和服务器消息走同一个 reducer
+export type SessionAction =
+  | { type: 'message'; msg: ServerMessage; now: number }
+  | { type: 'selectAction'; action: ActionType | null }
+  | { type: 'closeShowcase' }
+  | { type: 'closeShowdown' } // 对质舞台播完（ShowdownStage 的 onDone）
+  | { type: 'motionDone'; id: number }
+  | { type: 'tunnelLoading' }
+  | { type: 'releaseNotice' } // 两条之间的间隔到了
+  | { type: 'dismissNotice'; id: number } // 停留时长到了
+  // 收起某个座位的表态。给了 id：到点自动消失，只在仍是这一条时收起，不误删新顶上来的；不给：玩家点掉，不论哪一条
+  | { type: 'dismissReaction'; playerId: string; id?: number };
+
+export function sessionReducer(s: Session, a: SessionAction): Session {
+  switch (a.type) {
+    case 'message':
+      return reduceSession(s, a.msg, a.now);
+    case 'selectAction':
+      return { ...s, selectedAction: a.action };
+    case 'closeShowcase':
+      return { ...s, showcase: null };
+    case 'closeShowdown':
+      return closeShowdown(s);
+    case 'motionDone':
+      return dropMotion(s, a.id);
+    case 'tunnelLoading':
+      return { ...s, tunnelLoading: true };
+    case 'releaseNotice':
+      // 一条滑走后才放下一条；舞台挡着牌桌时先压住
+      if (s.notice || noticeHeld(openStages(s)) || !s.noticeQueue.length) return s;
+      return { ...s, notice: s.noticeQueue[0], noticeQueue: s.noticeQueue.slice(1) };
+    case 'dismissNotice':
+      return s.notice?.id === a.id ? { ...s, notice: null } : s;
+    case 'dismissReaction': {
+      const bubble = s.reactions[a.playerId];
+      if (!bubble || (a.id !== undefined && bubble.id !== a.id)) return s;
+      const { [a.playerId]: _dropped, ...reactions } = s.reactions;
+      // 读屏文字随铭牌一起清掉：否则之后切换语言会把这条旧表态再读一遍
+      return { ...s, reactions, latestReaction: s.latestReaction?.id === bubble.id ? null : s.latestReaction };
+    }
+  }
+}
+
+// 此刻挡在牌桌前的舞台。发牌展示和对质舞台是会话里存着的；两个私下选牌的舞台由公开状态和手牌推导，
+// 对质舞台开着时都不开（不叠在一起）
+export interface Stages {
+  deal: boolean;
+  showdown: boolean;
+  loss: boolean;
+  exchange: boolean;
+}
+
+export function openStages(s: Session): Stages {
+  const state = s.publicState;
+  const free = !s.showdown && !!state;
+  return {
+    deal: !!s.showcase,
+    showdown: !!s.showdown,
+    loss: free && state.phase === 'choosingLoss' && state.lossPlayerId === s.playerId,
+    // 公开状态先于手牌到达：等抽到的牌进了手牌再开，免得先闪一下旧手牌
+    exchange: free && state.phase === 'choosingExchange' && state.pending?.actorId === s.playerId && s.hand.length > (state.exchangeKeepCount ?? 0),
+  };
+}
+
+// 提示条被压住：发牌展示或对质舞台挡着牌桌（CONTEXT.md「提示条」）
+export const noticeHeld = (stages: Stages) => stages.deal || stages.showdown;
+
+// 讲解叠进舞台：任一舞台开着
+export const lessonInStage = (stages: Stages) => stages.deal || stages.showdown || stages.loss || stages.exchange;
+
+// 决策倒计时显示在哪：发牌展示里只在轮到自己选行动或交换时（展示期间倒计时照走）；对质舞台里只在对质阶段；
+// 两个私下选牌的舞台总是显示；发牌展示或对质舞台开着时控制区不显示
+export function clockPlaces(s: Session, stages = openStages(s)): Stages & { controls: boolean } {
+  const state = s.publicState;
+  const myMove = !!state && (
+    (state.phase === 'choosingAction' && state.currentPlayerId === s.playerId) ||
+    (state.phase === 'choosingExchange' && state.pending?.actorId === s.playerId)
+  );
+  return {
+    deal: stages.deal && myMove,
+    showdown: stages.showdown && state?.phase === 'showdown',
+    loss: stages.loss,
+    exchange: stages.exchange,
+    controls: !stages.deal && !stages.showdown,
+  };
 }
 
 // socket 每次（重新）连上时：凭本机保存的身份自动回到保存的房间；不该自动加入时返回 null
@@ -238,6 +376,22 @@ function seatMotions(s: Session, entries: LogEntry[]): { motions: SeatMotion[]; 
     if (before != null && after !== before) motions.push({ id, playerId, kind: 'coins', delta: after - before });
   }
   return { motions, stories };
+}
+
+// 一批事件 → 提示条。终局由桌心的胜者和戴冠座位交代，这一批不弹；同一批里先失去影响力、再被淘汰时只报淘汰
+function eventNotices(events: GameEvent[]): NoticeDescriptor[] {
+  if (events.some((e) => e.type === 'gameOver')) return [];
+  const eliminated = (id: string) => events.some((o) => o.type === 'eliminated' && o.playerId === id);
+  return events.flatMap((e): NoticeDescriptor[] => {
+    if (e.type === 'eliminated') return [{ key: 'playerEliminated', playerId: e.playerId }];
+    if (e.type === 'influenceLost' && !eliminated(e.playerId)) return [{ key: 'influenceLostNotice', playerId: e.playerId }];
+    return [];
+  });
+}
+
+function withNotices(s: Session, added: NoticeDescriptor[]): Session {
+  const queued = added.map((descriptor, i) => ({ id: s.nextNoticeId + i, descriptor }));
+  return { ...s, noticeQueue: [...s.noticeQueue, ...queued], nextNoticeId: s.nextNoticeId + added.length };
 }
 
 // 同一座位同一种动效只留最新一条：还没播完的旧动效被新的替换
