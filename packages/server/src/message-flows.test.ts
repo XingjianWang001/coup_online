@@ -1,7 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { ACTION_TIMEOUT_MS, type MessageFlows, type Role, type ServerMessage } from '@coup/shared';
 import type { GameRepository } from './repository.ts';
-import { Room, type GameIntent, type RoomPlayer } from './room.ts';
+import { Room, type RoomPlayer } from './room.ts';
+import type { GameIntent } from './computer.ts';
 import { publish, pushJoined, type Pusher } from './push.ts';
 
 // 用真实的 Room 和 push.ts 跑几条流程，录下每位玩家的连接实际收到的消息，写进 packages/shared/fixtures/message-flows.json。
