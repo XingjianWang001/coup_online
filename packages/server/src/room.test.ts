@@ -994,7 +994,7 @@ describe('Room 电脑出手', () => {
     const kept = room.game!.players.find((p) => p.id === computerId)!.hand;
     expect(kept).toHaveLength(2);
     const putBack = choosingFrom.filter((c) => !kept.some((k) => k.id === c.id)).map((c) => c.role);
-    expect(room.returned.get(computerId)).toEqual([{ at: drewAt, roles: putBack }]);
+    expect(room['returned'].get(computerId)).toEqual([{ at: drewAt, roles: putBack }]);
   });
 
   it('注入零延迟：1 位真人（只靠默认行动）加 3 个电脑的牌局打到 gameOver，不留计时器', () => {
