@@ -169,7 +169,7 @@ export class Room {
   private temperaments = new Map<string, Temperament>();
   private gameEvents: GameEvent[] = [];
   // 电脑玩家本局交换时放回牌堆的牌：只有它自己看得到，和真人坐在这个座位上能记住的一样。开局时每位电脑一份空的
-  returned = new Map<string, Returned[]>();
+  private returned = new Map<string, Returned[]>();
   private lastFocusAt = 0;
   // ponytail: 离开房间的玩家不删条目；一个房间至多几位玩家、空房 5 分钟后整个回收，不值得在每条移除路径上清理
   private lastReactionAt = new Map<string, number>();

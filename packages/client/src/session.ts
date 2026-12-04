@@ -116,6 +116,11 @@ export const initialSession: Session = {
   nextReactionId: 1,
 };
 
+// 会话重置时 id 计数不归零：旧的提示条和表态可能还在滑走，同 id 的新一条不会重新挂载
+function restarted(s: Session): Session {
+  return { ...initialSession, nextNoticeId: s.nextNoticeId, nextReactionId: s.nextReactionId };
+}
+
 // now 为收到消息时的 performance.now()，用于倒计时按实际经过时间递减。
 // 一次状态变化的消息顺序见 server/src/push.ts 的 publish()：gameStarted 或 events → publicState → 各人的 privateState。
 export function reduceSession(s: Session, msg: ServerMessage, now: number): Session {
@@ -123,7 +128,7 @@ export function reduceSession(s: Session, msg: ServerMessage, now: number): Sess
     case 'joined':
       // 重连时离线期间牌局可能已推进：只沿用紧接着会被 publicState / privateState 刷新的牌桌与记录，其余（对质舞台、目标选择等）一律重置
       return {
-        ...initialSession,
+        ...restarted(s),
         publicState: s.publicState,
         hand: s.hand,
         tutorialStep: s.tutorialStep,
@@ -216,11 +221,11 @@ export function reduceSession(s: Session, msg: ServerMessage, now: number): Sess
       return s.showdown && !s.showdown.reveal ? { ...s, showdown: { ...s.showdown, focus: msg.slot } } : s;
     case 'error':
       // 连接已不在房间里（房间已释放；或重连时座位已被移出、牌局已开始或房间已满）：会话随之结束，退回入口。
-      return msg.inRoom ? { ...s, tunnelLoading: false } : initialSession;
+      return msg.inRoom ? { ...s, tunnelLoading: false } : restarted(s);
     case 'tunnelUrl':
       return { ...s, tunnelUrl: msg.url, tunnelLoading: false };
     case 'left':
-      return initialSession;
+      return restarted(s);
     case 'reaction': {
       const bubble = { id: s.nextReactionId, reaction: msg.reaction, at: now };
       return {

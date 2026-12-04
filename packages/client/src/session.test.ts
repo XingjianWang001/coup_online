@@ -30,6 +30,8 @@ function act(s: Session, ...actions: SessionAction[]): Session {
 
 describe('房间会话', () => {
   const inGame = run(received('duel', 'a', 'a 开局'));
+  // 提示条和表态的 id 计数跨会话延续（见下方提示条一节）
+  const entry = { ...initialSession, nextNoticeId: expect.any(Number), nextReactionId: expect.any(Number) };
   // a 的回合刚开始，已选了偷窃、还没选目标
   const myTurn = { ...run(received('turns', 'a', 'a 开局')), selectedAction: 'steal' as const };
 
@@ -58,18 +60,18 @@ describe('房间会话', () => {
   });
 
   it('离开后回到初始会话', () => {
-    expect(run([{ type: 'left', reason: 'replaced' }], inGame)).toEqual(initialSession);
+    expect(run([{ type: 'left', reason: 'replaced' }], inGame)).toEqual(entry);
   });
 
   it('房间已被释放时回到初始会话，其它错误不影响会话', () => {
-    expect(run([{ type: 'error', code: 'roomNotFound', inRoom: false }], inGame)).toEqual(initialSession);
+    expect(run([{ type: 'error', code: 'roomNotFound', inRoom: false }], inGame)).toEqual(entry);
     expect(run([{ type: 'error', code: 'hostOnly', inRoom: true }], inGame).roomCode).toBe('ABC123');
   });
 
   it('大厅里离线超过宽限期被移出、房主随后开局：重连时自动加入失败，退回入口；房主双击开始的报错不影响会话', () => {
     const lobby = run(received('duel', 'b', 'b 加入'));
     // 服务器顺序：b 的新连接发 joinRoom → 座位已不在、牌局已开始 → 只回一条 error，不发 joined
-    expect(run([{ type: 'error', code: 'gameAlreadyStarted', inRoom: false }], lobby)).toEqual(initialSession);
+    expect(run([{ type: 'error', code: 'gameAlreadyStarted', inRoom: false }], lobby)).toEqual(entry);
     // 房主双击「开始」：第一次开局的 gameStarted → publicState → privateState 之后，第二次回 error
     expect(run([{ type: 'error', code: 'gameAlreadyStarted', inRoom: true }], inGame)).toMatchObject({ roomCode: 'ABC123', publicState: inGame.publicState });
   });
@@ -284,6 +286,19 @@ describe('提示条', () => {
     expect(showing.notice).not.toBeNull();
     expect(run([{ type: 'left', reason: 'left' }], showing)).toMatchObject({ notice: null, noticeQueue: [] });
     expect(rejoined).toMatchObject({ notice: null, noticeQueue: [] });
+  });
+
+  it('离开或重连后新的提示条与表态不沿用旧 id：旧的可能还在滑走，同 id 不会重新挂载', () => {
+    const say: ServerMessage = { type: 'reaction', playerId: 'b', reaction: { kind: 'phrase', phrase: 'doubt' } };
+    const showing = run([say], act(run(received('duel', 'a', 'b 失去刺客')), { type: 'closeShowcase' }, { type: 'closeShowdown' }, release));
+    const oldNoticeIds = [showing.notice, ...showing.noticeQueue].map((n) => n!.id);
+    const left = run([{ type: 'left', reason: 'left' }], showing);
+    const again = run([say], act(run(received('duel', 'a', 'a 开局'), left), { type: 'closeShowcase' }, release));
+    expect(oldNoticeIds).not.toContain(again.notice!.id);
+    expect(again.reactions.b.id).not.toBe(showing.reactions.b.id);
+    const offline = run([say], run(received('duel', 'a', 'a 赛后断线')));
+    const rejoined = run([say], run(received('duel', 'a', 'a 赛后重连', 'a 赛后断线'), offline));
+    expect(rejoined.reactions.b.id).not.toBe(offline.reactions.b.id);
   });
 });
 
