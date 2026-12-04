@@ -2,7 +2,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { GameEvent, Role } from '@coup/engine';
 import { DISCONNECT_GRACE_MS } from '@coup/shared';
-import { Room, type GameIntent } from './room.ts';
+import { Room } from './room.ts';
+import type { GameIntent } from './computer.ts';
 import { pushJoined } from './push.ts';
 import type { GameRepository } from './repository.ts';
 
