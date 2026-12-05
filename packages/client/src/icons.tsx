@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import type { Role, Strength } from '@coup/shared';
-import { roleName } from './rules.ts';
+import { roleName, ROLES } from './rules.ts';
 import { translate, type Locale } from './localization.ts';
 
 // 角色图标：24 格几何，.f 为实心块，.d 为镂空细节（见 Glyph）
@@ -71,6 +71,40 @@ export function Glyph({ children, size, className = '' }: { children: ReactNode;
 
 export function RoleIcon({ role }: { role: Role }) {
   return <Glyph>{ROLE_GLYPHS[role]}</Glyph>;
+}
+
+// 墙面暗花：5×5 个 80px 菱格一循环，每个整菱形中心一枚线描角色图标，按 (列 + 2×行) mod 5 轮换，
+// 任一图标周围 8 格都没有同一种。线描是大牌纹章的画法（.f 不填充、.d 当普通线）：实心剪影的墨量相差三倍，
+// 镂空又是用底色描的，铺到墙上会斑驳。金币图标的黄铜渐变也放在这个 svg 里（见 style.css）
+const WALL_CELLS = Array.from({ length: 25 }, (_, n) => ({ col: n % 5, row: Math.floor(n / 5) }));
+
+export function Wallpaper() {
+  return (
+    <svg className="wallpaper" aria-hidden="true">
+      <defs>
+        <linearGradient id="brass" x1="0" y1="0" x2="0" y2="1">
+          <stop className="hi" offset="0" />
+          <stop className="mid" offset="0.5" />
+          <stop className="lo" offset="1" />
+        </linearGradient>
+        <pattern id="wallpaper" x="50%" width="400" height="400" patternUnits="userSpaceOnUse" fill="none" stroke="currentColor">
+          <g className="wallpaper-lattice">
+            {WALL_CELLS.map(({ col, row }) => (
+              <path key={`${col}-${row}`} d="M40 0L80 40L40 80L0 40Z" transform={`translate(${col * 80} ${row * 80})`} />
+            ))}
+          </g>
+          <g className="wallpaper-roles" strokeWidth={1.25} strokeLinecap="round" strokeLinejoin="round">
+            {WALL_CELLS.map(({ col, row }) => (
+              <g key={`${col}-${row}`} transform={`translate(${col * 80 + 27} ${row * 80 + 27}) scale(${26 / 24})`}>
+                {ROLE_GLYPHS[ROLES[(col + 2 * row) % ROLES.length]]}
+              </g>
+            ))}
+          </g>
+        </pattern>
+      </defs>
+      <rect width="100%" height="100%" fill="url(#wallpaper)" />
+    </svg>
+  );
 }
 
 export function BigCard({ role, locale, className = '' }: { role: Role; locale: Locale; className?: string }) {

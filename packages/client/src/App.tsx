@@ -10,6 +10,7 @@ import { createMusic, finalDuel, loadMusicSettings, musicStateFor, persistMusicS
 import { loadLocale, localizeServerError, persistLocale, translate, type Locale } from './localization.ts';
 import type { Clock } from './clock.tsx';
 import { DealShowcase } from './DealShowcase.tsx';
+import { Wallpaper } from './icons.tsx';
 import { EntryForm, EntryHand, EntryMenu, FilingFooter, loadSoloChoice, normalizeRoomCode, saveSoloChoice, SoloForm, type EntryView, type Filing, type SoloChoice } from './Entry.tsx';
 import { CreditsPanel, LeaveConfirmation, RulesPanel, SettingsPanel, TutorialIntro, TutorialRuleTip } from './panels.tsx';
 import { TUTORIAL_RULE_TIPS } from './rules.ts';
@@ -376,6 +377,7 @@ export function App() {
 
   return (
     <div className={joined ? 'app' : enteredRoom.current ? 'app app--entry app--entry-return' : 'app app--entry'}>
+      <Wallpaper />
       <header className="header">
         <h1>{translate(locale, 'appTitle')}</h1>
         <div className="header-actions">
