@@ -5,28 +5,12 @@ import { actionName, ACTIONS, roleName, roleShortName, type RuleTip } from './ru
 import { describeLesson, describePending, describeReaction, describeWaiting, groupLog, nameOf, segmentsText, type LogEntry, type Segment } from './narration.ts';
 import { copyToClipboard } from './clipboard.ts';
 import { prefersReducedMotion, useSmoothHeight } from './motion.ts';
-import type { SeatMotion } from './session.ts';
+import type { LatestReaction, ReactionBubble, SeatMotion, TransientNoticeState } from './session.ts';
 import { placeSeats, type PlacedSeat, type SeatSide } from './seating.ts';
-import { localizeCoinCount, localizeNotice, translate, type Locale, type NoticeDescriptor } from './localization.ts';
+import { localizeCoinCount, localizeNotice, translate, type Locale } from './localization.ts';
 import { DecisionTimer, type Clock } from './clock.tsx';
 import { AddComputerIcon, CoinIcon, ComputerBadge, CrownIcon, Glyph, OfflineBadge, RoleIcon } from './icons.tsx';
 import { ReactionTray } from './ReactionTray.tsx';
-
-export interface TransientNoticeState {
-  id: number;
-  descriptor: NoticeDescriptor;
-}
-
-// 表态：每位玩家最多一条，新的顶掉旧的，REACTION_MS 后自己消失
-export interface ReactionBubble {
-  id: number;
-  reaction: Reaction;
-}
-
-// 最近一条表态单独留着给读屏朗读：铭牌上的表态过期时不能让更早的一条被重新朗读
-export interface LatestReaction extends ReactionBubble {
-  playerId: string;
-}
 
 const CONTROLS_ARM_MS = 500; // 控制区换内容后多久才收输入，见 GameBoard 的 armedKey
 

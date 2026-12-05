@@ -6,29 +6,21 @@ import {
   GameRuleError,
   MAX_PLAYERS,
   needsTarget,
-  block,
-  challenge,
   chooseAction,
   createGame,
   forfeit,
-  passBlock,
-  passChallenge,
   privateState,
   publicState,
   resolveBlockTimeout,
   resolveChallengeTimeout,
-  resolveExchange,
   resolveExchangeTimeout,
-  resolveLoss,
   resolveLossTimeout,
   resolveShowdownTimeout,
-  revealPostGameCard,
-  revealShowdownCard,
 } from '@coup/engine';
 import type { GameRepository } from './repository.ts';
-import { ACTION_TIMEOUT_MS, DISCONNECT_GRACE_MS, isValidNickname, REACTION_MIN_INTERVAL_MS, REVEAL_MS, TUTORIAL_DECK, TUTORIAL_HANDS, TUTORIAL_STEPS, WINDOW_TIMEOUT_MS, type ClientIntent, type TutorialMove, type TutorialStep, type LobbyPlayer, type Reaction, type Strength } from '@coup/shared';
+import { ACTION_TIMEOUT_MS, DISCONNECT_GRACE_MS, isValidNickname, REACTION_MIN_INTERVAL_MS, REVEAL_MS, TUTORIAL_DECK, TUTORIAL_HANDS, TUTORIAL_STEPS, WINDOW_TIMEOUT_MS, type TutorialMove, type TutorialStep, type LobbyPlayer, type Reaction, type Strength } from '@coup/shared';
 import { ClientError } from './errors.ts';
-import { TUNINGS, decideComputerIntent, drawTemperament, type ComputerIntent, type Returned, type Temperament } from './computer.ts';
+import { TUNINGS, applyIntent, decideForSeat, drawTemperament, moveForSeat, type ComputerIntent, type GameIntent, type Returned, type Temperament } from './computer.ts';
 import { AFTER_GAME_MS, afterGame, afterOwnClaim, afterResult, offTurn, onOwnTurn, probe, replyTo, speak, stagger, targeted, temper, type Heard, type Moment, type Said } from './speech.ts';
 
 const FOCUS_MIN_INTERVAL_MS = 50;
@@ -90,12 +82,6 @@ function autoAction(g: GameState): GameEvent[] {
   }
   return chooseAction(g, cur, 'income');
 }
-
-// 落到引擎上的意图；形状已由 parseClientIntent 在传输层检查过
-export type GameIntent = Extract<
-  ClientIntent,
-  { type: 'chooseAction' | 'challenge' | 'passChallenge' | 'block' | 'passBlock' | 'revealShowdownCard' | 'revealPostGameCard' | 'resolveLoss' | 'resolveExchange' }
->;
 
 function genId(): string {
   return randomBytes(8).toString('hex');
@@ -182,7 +168,7 @@ export class Room {
   // 电脑玩家本局的性格，和它的局内记忆所依据的本局公开事件：每次开局重抽、清空，不带到下一局
   private temperaments = new Map<string, Temperament>();
   private gameEvents: GameEvent[] = [];
-  // 电脑玩家本局交换时放回牌堆的牌：只有它自己看得到，和真人坐在这个座位上能记住的一样
+  // 电脑玩家本局交换时放回牌堆的牌：只有它自己看得到，和真人坐在这个座位上能记住的一样。开局时每位电脑一份空的
   private returned = new Map<string, Returned[]>();
   private lastFocusAt = 0;
   // ponytail: 离开房间的玩家不删条目；一个房间至多几位玩家、空房 5 分钟后整个回收，不值得在每条移除路径上清理
@@ -443,7 +429,7 @@ export class Room {
     this.gameEvents = [];
     this.heard = [];
     this.offTurnHeld.clear();
-    this.returned.clear();
+    this.returned = new Map(computers.map((p) => [p.id, []]));
     this.repo.save(this.code, this.game);
     // 教程没有决策倒计时，电脑玩家等「继续」再按剧本出招
     if (!tutorial) {
@@ -606,7 +592,7 @@ export class Room {
   private decideComputer(id: string): ComputerIntent | null {
     const g = this.game;
     return g
-      ? decideComputerIntent(publicState(g), privateState(g, id), this.gameEvents, this.temperaments.get(id)!, this.computerRandom, TUNINGS[this.players.get(id)!.strength!], this.returned.get(id))
+      ? decideForSeat(g, id, this.gameEvents, { temperament: this.temperaments.get(id)!, tuning: TUNINGS[this.players.get(id)!.strength!], random: this.computerRandom, returned: this.returned.get(id)! })
       : null;
   }
 
@@ -667,7 +653,7 @@ export class Room {
         if (this.speechRandom() >= POST_GAME_REVEAL_CHANCE) return;
         const game = this.game!;
         const card = privateState(game, winnerId).hand.find((_, slot) => !game.postGameRevealedSlots.includes(slot))!;
-        this.events.onBroadcast(this, this.applyIntent(winnerId, { type: 'revealPostGameCard', cardId: card.id }));
+        this.events.onBroadcast(this, this.playIntent(winnerId, { type: 'revealPostGameCard', cardId: card.id }));
       }),
     );
   }
@@ -726,32 +712,18 @@ export class Room {
   }
 
   // 预告的停顿之后执行（afterAnnouncement）：留着的决定已失效（目标刚弃权）就重新决定。只有目标会在停顿里失效：换阶段或换行动者已取消了停顿
-  private computerAct(id: string, intent: ComputerIntent | null, afterAnnouncement = false): void {
-    if (afterAnnouncement) {
-      this.computerTimers.delete(id);
-      const targetId = intent?.type === 'chooseAction' ? intent.targetId : undefined;
-      // 重新决定会多抽一次 computerRandom，和不预告时的随机序列不同。有意如此：规格要求执行时决定已失效就重新决定，
-      // 而目标只在预告的停顿里弃权才会走到这里
-      if (targetId && !this.game!.players.find((p) => p.id === targetId)!.alive) intent = this.decideComputer(id);
-    }
-    if (!intent) return;
-    if (intent.type === 'resolveExchange') this.noteReturned(id, intent.keepIds);
+  private computerAct(id: string, intent: ComputerIntent, afterAnnouncement = false): void {
+    if (afterAnnouncement) this.computerTimers.delete(id);
+    const targetId = intent.type === 'chooseAction' ? intent.targetId : undefined;
+    // 重新决定会多抽一次 computerRandom，和不预告时的随机序列不同。有意如此：规格要求执行时决定已失效就重新决定，
+    // 而目标只在预告的停顿里弃权才会走到这里
+    const move = afterAnnouncement && targetId && !this.game!.players.find((p) => p.id === targetId)!.alive ? this.decideComputer(id) : intent;
+    if (!move) return;
     try {
-      this.events.onBroadcast(this, this.applyIntent(id, intent));
+      this.events.onBroadcast(this, this.apply((g) => moveForSeat(g, id, this.gameEvents, move, this.returned.get(id)!)));
     } catch (e) {
       console.error('computer move error', e);
     }
-  }
-
-  // 交换选牌时没留下的牌放回牌堆；记在自己那次 exchangeDrew 事件名下，牌堆记忆从那里开始算
-  private noteReturned(id: string, keepIds: readonly string[]): void {
-    let at = this.gameEvents.length - 1;
-    for (; at >= 0; at -= 1) {
-      const e = this.gameEvents[at];
-      if (e.type === 'exchangeDrew' && e.playerId === id) break;
-    }
-    const roles = privateState(this.game!, id).hand.filter((c) => !keepIds.includes(c.id)).map((c) => c.role);
-    this.returned.set(id, [...(this.returned.get(id) ?? []), { at, roles }]);
   }
 
   // 权威剩余时间（毫秒）供客户端渲染倒计时；无计时窗口时为 null。
@@ -782,7 +754,7 @@ export class Room {
     const window = intent.type === 'passChallenge' ? 'awaitingChallenge' : intent.type === 'passBlock' ? 'awaitingBlock' : null;
     if (window && g?.phase === window && g.passed.includes(playerId)) return [];
     if (this.tutorialStep !== null) this.requireScripted(playerId, intent);
-    const events = this.applyIntent(playerId, intent);
+    const events = this.playIntent(playerId, intent);
     if (this.tutorialStep !== null) this.tutorialStep += 1;
     this.events.onBroadcast(this, events);
     return events;
@@ -859,36 +831,15 @@ export class Room {
     if (i > 0) this.events.onBroadcast(this, events);
     this.later(TUTORIAL_MOVE_MS, () => {
       const id = this.game!.turnOrder[moves[i].seat];
-      this.playScripted(moves, i + 1, this.applyIntent(id, this.fromScripted(id, moves[i].move)));
+      this.playScripted(moves, i + 1, this.playIntent(id, this.fromScripted(id, moves[i].move)));
     });
   }
 
-  private applyIntent(playerId: string, intent: GameIntent): GameEvent[] {
+  // 真人意图、教程剧本出招和赛后揭晓落到牌局上：规则错误翻成给客户端的错误
+  private playIntent(playerId: string, intent: GameIntent): GameEvent[] {
     try {
-      switch (intent.type) {
-        case 'chooseAction':
-          return this.apply((g) => chooseAction(g, playerId, intent.action, intent.targetId));
-        case 'challenge':
-          return this.apply((g) => challenge(g, playerId));
-        case 'passChallenge':
-          return this.apply((g) => passChallenge(g, playerId));
-        case 'block':
-          return this.apply((g) => block(g, playerId, intent.role));
-        case 'passBlock':
-          return this.apply((g) => passBlock(g, playerId));
-        case 'revealShowdownCard':
-          return this.apply((g) => revealShowdownCard(g, playerId, intent.cardId));
-        case 'revealPostGameCard':
-          return this.apply((g) => revealPostGameCard(g, playerId, intent.cardId));
-        case 'resolveLoss':
-          return this.apply((g) => resolveLoss(g, playerId, intent.cardId));
-        case 'resolveExchange':
-          return this.apply((g) => resolveExchange(g, playerId, intent.keepIds));
-        default:
-          throw new ClientError({ code: 'illegalIntent' });
-      }
+      return this.apply((g) => applyIntent(g, playerId, intent));
     } catch (error) {
-      if (error instanceof ClientError) throw error;
       if (error instanceof GameRuleError) {
         throw new ClientError({ code: 'invalidGameAction' }, { cause: error });
       }

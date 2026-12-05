@@ -21,7 +21,7 @@ import {
   type GameState,
   type Role,
 } from '@coup/engine';
-import { STANDARD, STRONG, decideComputerIntent, drawTemperament, type ComputerIntent, type Returned, type Temperament } from './computer.ts';
+import { STANDARD, STRONG, applyIntent, decideComputerIntent, decideForSeat, drawTemperament, moveForSeat, type ComputerIntent, type ComputerSeat, type Temperament } from './computer.ts';
 
 // 可复现的随机源（mulberry32）
 function seeded(seed: number): () => number {
@@ -80,7 +80,6 @@ interface Mind {
   events: GameEvent[];
   temperament: Temperament;
   random: () => number;
-  returned?: Returned[]; // 自己交换时放回牌堆的牌（牌堆记忆，只有强电脑用）
 }
 const decide = (g: GameState, id: string, { events = [], temperament = CALM, random = seeded(1) }: Partial<Mind> = {}) =>
   decideComputerIntent(publicState(g), privateState(g, id), events, temperament, random);
@@ -99,28 +98,6 @@ const byType = (intent: ComputerIntent) => intent.type;
 const byAction = (intent: ComputerIntent) => (intent.type === 'chooseAction' ? intent.action : intent.type);
 const byTarget = (intent: ComputerIntent) => (intent.type === 'chooseAction' ? intent.targetId! : intent.type);
 
-// 与 Room 处理客户端意图相同的引擎调用
-function apply(g: GameState, id: string, intent: ComputerIntent) {
-  switch (intent.type) {
-    case 'chooseAction':
-      return chooseAction(g, id, intent.action, intent.targetId);
-    case 'challenge':
-      return challenge(g, id);
-    case 'passChallenge':
-      return passChallenge(g, id);
-    case 'block':
-      return block(g, id, intent.role);
-    case 'passBlock':
-      return passBlock(g, id);
-    case 'revealShowdownCard':
-      return revealShowdownCard(g, id, intent.cardId);
-    case 'resolveLoss':
-      return resolveLoss(g, id, intent.cardId);
-    case 'resolveExchange':
-      return resolveExchange(g, id, intent.keepIds);
-  }
-}
-
 describe('decideComputerIntent', () => {
   it('满 10 金币必须政变一个存活的对手', () => {
     for (let seed = 0; seed < 20; seed++) {
@@ -128,7 +105,7 @@ describe('decideComputerIntent', () => {
       seat(g, 'a').coins = 10;
       const intent = decide(g, 'a', { random: seeded(seed) });
       expect(intent).toMatchObject({ type: 'chooseAction', action: 'coup' });
-      expect(() => apply(g, 'a', intent!)).not.toThrow();
+      expect(() => applyIntent(g, 'a', intent!)).not.toThrow();
     }
   });
 
@@ -146,7 +123,7 @@ describe('decideComputerIntent', () => {
       const intent = decide(g, 'a', { random });
       if (intent?.type !== 'chooseAction') throw new Error(`unexpected ${JSON.stringify(intent)}`);
       seen.add(intent.action);
-      expect(() => apply(g, 'a', intent)).not.toThrow();
+      expect(() => applyIntent(g, 'a', intent)).not.toThrow();
     }
     expect([...seen].sort()).toEqual(actions);
   });
@@ -192,7 +169,7 @@ describe('decideComputerIntent', () => {
       const first = decide(g, 'b', { events, temperament, random })!;
       ways.add(first.type);
       if (first.type === 'challenge') continue;
-      did(apply(g, 'b', first));
+      did(applyIntent(g, 'b', first));
       did(passChallenge(g, 'c'));
       expect(g.phase).toBe('awaitingBlock');
       expect(decide(g, 'b', { events, temperament, random })).toEqual({ type: 'block', role: 'contessa' });
@@ -734,11 +711,11 @@ describe('decideComputerIntent', () => {
     expect(decide(g, 'a')).toBeNull();
     const c = decide(g, 'c');
     expect(c).toEqual({ type: 'passBlock' });
-    apply(g, 'c', c!);
+    applyIntent(g, 'c', c!);
     const { block: blocks, passBlock: passes } = tally(1000, byType, g, 'b');
     expect(blocks).toBeGreaterThan(700);
     expect(passes).toBeGreaterThan(100);
-    apply(g, 'b', { type: 'block', role: 'duke' });
+    applyIntent(g, 'b', { type: 'block', role: 'duke' });
     expect(g.phase).toBe('awaitingChallenge');
   });
 
@@ -775,7 +752,7 @@ describe('decideComputerIntent', () => {
     expect(decide(g, 'c')).toBeNull();
     const b = decide(g, 'b');
     expect(b).toEqual({ type: 'block', role: 'ambassador' });
-    expect(() => apply(g, 'b', b!)).not.toThrow();
+    expect(() => applyIntent(g, 'b', b!)).not.toThrow();
   });
 
   it('对质：手里有被声称的角色就翻它', () => {
@@ -785,7 +762,7 @@ describe('decideComputerIntent', () => {
     expect(decide(g, 'b')).toBeNull();
     const intent = decide(g, 'a');
     expect(intent).toEqual({ type: 'revealShowdownCard', cardId: g.players[0].hand[1].id });
-    expect(() => apply(g, 'a', intent!)).not.toThrow();
+    expect(() => applyIntent(g, 'a', intent!)).not.toThrow();
   });
 
   it('对质：没有被声称的角色时翻对自己价值较低的那张', () => {
@@ -795,7 +772,7 @@ describe('decideComputerIntent', () => {
       challenge(g, 'c');
       const intent = decide(g, 'a', { random: seeded(seed) });
       expect(intent).toEqual({ type: 'revealShowdownCard', cardId: g.players[0].hand[1].id });
-      expect(() => apply(g, 'a', intent!)).not.toThrow();
+      expect(() => applyIntent(g, 'a', intent!)).not.toThrow();
     }
   });
 
@@ -825,7 +802,7 @@ describe('decideComputerIntent', () => {
     const intent = decide(g, 'a', { events });
     if (intent?.type !== 'resolveExchange') throw new Error(`unexpected ${JSON.stringify(intent)}`);
     expect(intent.keepIds.map((id) => seat(g, 'a').hand.find((c) => c.id === id)!.role).sort()).toEqual(kept);
-    expect(() => apply(g, 'a', intent)).not.toThrow();
+    expect(() => applyIntent(g, 'a', intent)).not.toThrow();
   });
 
   describe('两人对峙、只剩 1 点影响力、对手快要政变时会挣扎', () => {
@@ -1192,11 +1169,12 @@ describe('decideComputerIntent', () => {
 describe('电脑玩家自对弈', { timeout: 30_000 }, () => {
   const SEED = Date.now() | 0;
   const TURN_LIMIT = 300;
-  type Seat = (g: GameState, id: string, mind: Mind) => ComputerIntent | null;
-  const computer: Seat = decide;
+  // 一个座位怎么作决定。play 给每个座位一份按普通电脑抽的性格、STANDARD 调参表、共用的随机源和自己的放回记录
+  type Seat = (g: GameState, id: string, events: readonly GameEvent[], mind: ComputerSeat) => ComputerIntent | null;
+  const computer: Seat = decideForSeat;
   // 「只会收入和政变」的对手：借电脑的决策得知此刻轮不轮到它，再把决定换成最朴素的
-  const plain: Seat = (g, id, mind) => {
-    const intent = computer(g, id, mind);
+  const plain: Seat = (g, id, events, mind) => {
+    const intent = computer(g, id, events, mind);
     if (intent?.type === 'challenge') return { type: 'passChallenge' };
     if (intent?.type === 'block') return { type: 'passBlock' };
     if (intent?.type !== 'chooseAction') return intent;
@@ -1234,14 +1212,13 @@ describe('电脑玩家自对弈', { timeout: 30_000 }, () => {
     for (let n = 0; n < games; n++) {
       const where = `seed ${SEED}, ${seats.length} players, game ${n}`;
       const g = createGame(ids.map((id) => ({ id, name: id })), { startingPlayerId: ids[Math.floor(random() * ids.length)] });
-      const temperaments = ids.map(() => drawTemperament(random));
+      const minds = ids.map((): ComputerSeat => ({ temperament: drawTemperament(random), tuning: STANDARD, random, returned: [] }));
       const claimed = ids.map(() => new Set<Role>());
       const events: GameEvent[] = [];
-      const returned = ids.map((): Returned[] => []);
       let turns = 0;
       while (g.phase !== 'gameOver') {
         const deciders = ids.flatMap((id, i) => {
-          const intent = seats[i](g, id, { events, temperament: temperaments[i], random, returned: returned[i] });
+          const intent = seats[i](g, id, events, minds[i]);
           return intent ? [{ id, intent }] : [];
         });
         if (deciders.length === 0) throw new Error(`nobody has anything to decide in ${g.phase} (${where})`);
@@ -1260,17 +1237,12 @@ describe('电脑玩家自对弈', { timeout: 30_000 }, () => {
           const forced = cornered || (intent.type === 'block' && (!bluff || (g.pending!.type === 'assassinate' && hand.length === 1)));
           stats.claims++;
           if (bluff) stats.bluffs++;
-          if (!forced && !roles.has(role) && roles.size >= (temperaments[i].bluff >= 0.9 ? 4 : 3)) stats.overStory++;
+          if (!forced && !roles.has(role) && roles.size >= (minds[i].temperament.bluff >= 0.9 ? 4 : 3)) stats.overStory++;
           roles.add(role);
         }
         if (intent.type === 'challenge') stats.challenges++;
-        // 和 Room 一样记下交换时放回牌堆的牌
-        if (intent.type === 'resolveExchange') {
-          const roles = privateState(g, id).hand.filter((c) => !intent.keepIds.includes(c.id)).map((c) => c.role);
-          returned[ids.indexOf(id)].push({ at: events.length - 1, roles }); // 自对弈里没人弃权，交换选牌时最后一条事件就是这次 exchangeDrew
-        }
         const wasBlockWindow = g.phase === 'awaitingBlock';
-        const produced = apply(g, id, intent);
+        const produced = moveForSeat(g, id, events, intent, minds[ids.indexOf(id)].returned);
         checkInvariants(g, where);
         events.push(...produced);
         stats.caught += produced.filter((e) => e.type === 'challengeResolved' && !e.truth).length;
@@ -1320,10 +1292,10 @@ describe('电脑玩家自对弈', { timeout: 30_000 }, () => {
   });
 
   // 强电脑（ADR 0014）：play 按普通电脑抽性格（各项 0 到 1 均匀），这里线性映射进 STRONG 的区间，和按 STRONG 抽是同一个分布
-  const strong: Seat = (g, id, { events, temperament, random, returned }) => {
-    const scale = (k: keyof Temperament) => STRONG.TEMPERAMENT[k][0] + temperament[k] * (STRONG.TEMPERAMENT[k][1] - STRONG.TEMPERAMENT[k][0]);
-    const own = { bluff: scale('bluff'), suspicion: scale('suspicion'), aggression: scale('aggression') };
-    return decideComputerIntent(publicState(g), privateState(g, id), events, own, random, STRONG, returned);
+  const strong: Seat = (g, id, events, mind) => {
+    const scale = (k: keyof Temperament) => STRONG.TEMPERAMENT[k][0] + mind.temperament[k] * (STRONG.TEMPERAMENT[k][1] - STRONG.TEMPERAMENT[k][0]);
+    const temperament = { bluff: scale('bluff'), suspicion: scale('suspicion'), aggression: scale('aggression') };
+    return decideForSeat(g, id, events, { ...mind, temperament, tuning: STRONG });
   };
   // 调参时约 40% 和 60%；下限留出几个百分点的余量给随机波动
   it('强电脑对普通电脑：4 人局 1 对 3 胜率高于 33%，2 人局高于 55%', () => {

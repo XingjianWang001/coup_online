@@ -13,13 +13,52 @@ import {
   type PublicPlayerView,
   type PublicState,
   type Role,
+  type GameState,
+  block,
+  challenge,
+  chooseAction,
+  passBlock,
+  passChallenge,
+  privateState,
+  publicState,
+  resolveExchange,
+  resolveLoss,
+  revealPostGameCard,
+  revealShowdownCard,
 } from '@coup/engine';
 import type { ClientIntent, Strength } from '@coup/shared';
 
-export type ComputerIntent = Extract<
+// 落到引擎上的意图；形状已由 parseClientIntent 在传输层检查过
+export type GameIntent = Extract<
   ClientIntent,
-  { type: 'chooseAction' | 'challenge' | 'passChallenge' | 'block' | 'passBlock' | 'revealShowdownCard' | 'resolveLoss' | 'resolveExchange' }
+  { type: 'chooseAction' | 'challenge' | 'passChallenge' | 'block' | 'passBlock' | 'revealShowdownCard' | 'revealPostGameCard' | 'resolveLoss' | 'resolveExchange' }
 >;
+// 电脑玩家能发的意图：赛后揭晓由 Room 按时机替获胜的电脑发，不经决策函数
+export type ComputerIntent = Exclude<GameIntent, { type: 'revealPostGameCard' }>;
+
+// 意图交给引擎里对应的函数：真人、电脑、教程剧本和赛后揭晓都走这里。对意图种类穷尽，漏一种时类型检查报错
+export function applyIntent(g: GameState, playerId: string, intent: GameIntent): GameEvent[] {
+  switch (intent.type) {
+    case 'chooseAction':
+      return chooseAction(g, playerId, intent.action, intent.targetId);
+    case 'challenge':
+      return challenge(g, playerId);
+    case 'passChallenge':
+      return passChallenge(g, playerId);
+    case 'block':
+      return block(g, playerId, intent.role);
+    case 'passBlock':
+      return passBlock(g, playerId);
+    case 'revealShowdownCard':
+      return revealShowdownCard(g, playerId, intent.cardId);
+    case 'revealPostGameCard':
+      return revealPostGameCard(g, playerId, intent.cardId);
+    case 'resolveLoss':
+      return resolveLoss(g, playerId, intent.cardId);
+    case 'resolveExchange':
+      return resolveExchange(g, playerId, intent.keepIds);
+  }
+}
 
 // 性格：三项倾向各在 0 到 1 之间。每个电脑玩家每局开始时抽一次，不给任何人看
 export interface Temperament {
@@ -160,7 +199,7 @@ interface Memory {
   deck: { role: Role; p: number }[];
 }
 
-// 电脑玩家自己交换时放回牌堆的角色。at：本局事件里自己那次 exchangeDrew 的下标。只有这个座位看得到，由 Room 记下
+// 电脑玩家自己交换时放回牌堆的角色。at：本局事件里自己那次 exchangeDrew 的下标。只有这个座位看得到，由 moveForSeat 记下
 export interface Returned {
   at: number;
   roles: Role[];
@@ -504,4 +543,30 @@ export function decideComputerIntent(
     default:
       return null;
   }
+}
+
+// 一个电脑座位本局带着的：性格、调参表、随机源和放回记录。放回记录由调用方按座位持有、每局清空，只在 moveForSeat 里写入
+export interface ComputerSeat {
+  temperament: Temperament;
+  tuning: Tuning;
+  random: () => number;
+  returned: Returned[];
+}
+
+// 为这个座位作决定：取它的公开视图和私有视图交给决策函数。此刻无需它决定时返回 null
+export const decideForSeat = (g: GameState, id: string, events: readonly GameEvent[], seat: ComputerSeat): ComputerIntent | null =>
+  decideComputerIntent(publicState(g), privateState(g, id), events, seat.temperament, seat.random, seat.tuning, seat.returned);
+
+// 让这个座位走这一步：是交换就先记下放回牌堆的牌，再交给引擎，返回产生的事件。放回的牌记在本局事件里自己最近一次
+// exchangeDrew 名下，牌堆记忆从那里开始算：摸牌和选牌之间可能插进别人的事件（例如有人弃权），不能取最后一条
+export function moveForSeat(g: GameState, id: string, events: readonly GameEvent[], intent: ComputerIntent, returned: Returned[]): GameEvent[] {
+  if (intent.type === 'resolveExchange') {
+    let at = events.length - 1;
+    for (; at >= 0; at -= 1) {
+      const e = events[at];
+      if (e.type === 'exchangeDrew' && e.playerId === id) break;
+    }
+    returned.push({ at, roles: privateState(g, id).hand.filter((c) => !intent.keepIds.includes(c.id)).map((c) => c.role) });
+  }
+  return applyIntent(g, id, intent);
 }

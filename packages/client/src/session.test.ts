@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { MessageFlows, ServerMessage } from '@coup/shared';
 import recorded from '@coup/shared/fixtures/message-flows.json';
-import { closeShowdown, dropMotion, initialSession, reduceSession, rejoinIntent, type Session } from './session.ts';
+import { clockPlaces, closeShowdown, dropMotion, initialSession, openStages, reduceSession, rejoinIntent, sessionReducer, type Session, type SessionAction } from './session.ts';
 
 // 服务端真实推送的消息序列，由 server/src/message-flows.test.ts 录下（`pnpm fixtures` 重新生成）。
 // 各流程演的是什么见那里的注释
@@ -23,8 +23,15 @@ function run(messages: ServerMessage[], from: Session = initialSession): Session
   return messages.reduce((s, msg) => reduceSession(s, msg, 0), from);
 }
 
+// 本地动作（关闭发牌展示、放出提示条等），按顺序派发
+function act(s: Session, ...actions: SessionAction[]): Session {
+  return actions.reduce(sessionReducer, s);
+}
+
 describe('房间会话', () => {
   const inGame = run(received('duel', 'a', 'a 开局'));
+  // 提示条和表态的 id 计数跨会话延续（见下方提示条一节）
+  const entry = { ...initialSession, nextNoticeId: expect.any(Number), nextReactionId: expect.any(Number) };
   // a 的回合刚开始，已选了偷窃、还没选目标
   const myTurn = { ...run(received('turns', 'a', 'a 开局')), selectedAction: 'steal' as const };
 
@@ -53,18 +60,18 @@ describe('房间会话', () => {
   });
 
   it('离开后回到初始会话', () => {
-    expect(run([{ type: 'left', reason: 'replaced' }], inGame)).toEqual(initialSession);
+    expect(run([{ type: 'left', reason: 'replaced' }], inGame)).toEqual(entry);
   });
 
   it('房间已被释放时回到初始会话，其它错误不影响会话', () => {
-    expect(run([{ type: 'error', code: 'roomNotFound', inRoom: false }], inGame)).toEqual(initialSession);
+    expect(run([{ type: 'error', code: 'roomNotFound', inRoom: false }], inGame)).toEqual(entry);
     expect(run([{ type: 'error', code: 'hostOnly', inRoom: true }], inGame).roomCode).toBe('ABC123');
   });
 
   it('大厅里离线超过宽限期被移出、房主随后开局：重连时自动加入失败，退回入口；房主双击开始的报错不影响会话', () => {
     const lobby = run(received('duel', 'b', 'b 加入'));
     // 服务器顺序：b 的新连接发 joinRoom → 座位已不在、牌局已开始 → 只回一条 error，不发 joined
-    expect(run([{ type: 'error', code: 'gameAlreadyStarted', inRoom: false }], lobby)).toEqual(initialSession);
+    expect(run([{ type: 'error', code: 'gameAlreadyStarted', inRoom: false }], lobby)).toEqual(entry);
     // 房主双击「开始」：第一次开局的 gameStarted → publicState → privateState 之后，第二次回 error
     expect(run([{ type: 'error', code: 'gameAlreadyStarted', inRoom: true }], inGame)).toMatchObject({ roomCode: 'ABC123', publicState: inGame.publicState });
   });
@@ -165,6 +172,176 @@ describe('对质', () => {
   it('对质没有揭晓就结束（被质疑者离开、弃权）时收起舞台', () => {
     expect(run(received('turns', 'b', 'a 对质中重连')).showdown).not.toBeNull();
     expect(run(received('turns', 'b', 'a 对质中离开')).showdown).toBeNull();
+  });
+});
+
+describe('舞台', () => {
+  const closed = { deal: false, showdown: false, loss: false, exchange: false };
+
+  it('开局的发牌展示开着，关闭后收起', () => {
+    const dealt = run(received('duel', 'a', 'a 开局'));
+    expect(openStages(dealt)).toEqual({ ...closed, deal: true });
+    expect(openStages(act(dealt, { type: 'closeShowcase' }))).toEqual(closed);
+  });
+
+  it('交换舞台等抽到的牌进了手牌才开，选完收起；别人的屏幕上不开', () => {
+    // a 交换：公开状态先到、手牌后到
+    const before = act(run(received('seats', 'a', 'a 交换')), { type: 'closeShowcase' });
+    const [drew, choosing, hand] = received('seats', 'a', 'b 不质疑交换', 'a 交换');
+    expect(openStages(run([drew, choosing], before)).exchange).toBe(false);
+    const open = run([drew, choosing, hand], before);
+    expect(openStages(open)).toEqual({ ...closed, exchange: true });
+    expect(openStages(run(received('seats', 'a', 'a 留下原来的牌', 'b 不质疑交换'), open)).exchange).toBe(false);
+    for (const step of ['b 不质疑交换', 'a 留下原来的牌']) expect(openStages(run(received('seats', 'b', step))).exchange).toBe(false);
+  });
+
+  it('轮到自己选要失去的牌时开失去影响力舞台，选完收起；旁观者不开', () => {
+    const choosing = act(run(received('bystander', 'b', 'b 不阻挡暗杀')), { type: 'closeShowcase' });
+    expect(openStages(choosing)).toEqual({ ...closed, loss: true });
+    expect(openStages(run(received('bystander', 'b', 'b 失去公爵', 'b 不阻挡暗杀'), choosing)).loss).toBe(false);
+    for (const viewer of ['a', 'c']) expect(openStages(run(received('bystander', viewer, 'b 不阻挡暗杀'))).loss).toBe(false);
+  });
+
+  it('对质舞台还开着时不开失去影响力舞台，舞台播完才开', () => {
+    // 三人局：c 质疑 b 的公爵，b 翻开公爵属实，轮到 c 选要失去的牌
+    const revealed = act(run(received('trio', 'c', 'b 翻开公爵')), { type: 'closeShowcase' });
+    expect(revealed.publicState).toMatchObject({ phase: 'choosingLoss', lossPlayerId: 'c' });
+    expect(openStages(revealed)).toEqual({ ...closed, showdown: true });
+    expect(openStages(act(revealed, { type: 'closeShowdown' }))).toEqual({ ...closed, loss: true });
+  });
+});
+
+describe('决策倒计时', () => {
+  it('发牌展示里只在轮到自己时显示，开着时控制区不显示', () => {
+    expect(clockPlaces(run(received('duel', 'a', 'a 开局')))).toEqual({ deal: true, showdown: false, loss: false, exchange: false, controls: false });
+    expect(clockPlaces(run(received('duel', 'b', 'a 开局')))).toEqual({ deal: false, showdown: false, loss: false, exchange: false, controls: false });
+    expect(clockPlaces(act(run(received('duel', 'b', 'a 开局')), { type: 'closeShowcase' }))).toMatchObject({ controls: true });
+  });
+
+  it('对质舞台里只在对质阶段显示，揭晓后不显示', () => {
+    const challenged = act(run(received('duel', 'b', 'b 质疑')), { type: 'closeShowcase' });
+    expect(clockPlaces(challenged)).toMatchObject({ showdown: true, controls: false });
+    expect(clockPlaces(run(received('duel', 'b', 'a 翻开公爵', 'b 质疑'), challenged))).toMatchObject({ showdown: false, controls: false });
+  });
+
+  it('私下选牌的舞台总是显示，控制区照常显示', () => {
+    const choosing = act(run(received('bystander', 'b', 'b 不阻挡暗杀')), { type: 'closeShowcase' });
+    expect(clockPlaces(choosing)).toEqual({ deal: false, showdown: false, loss: true, exchange: false, controls: true });
+  });
+});
+
+describe('提示条', () => {
+  const queued = (s: Session) => s.noticeQueue.map((n) => n.descriptor);
+  const release: SessionAction = { type: 'releaseNotice' };
+
+  it('开局排入「牌局开始」；发牌展示开着时先不放，关闭后才放', () => {
+    const dealt = run(received('duel', 'a', 'a 开局'));
+    expect(queued(dealt)).toEqual([{ key: 'gameStarted' }]);
+    expect(act(dealt, release).notice).toBeNull();
+    const s = act(dealt, { type: 'closeShowcase' }, release);
+    expect(s.notice?.descriptor).toEqual({ key: 'gameStarted' });
+    expect(s.noticeQueue).toEqual([]);
+  });
+
+  it('再来一局开局时清空上一局没放完的提示条', () => {
+    const ended = run(received('duel', 'b', 'b 再来一局'));
+    expect(ended.noticeQueue).not.toEqual([]);
+    expect(queued(run(received('duel', 'b', 'b 开局', 'b 再来一局'), ended))).toEqual([{ key: 'gameStarted' }]);
+  });
+
+  it('选完要失去的牌后排入「失去影响力」', () => {
+    expect(queued(run(received('bystander', 'a', 'b 失去公爵'))).at(-1)).toEqual({ key: 'influenceLostNotice', playerId: 'b' });
+  });
+
+  it('同一批里先失去影响力、再被淘汰时只报淘汰；对质舞台开着时排着不放，播完后按顺序放出', () => {
+    const before = act(run(received('trio', 'a', 'c 质疑偷窃')), { type: 'closeShowcase' });
+    const out = run(received('trio', 'a', 'b 翻开最后一张，出局', 'c 质疑偷窃'), before);
+    expect(queued(out).slice(before.noticeQueue.length)).toEqual([{ key: 'playerEliminated', playerId: 'b' }]);
+    expect(act(out, release)).toEqual(out);
+    const released = act(out, { type: 'closeShowdown' }, release);
+    expect(released.notice).toEqual(out.noticeQueue[0]);
+    expect(released.noticeQueue).toEqual(out.noticeQueue.slice(1));
+  });
+
+  it('终局那一批不排提示条', () => {
+    const before = run(received('duel', 'a', 'b 征税'));
+    expect(run(received('duel', 'a', 'b 翻开女伯爵，出局', 'b 征税'), before).noticeQueue).toEqual(before.noticeQueue);
+  });
+
+  it('一条滑走后才放下一条；到点收起只收起仍在显示的那一条', () => {
+    // a 看着 b 失去刺客：队列里是「牌局开始」和「b 失去影响力」
+    const s = act(run(received('duel', 'a', 'b 失去刺客')), { type: 'closeShowcase' }, { type: 'closeShowdown' });
+    const first = act(s, release);
+    expect(act(first, release)).toEqual(first);
+    const second = act(first, { type: 'dismissNotice', id: first.notice!.id }, release);
+    expect(second.notice?.descriptor).toEqual({ key: 'influenceLostNotice', playerId: 'b' });
+    // 上一条的计时器晚到：不误收刚顶上来的这一条
+    expect(act(second, { type: 'dismissNotice', id: first.notice!.id })).toEqual(second);
+    expect(act(second, { type: 'dismissNotice', id: second.notice!.id }).notice).toBeNull();
+  });
+
+  it('离开或重连时清空提示条', () => {
+    const showing = act(run(received('duel', 'a', 'b 失去刺客')), { type: 'closeShowcase' }, { type: 'closeShowdown' }, release);
+    const rejoined = run(received('duel', 'a', 'a 赛后重连', 'a 赛后断线'), run(received('duel', 'a', 'a 赛后断线')));
+    expect(showing.notice).not.toBeNull();
+    expect(run([{ type: 'left', reason: 'left' }], showing)).toMatchObject({ notice: null, noticeQueue: [] });
+    expect(rejoined).toMatchObject({ notice: null, noticeQueue: [] });
+  });
+
+  it('离开或重连后新的提示条与表态不沿用旧 id：旧的可能还在滑走，同 id 不会重新挂载', () => {
+    const say: ServerMessage = { type: 'reaction', playerId: 'b', reaction: { kind: 'phrase', phrase: 'doubt' } };
+    const showing = run([say], act(run(received('duel', 'a', 'b 失去刺客')), { type: 'closeShowcase' }, { type: 'closeShowdown' }, release));
+    const oldNoticeIds = [showing.notice, ...showing.noticeQueue].map((n) => n!.id);
+    const left = run([{ type: 'left', reason: 'left' }], showing);
+    const again = run([say], act(run(received('duel', 'a', 'a 开局'), left), { type: 'closeShowcase' }, release));
+    expect(oldNoticeIds).not.toContain(again.notice!.id);
+    expect(again.reactions.b.id).not.toBe(showing.reactions.b.id);
+    const offline = run([say], run(received('duel', 'a', 'a 赛后断线')));
+    const rejoined = run([say], run(received('duel', 'a', 'a 赛后重连', 'a 赛后断线'), offline));
+    expect(rejoined.reactions.b.id).not.toBe(offline.reactions.b.id);
+  });
+});
+
+describe('表态', () => {
+  // reaction 由传输层单发，不经过 publish()，可以手写
+  const say = (playerId: string, phrase: 'doubt' | 'sure'): ServerMessage => ({ type: 'reaction', playerId, reaction: { kind: 'phrase', phrase } });
+  const inGame = run(received('duel', 'a', 'a 开局'));
+  const phrases = (s: Session) => Object.fromEntries(Object.entries(s.reactions).map(([id, b]) => [id, b.reaction.kind === 'phrase' && b.reaction.phrase]));
+
+  it('同一座位新的表态替换旧的；最近一条留给读屏', () => {
+    const s = run([say('b', 'doubt'), say('a', 'sure'), say('b', 'sure')], inGame);
+    expect(phrases(s)).toEqual({ a: 'sure', b: 'sure' });
+    expect(s.latestReaction).toMatchObject({ playerId: 'b', id: s.reactions.b.id });
+  });
+
+  it('到点只收起仍是自己的那一条，读屏的最近一条随它清掉', () => {
+    const first = run([say('b', 'doubt')], inGame);
+    const replaced = run([say('b', 'sure')], first);
+    // 旧的那条到点：不误删刚顶上来的
+    expect(act(replaced, { type: 'dismissReaction', playerId: 'b', id: first.reactions.b.id })).toEqual(replaced);
+    const expired = act(replaced, { type: 'dismissReaction', playerId: 'b', id: replaced.reactions.b.id });
+    expect(expired.reactions).toEqual({});
+    expect(expired.latestReaction).toBeNull();
+  });
+
+  it('别人的表态到点不清掉读屏的最近一条', () => {
+    const s = run([say('a', 'sure'), say('b', 'doubt')], inGame);
+    const expired = act(s, { type: 'dismissReaction', playerId: 'a', id: s.reactions.a.id });
+    expect(phrases(expired)).toEqual({ b: 'doubt' });
+    expect(expired.latestReaction).toEqual(s.latestReaction);
+  });
+
+  it('玩家点掉时不论是哪一条都收起', () => {
+    const s = run([say('b', 'doubt'), say('b', 'sure')], inGame);
+    expect(act(s, { type: 'dismissReaction', playerId: 'b' })).toMatchObject({ reactions: {}, latestReaction: null });
+  });
+
+  it('开局、离开和重连时清空', () => {
+    const ended = run([say('a', 'sure')], run(received('duel', 'b', 'b 再来一局')));
+    expect(run(received('duel', 'b', 'b 开局', 'b 再来一局'), ended)).toMatchObject({ reactions: {}, latestReaction: null });
+    expect(run([{ type: 'left', reason: 'left' }], ended)).toMatchObject({ reactions: {}, latestReaction: null });
+    const offline = run([say('b', 'sure')], run(received('duel', 'a', 'a 赛后断线')));
+    expect(run(received('duel', 'a', 'a 赛后重连', 'a 赛后断线'), offline)).toMatchObject({ reactions: {}, latestReaction: null });
   });
 });
 

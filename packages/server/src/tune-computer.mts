@@ -4,11 +4,8 @@
 // 24 核上 GENS=80 GAMES=800 约 20 分钟。最后打印的 JSON 抄进 computer.ts 的 STRONG，再跑 computer.test.ts 的胜率检查
 import { fork } from 'node:child_process';
 import { cpus } from 'node:os';
-import {
-  block, challenge, chooseAction, createGame, passBlock, passChallenge, privateState, publicState,
-  resolveExchange, resolveLoss, revealShowdownCard, COUP_COST, type GameEvent, type GameState,
-} from '@coup/engine';
-import { STANDARD, STRONG, decideComputerIntent, drawTemperament, type ComputerIntent, type Returned, type Temperament, type Tuning } from './computer.ts';
+import { createGame, COUP_COST, type GameEvent, type GameState } from '@coup/engine';
+import { STANDARD, STRONG, decideForSeat, drawTemperament, moveForSeat, type ComputerIntent, type ComputerSeat, type Temperament, type Tuning } from './computer.ts';
 
 // ---------- 参数空间 ----------
 // [路径, 下界, 上界, 整数?]
@@ -44,21 +41,10 @@ function decode(x: number[]): Tuning {
 }
 
 // ---------- 打牌 ----------
-function apply(g: GameState, id: string, i: ComputerIntent) {
-  switch (i.type) {
-    case 'chooseAction': return chooseAction(g, id, i.action, i.targetId);
-    case 'challenge': return challenge(g, id);
-    case 'passChallenge': return passChallenge(g, id);
-    case 'block': return block(g, id, i.role);
-    case 'passBlock': return passBlock(g, id);
-    case 'revealShowdownCard': return revealShowdownCard(g, id, i.cardId);
-    case 'resolveLoss': return resolveLoss(g, id, i.cardId);
-    case 'resolveExchange': return resolveExchange(g, id, i.keepIds);
-  }
-}
 type Kind = 'hero' | 'standard' | 'credulous' | 'spammer' | 'honest';
-function seatIntent(kind: Kind, g: GameState, id: string, ev: GameEvent[], t: Temperament, tuning: Tuning, returned: Returned[]): ComputerIntent | null {
-  const i = decideComputerIntent(publicState(g), privateState(g, id), ev, t, Math.random, kind === 'hero' ? tuning : STANDARD, returned);
+// 几种对手的改写作用在电脑的决定上
+function seatIntent(kind: Kind, g: GameState, id: string, ev: GameEvent[], seat: ComputerSeat): ComputerIntent | null {
+  const i = decideForSeat(g, id, ev, seat);
   if (kind === 'credulous' && i?.type === 'challenge') return { type: 'passChallenge' };
   if (kind === 'spammer' && i?.type === 'chooseAction' && g.players.find((p) => p.id === id)!.coins < COUP_COST) return { type: 'chooseAction', action: 'tax' };
   return i;
@@ -70,21 +56,19 @@ function arena(kinds: Kind[], games: number, tuning: Tuning): number {
   let wins = 0;
   for (let k = 0; k < games; k++) {
     const g = createGame(ids.map((id) => ({ id, name: id })), { startingPlayerId: ids[k % ids.length] });
-    const temps = kinds.map((kind) => (kind === 'honest' ? HONEST : drawTemperament(Math.random, kind === 'hero' ? tuning : STANDARD)));
+    const seats = kinds.map((kind): ComputerSeat => {
+      const seatTuning = kind === 'hero' ? tuning : STANDARD;
+      return { temperament: kind === 'honest' ? HONEST : drawTemperament(Math.random, seatTuning), tuning: seatTuning, random: Math.random, returned: [] };
+    });
     const events: GameEvent[] = [];
-    const returned = ids.map((): Returned[] => []);
     let steps = 0;
     while (g.phase !== 'gameOver' && steps++ < 3000) {
       const ds = ids.flatMap((id, i) => {
-        const it = seatIntent(kinds[i], g, id, events, temps[i], tuning, returned[i]);
+        const it = seatIntent(kinds[i], g, id, events, seats[i]);
         return it ? [{ id, it }] : [];
       });
       const { id, it } = ds[Math.floor(Math.random() * ds.length)];
-      // 和 Room 一样记下交换时放回牌堆的牌；没人弃权，交换选牌时最后一条事件就是这次 exchangeDrew
-      if (it.type === 'resolveExchange') {
-        returned[ids.indexOf(id)].push({ at: events.length - 1, roles: privateState(g, id).hand.filter((c) => !it.keepIds.includes(c.id)).map((c) => c.role) });
-      }
-      events.push(...apply(g, id, it)!);
+      events.push(...moveForSeat(g, id, events, it, seats[ids.indexOf(id)].returned));
     }
     if (g.winnerId === 'p0') wins++;
   }

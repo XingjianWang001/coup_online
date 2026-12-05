@@ -969,6 +969,34 @@ describe('Room 电脑出手', () => {
     expect(room.game!.lossToResolve?.playerId).toBe(alice.id);
   });
 
+  it('电脑交换摸牌之后、选牌之前有人弃权：放回牌堆的牌仍记在它自己那次摸牌名下', () => {
+    vi.useFakeTimers();
+    const { room, events } = makeRoom({ startingPlayerRandom: () => 0, computerRandom: () => 0.999, computerDelayMs: () => 0 });
+    const alice = room.addPlayer('Alice', 'sock1');
+    const bob = room.addPlayer('Bob', 'sock2');
+    room.addComputer(alice.id, 'sock1');
+    const computerId = room.playerList.find((p) => p.isComputer)!.id;
+    room.startGame(alice.id, 'sock1');
+    const log: GameEvent[] = [];
+    log.push(...room.dispatch(alice.id, 'sock1', { type: 'chooseAction', action: 'income' }));
+    log.push(...room.dispatch(bob.id, 'sock2', { type: 'chooseAction', action: 'income' }));
+    log.push(...room.apply((g) => chooseAction(g, computerId, 'exchange')));
+    log.push(...room.dispatch(alice.id, 'sock1', { type: 'passChallenge' }));
+    log.push(...room.dispatch(bob.id, 'sock2', { type: 'passChallenge' }));
+    const drewAt = log.findIndex((e) => e.type === 'exchangeDrew' && e.playerId === computerId);
+    expect(room.game!.phase).toBe('choosingExchange');
+    const choosingFrom = [...room.game!.players.find((p) => p.id === computerId)!.hand];
+    log.push(...room.apply((g) => forfeit(g, bob.id)));
+    expect(log.length - 1).toBeGreaterThan(drewAt);
+
+    vi.advanceTimersByTime(0);
+    expect(events.onBroadcast).toHaveBeenLastCalledWith(room, [{ type: 'turnChanged', playerId: alice.id }]);
+    const kept = room.game!.players.find((p) => p.id === computerId)!.hand;
+    expect(kept).toHaveLength(2);
+    const putBack = choosingFrom.filter((c) => !kept.some((k) => k.id === c.id)).map((c) => c.role);
+    expect(room['returned'].get(computerId)).toEqual([{ at: drewAt, roles: putBack }]);
+  });
+
   it('注入零延迟：1 位真人（只靠默认行动）加 3 个电脑的牌局打到 gameOver，不留计时器', () => {
     vi.useFakeTimers();
     let seed = 1;
