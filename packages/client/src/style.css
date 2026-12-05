@@ -460,21 +460,6 @@ input:focus-visible {
     rotateY(calc((var(--px, 0.5) - 0.5) * var(--tilt)));
   transition: transform 600ms cubic-bezier(0.16, 1, 0.3, 1);
 }
-/* 高光：一团光停在指针处，滤色混合只提亮牌面、不盖色 */
-.entry-card::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: radial-gradient(
-    circle at calc(var(--px, 0.5) * 100%) calc(var(--py, 0.5) * 100%),
-    rgb(255 255 255 / 0.2),
-    transparent 65%
-  );
-  mix-blend-mode: screen;
-  opacity: 0;
-  transition: opacity 400ms ease-out;
-}
 @media (hover: hover) and (pointer: fine) {
   /* 悬停只倾斜、不改层次：指针处朝里压，最多 15°，被别的牌挡着的也照样倾斜。
      跟手用短过渡，挡掉鼠标采样的毛刺；单击时的起跳也走这条，干脆利落 */
@@ -486,7 +471,8 @@ input:focus-visible {
     position: absolute;
     inset: -20px 0 0;
   }
-  .entry-slot:hover .entry-card::after { opacity: 1; }
+  /* 牌不接指针，悬停落在牌位上：大牌自带的高光（.big-card::after）由牌位点亮，位置也读牌位的 --px / --py */
+  .entry-slot:hover .entry-card::after { --glow: 1; }
 }
 /* 入场动画挂在表单外层：菜单、单人、多人之间切页时表单整块换掉，挂在表单上会每次都空等 550ms 再浮上来 */
 .entry-stage,
@@ -2511,6 +2497,10 @@ button.post-game-reveal:not([aria-disabled]) .card { box-shadow: 0 0 14px color-
   from { transform: rotateY(180deg); }
   to   { transform: rotateY(0deg); }
 }
+/* 翻到一半、牌面刚转过来时起，光带顺着翻面的方向扫过，落定后约 250ms 走完 */
+.showcase-flipper.dealt .big-card::after {
+  animation: card-sheen 580ms ease-out calc(var(--landed) + var(--order) * 150ms + 90ms);
+}
 
 .showcase-face,
 .showcase-face:hover:not(:disabled),
@@ -2528,6 +2518,8 @@ button.post-game-reveal:not([aria-disabled]) .card { box-shadow: 0 0 14px color-
 /* 大牌（原型方案 C）：线描图标进圆章，左上 / 右下扑克式角标，内衬一道细框 */
 .big-card {
   --surface: color-mix(in srgb, currentColor 10%, var(--canvas));
+  /* 反光最亮处的不透明度 */
+  --light: 0.14;
   position: relative;
   display: flex;
   flex-direction: column;
@@ -2551,6 +2543,38 @@ button.post-game-reveal:not([aria-disabled]) .card { box-shadow: 0 0 14px color-
   border: 1px solid color-mix(in srgb, currentColor 35%, transparent);
   border-radius: var(--r-md);
   pointer-events: none;
+}
+
+/* 亚光反光，两层淡白光叠在牌面上，只提亮、不盖色：
+   一大团光停在指针处（--px / --py 由 followPointer 写入），悬停时渐显；
+   一条斜光带平时停在牌外，牌翻到正面时扫过一次（card-sheen）。
+   --glow 登记成数值才能过渡（不认 @property 的旧浏览器取 0，悬停时直接亮）；里面的图标、圆章都不接指针，指针读数才是相对整张牌的 */
+@property --glow {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0;
+}
+.big-card > * { pointer-events: none; }
+.big-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background:
+    linear-gradient(105deg, transparent 35%, rgb(255 255 255 / calc(var(--light) * 0.7)) 50%, transparent 65%) 100% 0 / 400% 100% no-repeat,
+    radial-gradient(
+      circle at calc(var(--px, 0.5) * 100%) calc(var(--py, 0.5) * 100%),
+      rgb(255 255 255 / calc(var(--glow, 0) * var(--light))),
+      transparent 90%
+    );
+  transition: --glow 400ms ease-out;
+  pointer-events: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .big-card:hover::after { --glow: 1; }
+}
+@keyframes card-sheen {
+  to { background-position: 0 0, 0 0; }
 }
 
 .big-card .glyph { stroke-width: 1.6; }
@@ -2596,8 +2620,9 @@ button.post-game-reveal:not([aria-disabled]) .card { box-shadow: 0 0 14px color-
 }
 
 /* 牌面风格「图腾」：5:7 插画自带边框和英文角色名，整幅铺满；角标、圆章不显示，角色名只留给读屏。
-   插画只在命中规则时才下载。五个角色都有画，所以统一隐藏默认样式；以后新风格缺画时，要把隐藏规则限定到有画的角色上。 */
-:root[data-card-style='totem'] .big-card { border: 0; background: var(--canvas) center / cover; }
+   插画只在命中规则时才下载。五个角色都有画，所以统一隐藏默认样式；以后新风格缺画时，要把隐藏规则限定到有画的角色上。
+   插画比默认牌面亮，同样的反光叠上去会发灰，调低一档 */
+:root[data-card-style='totem'] .big-card { --light: 0.1; border: 0; background: var(--canvas) center / cover; }
 :root[data-card-style='totem'] .big-card.card--duke       { background-image: url('./card-styles/totem/duke.webp'); }
 :root[data-card-style='totem'] .big-card.card--assassin   { background-image: url('./card-styles/totem/assassin.webp'); }
 :root[data-card-style='totem'] .big-card.card--captain    { background-image: url('./card-styles/totem/captain.webp'); }
@@ -2684,6 +2709,7 @@ button.post-game-reveal:not([aria-disabled]) .card { box-shadow: 0 0 14px color-
 
 @media (prefers-reduced-motion: reduce) {
   .showcase-flipper.dealt { animation: fade-in 200ms linear var(--lead) both; }
+  .showcase-flipper.dealt .big-card::after { animation: none; }
   .showcase-tip { translate: none; }
 }
 
@@ -2825,6 +2851,8 @@ button.stage-slot[aria-disabled='true'] { cursor: default; }
   backface-visibility: hidden;
 }
 .stage-down { transform: rotateY(180deg); }
+/* 背过去的一面看不见，却照样接指针：翻开前的牌面要跟指针的高光，所以让翻开后的那面不接 */
+.stage-up { pointer-events: none; }
 
 /* 双类选择器：压过移动端对 .card-back 的座位尺寸 */
 .card-back.stage-back {
