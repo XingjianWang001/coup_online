@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { PointerEvent, ReactNode } from 'react';
 import type { Role, Strength } from '@coup/shared';
 import { roleName, ROLES } from './rules.ts';
 import { translate, type Locale } from './localization.ts';
@@ -107,9 +107,19 @@ export function Wallpaper() {
   );
 }
 
+// 高光跟指针走：把指针在元素里的位置写成 --px / --py（0–1），大牌的光团据此定位（见 style.css 的 .big-card::after）。
+// offsetX/Y 相对事件目标、且已换算进它的变换，所以元素里面的东西都不能接指针。触屏没有悬停，不跟
+export function followPointer(e: PointerEvent<HTMLElement>) {
+  if (e.pointerType === 'touch') return;
+  const el = e.currentTarget;
+  const clamp = (v: number) => Math.min(1, Math.max(0, v));
+  el.style.setProperty('--px', String(clamp(e.nativeEvent.offsetX / el.clientWidth)));
+  el.style.setProperty('--py', String(clamp(e.nativeEvent.offsetY / el.clientHeight)));
+}
+
 export function BigCard({ role, locale, className = '' }: { role: Role; locale: Locale; className?: string }) {
   return (
-    <span className={`big-card card--${role} ${className}`}>
+    <span className={`big-card card--${role} ${className}`} onPointerMove={followPointer}>
       <Glyph className="pip tl">{ROLE_GLYPHS[role]}</Glyph>
       <span className="medallion"><Glyph>{ROLE_GLYPHS[role]}</Glyph></span>
       <span className="big-card-name">{roleName(locale, role)}</span>
