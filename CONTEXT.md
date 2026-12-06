@@ -307,7 +307,7 @@ _Avoid_: 雨爱模式
 | 房间码 | `.roomcode` | — |
 | 加入链接 | `.invite` | — |
 | 名单 | `.playerlist`（添加电脑的按钮在 `.roster-head`） | computer、announce、speech、reply、showdown-hesitation |
-| 发牌展示 | `.showcase`（点 `.showcase-overlay` 关闭） | 默认，以及其余开局的场景；dialog、tutorial |
+| 发牌展示 | `.showcase`（点 `.showcase-overlay` 关闭） | 默认，以及其余开局的场景；dialog、tutorial、card-light |
 | 牌桌 | `.table` | table、decision-clock |
 | 座位 | `.seat`（`.seat.self`、`.seat.opponent`；获胜者 `.seat.winner`；按玩家找用 `[data-seat="<玩家 ID>"]`） | table、motion、reaction、decision-clock、spectate-rematch、tutorial |
 | 牌列 | `.seat .cards-row` | decision-clock、motion、after-game |
@@ -317,7 +317,7 @@ _Avoid_: 雨爱模式
 | 控制区 | `.controls`（行动与目标按钮在 `.actions`） | block-switch、decision-clock、table、motion、spectate-rematch、tutorial |
 | 讲解 | `.lesson`（文字 `.lesson-text`；控制区里包在 `.lesson-region` 中，舞台开着时收起） | tutorial |
 | 决策倒计时 | `[role="timer"]` | decision-clock、table、tutorial |
-| 对质舞台 | `.stage-overlay:has(.stage-spot)` | showdown-hesitation、dialog、tutorial |
+| 对质舞台 | `.stage-overlay:has(.stage-spot)` | showdown-hesitation、dialog、tutorial、card-light |
 | 表态面板 | `.reaction` | reaction、reply、tutorial |
 | 记录 | `.log`（每组的标题行 `.log-header`） | announce、computer |
 | 规则中心 | `.rules`（未进房间时的教程入口 `.rules-tutorial`） | dialog、tutorial |

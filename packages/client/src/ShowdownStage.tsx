@@ -163,7 +163,16 @@ export function ShowdownStage(props: {
       if (!alive) return;
       const flipper = $('.stage-flipper', slot);
       if (reduced) flipper.animate([flipTo(0)], { duration: 0, fill: 'forwards' });
-      else await animate(flipper, [flipTo(0)], { duration: REVEAL_STEPS_MS.flip, easing: 'cubic-bezier(0.3, 0, 0.1, 1)' });
+      else {
+        // 牌面的光带（style.css 的 .big-card::after）：这条缓动走到 27.5% 时牌面刚转过来，从那时扫起，落定后 250ms 走完
+        animate($('.stage-up .big-card', slot), [{ backgroundPosition: '0 0, 0 0' }], {
+          pseudoElement: '::after',
+          delay: REVEAL_STEPS_MS.flip * 0.275,
+          duration: REVEAL_STEPS_MS.flip * 0.725 + 250,
+          easing: 'ease-out',
+        });
+        await animate(flipper, [flipTo(0)], { duration: REVEAL_STEPS_MS.flip, easing: 'cubic-bezier(0.3, 0, 0.1, 1)' });
+      }
       animate(heat, [{ opacity: 0 }], { duration: 500 });
       if (reveal.truth) {
         // 属实：角色色从牌后漫开
