@@ -15,7 +15,7 @@ import { EntryForm, EntryHand, EntryMenu, FilingFooter, loadSoloChoice, normaliz
 import { CreditsPanel, LeaveConfirmation, RulesPanel, SettingsPanel, TutorialIntro, TutorialRuleTip } from './panels.tsx';
 import { TUTORIAL_RULE_TIPS } from './rules.ts';
 import { RoomView, TransientMessage, type Lesson } from './RoomView.tsx';
-import { randomNickname, SERVER, TITLE, TOY, toyNickname } from './edition.ts';
+import { followToySafeArea, randomNickname, SERVER, TITLE, TOY, toyNickname } from './edition.ts';
 import { ExchangeStage, LossStage, ShowdownStage } from './ShowdownStage.tsx';
 
 const REACTION_MS = 3000; // 与 style.css 里 .nameplate-text 的淡出时刻对齐
@@ -46,6 +46,8 @@ const OUTDATED: TransientErrorState = { id: -1, error: { notice: TOY ? 'updating
 let pendingLinkRoom = LINK_ROOM;
 // 座位被其他标签页接管后，本标签页断线重连不再自动加入，直到用户在这里重新进房。
 let replaced = false;
+// Toy 版嵌在 B站 的页面里时，跟着平台让开状态栏和胶囊按钮；只挂一次，和页面同寿
+if (TOY && window.parent !== window) void followToySafeArea(window.toy);
 // 整个页面一份背景音乐；放在模块里，开发模式下 StrictMode 重复挂载也不会建出第二份
 const music = createMusic();
 

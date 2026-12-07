@@ -8,6 +8,7 @@ Bilibili Toy hosts static files only. The package runs in an iframe on `www.bili
 - The filing footer is gone and the Credits name their sources in plain text.
 - The duel song is not in the package and its setting is hidden: it is not our own music, and the platform requires cleared audio.
 - The interface is Chinese only, and the title is not "Coup".
+- Inside the Bilibili app the Toy fills the screen, with the status bar, a capsule of buttons at the top right and a bar at the bottom drawn over the page. The client leaves the room the SDK reports (its safe area, which already counts the capsule) at the top and bottom of the page, the Notice drawer and every overlay.
 - The Invite Link points at the wrapping page on `www.bilibili.com` and carries the Room Code as `?room=`, like the Web Edition's. The wrapping page passes the query string on to the iframe and drops the fragment (checked against a live Toy in December 2026), so a `#room=` link would arrive without its Room Code. Inside the Bilibili app the Lobby also offers Share, which hands the platform the same link as a path relative to the Toy and opens the app's share sheet.
 
 **Identity stays as it is.** The server never receives the SDK's `toyOpenId` and does not verify that a nickname came from Bilibili. Reconnection keeps using the session credentials in browser storage. A modified client can therefore claim any nickname, exactly as on the Web Edition today, and a player who changes device is a new Player.

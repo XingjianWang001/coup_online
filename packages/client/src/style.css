@@ -17,6 +17,11 @@
 
 /* ---------- 设计 token ---------- */
 :root {
+  /* Toy 版在 B站 App 里铺满全屏，状态栏、右上角的胶囊按钮和底部的条压在页面上：要让开多少由平台的 SDK 给（edition.ts 的 followToySafeArea）。
+     别处都是 0。贴着屏幕上下沿的东西都要加上它 */
+  --toy-safe-top: 0px;
+  --toy-safe-bottom: 0px;
+
   /* 表面（canvas → felt → panel → panel-2，逐级抬升） */
   --canvas:   oklch(0.16 0.018 155);  /* 页面最底：昏暗房间 */
   --felt:     oklch(0.22 0.030 152);  /* 牌桌 / 座位 / 浮层底 */
@@ -169,7 +174,7 @@ body::before {
 .app {
   max-width: 920px;
   margin: 0 auto;
-  padding: var(--sp-6) var(--sp-4) var(--sp-10);
+  padding: calc(var(--sp-6) + var(--toy-safe-top)) var(--sp-4) calc(var(--sp-10) + var(--toy-safe-bottom));
 }
 
 .header {
@@ -823,7 +828,7 @@ input:focus-visible {
    决策倒计时里按钮不会在手指下挪动。点击穿透到下面的页头按钮 */
 .board > .notice-region {
   position: fixed;
-  top: var(--sp-4);
+  top: calc(var(--sp-4) + var(--toy-safe-top));
   left: 50%;
   translate: -50% 0;
   z-index: 20;
@@ -1775,7 +1780,7 @@ button.reaction-toggle:hover:not(:disabled) {
   backdrop-filter: blur(4px);
   align-items: center;
   justify-content: center;
-  padding: var(--sp-4);
+  padding: calc(var(--sp-4) + var(--toy-safe-top)) var(--sp-4) calc(var(--sp-4) + var(--toy-safe-bottom));
   /* 面板自己滚动；对质换牌飞回座位时不能撑出滚动条 */
   overflow: hidden;
   overscroll-behavior: contain;
@@ -2959,7 +2964,7 @@ button.stage-slot[aria-disabled='true'] { cursor: default; }
   .card-name[data-fit='desktop'] .short { display: inline; }
 
   .app {
-    padding: var(--sp-4);
+    padding: calc(var(--sp-4) + var(--toy-safe-top)) var(--sp-4) calc(var(--sp-4) + var(--toy-safe-bottom));
   }
 
   .app:has(.controls) {
@@ -3000,8 +3005,8 @@ button.stage-slot[aria-disabled='true'] { cursor: default; }
     max-width: none;
     height: 100dvh;
     max-height: 100dvh;
-    padding: calc(var(--sp-4) + env(safe-area-inset-top)) var(--sp-4)
-      calc(var(--sp-4) + env(safe-area-inset-bottom));
+    padding: calc(var(--sp-4) + env(safe-area-inset-top) + var(--toy-safe-top)) var(--sp-4)
+      calc(var(--sp-4) + env(safe-area-inset-bottom) + var(--toy-safe-bottom));
     border: 0;
     border-radius: 0;
   }
@@ -3033,7 +3038,7 @@ button.stage-slot[aria-disabled='true'] { cursor: default; }
     width: 100%;
     max-width: none;
     max-height: min(85dvh, 640px);
-    padding: var(--sp-5) var(--sp-4) calc(var(--sp-5) + env(safe-area-inset-bottom));
+    padding: var(--sp-5) var(--sp-4) calc(var(--sp-5) + env(safe-area-inset-bottom) + var(--toy-safe-bottom));
     border-right: 0;
     border-bottom: 0;
     border-left: 0;
@@ -3206,7 +3211,7 @@ button.stage-slot[aria-disabled='true'] { cursor: default; }
     margin: var(--sp-2) calc(-1 * var(--sp-4)) 0;
     border-radius: var(--r-lg) var(--r-lg) 0 0;
     border-bottom: none;
-    padding: var(--sp-3) var(--sp-4) calc(var(--sp-3) + env(safe-area-inset-bottom));
+    padding: var(--sp-3) var(--sp-4) calc(var(--sp-3) + env(safe-area-inset-bottom) + var(--toy-safe-bottom));
     z-index: 5;
     /* 不设 overflow：滚动容器会裁掉第一排行动按钮的气泡。
        ponytail: 视口矮于控制区（约 260px）时栏顶看不全；真遇到再加 max-height + 气泡朝下。 */
