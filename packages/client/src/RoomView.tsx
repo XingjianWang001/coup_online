@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type DependencyList, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
-import { ACTION_CLAIM, ASSASSINATE_COST, BLOCK_ROLES, COUP_COST, FORCED_COUP_COINS, influenceOf, MAX_PLAYERS, STRENGTHS, type ActionType, type Card, type LobbyPlayer, type PublicState, type Reaction, type Role, type Strength, type TUTORIAL_STEPS, type TutorialMove } from '@coup/shared';
+import { ACTION_CLAIM, ASSASSINATE_COST, BLOCK_ROLES, COUP_COST, COUP_GHOST_MS, FORCED_COUP_COINS, influenceOf, MAX_PLAYERS, STRENGTHS, type ActionType, type Card, type LobbyPlayer, type PublicState, type Reaction, type Role, type Strength, type TUTORIAL_STEPS, type TutorialMove } from '@coup/shared';
 import { connect, send } from './socket.ts';
 import { actionName, ACTIONS, roleName, roleShortName, type RuleTip } from './rules.ts';
 import { describeLesson, describePending, describeReaction, describeWaiting, groupLog, nameOf, segmentsText, type LogEntry, type Segment } from './narration.ts';
@@ -10,7 +10,7 @@ import type { LatestReaction, ReactionBubble, SeatMotion, TransientNoticeState }
 import { placeSeats, type PlacedSeat, type SeatSide } from './seating.ts';
 import { localizeCoinCount, localizeNotice, translate, type Locale } from './localization.ts';
 import { DecisionTimer, type Clock } from './clock.tsx';
-import { AddComputerIcon, CoinIcon, ComputerBadge, CrownIcon, Glyph, OfflineBadge, RoleIcon } from './icons.tsx';
+import { AddComputerIcon, CoinIcon, ComputerBadge, CrownIcon, Glyph, OfflineBadge, RoleIcon, RoseIcon } from './icons.tsx';
 import { ReactionTray } from './ReactionTray.tsx';
 
 const CONTROLS_ARM_MS = 500; // 控制区换内容后多久才收输入，见 GameBoard 的 armedKey
@@ -438,6 +438,31 @@ function SeatGhost({ motion, onDone }: { motion: Extract<SeatMotion, { kind: 'gh
   );
 }
 
+// 政变：金色的纹章玫瑰从发起者身后显形。和声称的背后灵同样的大小、透明度和曲线，只是停留得久一点，没有牌光。
+// 这条动效到 COUP_GHOST_MS 由 App 收掉（被政变的人等它收掉才看到选牌界面），所以这里只管播，不回调
+function SeatCoup() {
+  const ref = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const ghost = ref.current!;
+    const box = ghost.parentElement!.getBoundingClientRect();
+    const size = box.height * 1.2;
+    Object.assign(ghost.style, { left: `${(box.width - size) / 2}px`, top: `${(box.height - size) / 2}px`, width: `${size}px`, height: `${size}px` });
+    const run = prefersReducedMotion()
+      ? ghost.animate([{ opacity: 0 }, { opacity: 0.35, offset: 0.4 }, { opacity: 0 }], { duration: COUP_GHOST_MS * 0.6, fill: 'both' })
+      : ghost.animate([
+          { opacity: 0, transform: 'scale(0.7)' },
+          { opacity: 0.5, transform: 'scale(1.05)', offset: 0.3 },
+          { opacity: 0, transform: 'scale(1.5)' },
+        ], { duration: COUP_GHOST_MS, easing: EASE_OUT_EXPO, fill: 'both' });
+    return () => run.cancel();
+  }, []);
+  return (
+    <span ref={ref} className="seat-ghost seat-ghost--coup" aria-hidden="true">
+      <RoseIcon />
+    </span>
+  );
+}
+
 // 针对性行动的目标在问询与对质期间被标出；进入选失去的影响力后让位给 losing
 const TARGETED_PHASES: ReadonlySet<PublicState['phase']> = new Set(['awaitingChallenge', 'awaitingBlock', 'showdown']);
 
@@ -545,6 +570,7 @@ function GameBoard(props: {
     const isWinner = state.phase === 'gameOver' && p.id === state.winnerId;
     const coinMotion = props.motions.find((m) => m.playerId === p.id && m.kind === 'coins');
     const ghost = props.motions.find((m) => m.playerId === p.id && m.kind === 'ghost');
+    const coup = props.motions.find((m) => m.playerId === p.id && m.kind === 'coup');
     return (
       <div
         key={p.id}
@@ -610,6 +636,7 @@ function GameBoard(props: {
         </div>
         {renderNameplate(p.id)}
         {ghost?.kind === 'ghost' && <SeatGhost key={ghost.id} motion={ghost} onDone={props.onMotionDone} />}
+        {coup && <SeatCoup key={coup.id} />}
       </div>
     );
   };
@@ -880,6 +907,7 @@ function Actions(props: {
             tip={<>
               {a.coins && <span className="action-tip-coins"><CoinIcon />{a.coins}</span>}
               {a.claim && <span className={`role--${a.claim}`}><RoleIcon role={a.claim} /></span>}
+              {a.type === 'coup' && <RoseIcon />}
             </>}
           >
             <button

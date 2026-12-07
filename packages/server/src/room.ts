@@ -18,7 +18,7 @@ import {
   resolveShowdownTimeout,
 } from '@coup/engine';
 import type { GameRepository } from './repository.ts';
-import { ACTION_TIMEOUT_MS, DISCONNECT_GRACE_MS, isValidNickname, REACTION_MIN_INTERVAL_MS, REVEAL_MS, TUTORIAL_DECK, TUTORIAL_HANDS, TUTORIAL_STEPS, WINDOW_TIMEOUT_MS, type TutorialMove, type TutorialStep, type LobbyPlayer, type Reaction, type Strength } from '@coup/shared';
+import { ACTION_TIMEOUT_MS, COUP_GHOST_MS, COUP_SEAL_MS, DISCONNECT_GRACE_MS, isValidNickname, REACTION_MIN_INTERVAL_MS, REVEAL_MS, TUTORIAL_DECK, TUTORIAL_HANDS, TUTORIAL_STEPS, WINDOW_TIMEOUT_MS, type TutorialMove, type TutorialStep, type LobbyPlayer, type Reaction, type Strength } from '@coup/shared';
 import { ClientError } from './errors.ts';
 import { TUNINGS, applyIntent, decideForSeat, drawTemperament, moveForSeat, type ComputerIntent, type GameIntent, type Returned, type Temperament } from './computer.ts';
 import { AFTER_GAME_MS, afterGame, afterOwnClaim, afterResult, offTurn, onOwnTurn, probe, replyTo, speak, stagger, targeted, temper, type Heard, type Moment, type Said } from './speech.ts';
@@ -488,13 +488,15 @@ export class Room {
     // 教程（ADR 0018）：没有时限，电脑玩家只按剧本出招，不表态
     if (this.tutorialStep !== null) return;
     const reveal = events.some((e) => e.type === 'challengeResolved') ? REVEAL_MS : 0;
+    // 政变：被政变的人等发起者座位的背后灵播完才看到选牌界面，确认后还要播完落印才发出意图；电脑玩家没有落印，只等背后灵
+    const coup = events.some((e) => e.type === 'actionChosen' && e.action === 'coup');
     // 时限从进入阶段起算：有人放弃回应、已淘汰者弃权等不换阶段也不换行动者的变化不重新计时
     if (this.timerKey() !== timerKeyBefore) {
       const phase = this.game.phase;
-      if (isTimed(phase)) this.startTimer(PHASE_TIMEOUTS[phase].ms + reveal);
+      if (isTimed(phase)) this.startTimer(PHASE_TIMEOUTS[phase].ms + reveal + (coup ? COUP_GHOST_MS + COUP_SEAL_MS : 0));
       else this.clearTimer();
     }
-    this.scheduleComputers(reveal);
+    this.scheduleComputers(reveal + (coup ? COUP_GHOST_MS : 0));
     this.scheduleSpeech(events);
   }
 

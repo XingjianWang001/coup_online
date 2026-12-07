@@ -17,6 +17,8 @@ export type {
 
 export {
   ACTION_TIMEOUT_MS,
+  COUP_GHOST_MS,
+  COUP_SEAL_MS,
   DISCONNECT_GRACE_MS,
   parseClientIntent,
   parseReaction,
