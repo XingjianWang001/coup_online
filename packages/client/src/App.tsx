@@ -167,8 +167,7 @@ export function App() {
     setMusicSettings(next);
     persistMusicSettings(browserStorage(), next);
   }
-  // 决战曲不在 Toy 版的包里，设置里也没有这一项：存储里就算有也不去取
-  useEffect(() => music.setSettings(TOY ? { ...musicSettings, duelSong: false } : musicSettings), [musicSettings]);
+  useEffect(() => music.setSettings(musicSettings), [musicSettings]);
   const musicState = musicStateFor(session);
   useEffect(() => music.setState(musicState), [musicState]);
   const inFinalDuel = finalDuel(session);

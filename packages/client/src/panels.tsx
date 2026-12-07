@@ -156,17 +156,14 @@ function MusicOptions({ locale, music, onMusicChange }: Pick<SettingsProps, 'loc
           onChange={(event) => onMusicChange({ ...music, ...slideVolume(startVolume.current, event.currentTarget.valueAsNumber) })}
         />
       </div>
-      {/* 决战曲不是自己的曲子，Toy 版的包里没有它（vite.config.ts 的 toyEdition） */}
-      {!TOY && (
-        <label className="language-option">
-          <input
-            type="checkbox"
-            checked={music.duelSong}
-            onChange={(event) => onMusicChange({ ...music, duelSong: event.currentTarget.checked })}
-          />
-          <span>{translate(locale, 'duelSong')}</span>
-        </label>
-      )}
+      <label className="language-option">
+        <input
+          type="checkbox"
+          checked={music.duelSong}
+          onChange={(event) => onMusicChange({ ...music, duelSong: event.currentTarget.checked })}
+        />
+        <span>{translate(locale, 'duelSong')}</span>
+      </label>
     </fieldset>
   );
 }
