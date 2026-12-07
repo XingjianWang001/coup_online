@@ -3,13 +3,16 @@
 // 断言：赢了下一拍胜利曲就从第 1 小节整个进来，主循环的分轨从那一拍起 1 s 落到 0；
 // Bot（房主）再来一局后，下一拍起交叉淡变：主循环在那一拍从第 1 小节重新起、1 s 进场，胜利曲 2 s 退场。
 // 用法：pnpm ui-check scripts/ui-check-victory.mjs [截图目录]
+//   PIECE=tango 换成探戈来跑：它没有自己的胜利曲，借爵士的那一段，进出照旧踩它自己的拍子
 export const serverEnv = {
   STARTING_PLAYER_RANDOM: '0',
   HANDS: JSON.stringify([['captain', 'captain'], ['duke', 'duke']]),
 };
 
-// 分轨按解码后的时长认：主循环 193 s，胜利曲 49 s（都含首尾各 0.5 s 的保护段）
+// 分轨按解码后的时长认（都含首尾各 0.5 s 的保护段）：胜利曲 49 s，主循环爵士 193 s、探戈 257 s。files 含胜利曲
+const PIECE = process.env.PIECE === 'tango' ? { name: 'tango', bar: 2, beat: 0.5, main: 257, files: 6 } : { name: 'jazz', bar: 3, beat: 0.75, main: 193, files: 7 };
 const PROBE = `
+try { localStorage.setItem('coup.musicPiece', '${PIECE.name}'); } catch {}
 window.__music = [];
 const loopOf = new WeakMap();
 const log = (e) => window.__music.push(e);
@@ -31,12 +34,9 @@ for (const kind of ['setValueAtTime', 'linearRampToValueAtTime']) {
   };
 }`;
 
-const BAR = 3;
-const BEAT = 0.75;
+const { bar: BAR, beat: BEAT, main: MAIN } = PIECE;
 const VICTORY = 49;
-const MAIN = 193;
 const near = (a, b) => Math.abs(a - b) < 1e-6;
-const onBeat = (t) => near(t / BEAT, Math.round(t / BEAT)); // AudioContext 新建时 currentTime 为 0，就是 origin
 
 export default async function victoryScenario(ui) {
   const assert = (ok, message) => { if (!ok) throw new Error(message); };
@@ -62,8 +62,8 @@ export default async function victoryScenario(ui) {
   bot.intent({ type: 'startGame' });
   await ui.waitFor('.showcase');
   await ui.evaluate(`document.querySelector('.showcase-overlay').click()`);
-  // 七条都载入再开打，免得胜利曲还没解码、赢了先维持原来的配器
-  for (let i = 0; i < 100 && (await ui.evaluate(`performance.getEntriesByType('resource').filter((e) => /\\.mp3$/.test(e.name) && e.responseEnd > 0).length`)) < 7; i++) await sleep(100);
+  // 全部载入再开打，免得胜利曲还没解码、赢了先维持原来的配器
+  for (let i = 0; i < 100 && (await ui.evaluate(`performance.getEntriesByType('resource').filter((e) => /\\.mp3$/.test(e.name) && e.responseEnd > 0).length`)) < PIECE.files; i++) await sleep(100);
   await sleep(1000);
 
   const clickIf = (pattern) => ui.evaluate(`[...document.querySelectorAll('.controls-body button:not(:disabled)')].find((b) => /${pattern}/.test(b.textContent.trim()))?.click()`);
@@ -84,8 +84,12 @@ export default async function victoryScenario(ui) {
   const enter = await waitFor('胜利曲开始', (es) => es.find((e) => e.kind === 'start' && e.loop === VICTORY));
   let es = await events();
   assert(near(enter.offset, 0.5), `胜利曲没有从第 1 小节放：offset ${enter.offset}`);
+  // 拍子从曲目起头的那一刻数起：第一条主循环分轨从第 1 小节开始放的时刻
+  const first = es.find((e) => e.kind === 'start' && e.loop === MAIN);
+  const origin = first.t - (first.offset - 0.5);
+  const beats = (enter.t - origin) / BEAT;
   const delay = enter.t - enter.now;
-  assert(delay <= BEAT + 0.02 && onBeat(enter.t), `胜利曲排程后 ${delay.toFixed(2)} s 才进来（${enter.t} s），应在下一拍`);
+  assert(delay <= BEAT + 0.02 && near(beats, Math.round(beats)), `胜利曲排程后 ${delay.toFixed(2)} s 才进来（${enter.t} s，起头在 ${origin} s），应在下一拍`);
   const fadedOut = es.filter((e) => e.kind === 'linearRampToValueAtTime' && e.loop === MAIN && near(e.t, enter.t + 1));
   assert(fadedOut.length > 0 && fadedOut.every((e) => e.v === 0), `主循环没有从那一拍起 1 s 落到 0：${JSON.stringify(fadedOut)}`);
   const up = es.find((e) => e.kind === 'linearRampToValueAtTime' && e.loop === VICTORY && e.v > 0);
@@ -99,9 +103,9 @@ export default async function victoryScenario(ui) {
   const out = await waitFor('胜利曲退场', (all) => all.slice(before).find((e) => e.kind === 'linearRampToValueAtTime' && e.loop === VICTORY && e.v === 0));
   es = (await events()).slice(before);
   const restarts = es.filter((e) => e.kind === 'start' && e.loop === MAIN);
-  assert(restarts.length === 6 && restarts.every((e) => near(e.t, restarts[0].t) && near(e.offset, 0.5)), `主循环没有一齐从第 1 小节重新起：${JSON.stringify(restarts)}`);
+  assert(restarts.length === PIECE.files - 1 && restarts.every((e) => near(e.t, restarts[0].t) && near(e.offset, 0.5)), `主循环没有一齐从第 1 小节重新起：${JSON.stringify(restarts)}`);
   const handover = restarts[0].t;
-  assert(handover - restarts[0].now <= 0.75 + 0.02 && near((handover - enter.t) / 0.75, Math.round((handover - enter.t) / 0.75)), `交接点不是紧接着的下一拍：排程时 ${restarts[0].now}，交接 ${handover}`);
+  assert(handover - restarts[0].now <= BEAT + 0.02 && near((handover - enter.t) / BEAT, Math.round((handover - enter.t) / BEAT)), `交接点不是紧接着的下一拍：排程时 ${restarts[0].now}，交接 ${handover}`);
   const fadeFrom = es.findLast((e) => e.kind === 'setValueAtTime' && e.loop === VICTORY && e.t < out.t);
   assert(fadeFrom.v > 0 && near(fadeFrom.t, handover) && near(out.t, handover + 2), `胜利曲没有从交接点起 2 s 退场：${JSON.stringify([fadeFrom, out])}`);
   const lobby = es.filter((e) => e.loop === MAIN && e.kind === 'linearRampToValueAtTime' && e.v > 0);

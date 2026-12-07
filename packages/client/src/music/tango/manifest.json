@@ -1,0 +1,48 @@
+{
+  "loop_seconds": 256.0,
+  "loop_start_seconds": 0.5,
+  "beat_seconds": 0.5,
+  "bar_seconds": 2.0,
+  "files": {
+    "band_a": "band_a.mp3",
+    "band_b": "band_b.mp3",
+    "golpes": "golpes.mp3",
+    "tension": "tension.mp3",
+    "tutti": "tutti.mp3"
+  },
+  "loops": {},
+  "states": {
+    "lobby": {
+      "band_a": 0.6624
+    },
+    "game": {
+      "band_b": 0.8058
+    },
+    "last_influence": {
+      "band_b": 0.8058,
+      "golpes": 0.8058
+    },
+    "tension": {
+      "band_b": 0.8265,
+      "golpes": 0.8265,
+      "tension": 0.8265
+    },
+    "sudden_death": {
+      "band_b": 0.7347,
+      "golpes": 0.7347,
+      "tension": 0.7347,
+      "tutti": 0.7347
+    },
+    "over": {
+      "band_a": 0.6624
+    }
+  },
+  "priority": [
+    "sudden_death",
+    "tension",
+    "last_influence",
+    "game",
+    "lobby",
+    "over"
+  ]
+}
