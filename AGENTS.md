@@ -6,6 +6,8 @@
 
 CI runs `pnpm test`, `pnpm typecheck` and `pnpm build:client`. Run one package with `pnpm --filter @coup/<engine|shared|server|client> test`. `pnpm smoke` needs `pnpm dev:server` already running.
 
+`VITE_SERVER_URL=https://<server> pnpm build:toy` builds the Toy Edition (ADR 0019) into `packages/client/dist-toy`; `src/edition.ts` holds what differs from the Web Edition.
+
 Package flow: `engine` (pure rules, no I/O) → `shared` (protocol) → `server` (authoritative) and `client` (sends Intents only).
 
 Read `CODING_STANDARDS.md` before writing or reviewing tests; it holds the judgement rules that tests and types can't enforce.

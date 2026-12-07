@@ -70,12 +70,20 @@ _Avoid_: 用「大厅」指代房间本身，或指创建/加入房间之前的�
 
 ### 连接
 
+**网站版 Web Edition**
+在运营者自己的域名上打开的这款游戏。真人玩家自己填昵称。
+_Avoid_: 官网版、主站
+
+**Toy 版 Toy Edition**
+发布在 B站 Toy 上、在 B站 里打开的这款游戏。和网站版进同样的房间、打同样的牌局；真人玩家的昵称取自其 B站 昵称，取不到时由系统随机给一个，不能自己填。只有中文界面，没有通往 B站 以外的链接。
+_Avoid_: B站版、小程序版
+
 **隧道 Tunnel**
 服务器 spawn 的 Cloudflare quick tunnel，把 localhost 临时暴露为 `trycloudflare.com` 域名。
 _Avoid_: 内网穿透
 
 **加入链接 Invite Link**
-房主生成的、带房间码后缀（`?room=`）的可复制链接，发给朋友即可加入。
+房主生成的、带房间码后缀的可复制链接，发给朋友即可加入。网站版的链接打开网站版，Toy 版的链接打开 Toy 版。
 _Avoid_: 邀请码（那是房间码）
 
 ### 运营
@@ -92,7 +100,7 @@ _Avoid_: 后台、管理面板
 一局牌局开局后留下的一条概况：起止时间、真人和电脑各几位（电脑的强度）、获胜者是真人还是电脑。中途结束的牌局也留一条，标为中途结束、没有获胜者。不记昵称。
 
 **访问 Visit**
-一次打开首页、建房、进房（经加入链接或房间码）或开局，记下发生在哪个小时、来自哪个地区（国内到市，国外到国家）。不记 IP、昵称和房间码；同一天里能认出是不是同一个访客，隔天认不出。保留 90 天。
+一次打开首页、建房、进房（经加入链接或房间码）或开局，记下发生在哪个小时、来自哪个地区（国内到市，国外到国家）、来自网站版还是 Toy 版。不记 IP、昵称和房间码；同一天里能认出是不是同一个访客，隔天认不出。保留 90 天。
 _Avoid_: 访问记录、访问日志（「记录」专指牌局事件流）
 
 **独立访客 Unique Visitor**
@@ -315,7 +323,7 @@ _Avoid_: 雨爱模式
 | 叙述 | `.narration` | table、decision-clock |
 | 提示条 | `.notice` | table |
 | 控制区 | `.controls`（行动与目标按钮在 `.actions`） | block-switch、decision-clock、table、motion、spectate-rematch、tutorial |
-| 讲解 | `.lesson`（文字 `.lesson-text`；控制区里包在 `.lesson-region` 中，舞台开着时收起） | tutorial |
+| 讲解 | `.lesson`（文字 `.lesson-text`；控制区里包在 `.lesson-region` 中，舞台开着时收起） | tutorial、tutorial-offline |
 | 决策倒计时 | `[role="timer"]` | decision-clock、table、tutorial |
 | 对质舞台 | `.stage-overlay:has(.stage-spot)` | showdown-hesitation、dialog、tutorial、card-light |
 | 表态面板 | `.reaction` | reaction、reply、tutorial |
