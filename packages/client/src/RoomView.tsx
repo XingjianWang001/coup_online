@@ -409,7 +409,7 @@ function SeatGhost({ motion, onDone }: { motion: Extract<SeatMotion, { kind: 'gh
       const glow = document.createElement('span');
       glow.className = 'seat-glow';
       Object.assign(glow.style, { left: `${c.x - d / 2}px`, top: `${c.y - d / 2}px`, width: `${d}px`, height: `${d}px` });
-      glow.style.setProperty('--glow', `var(--${motion.role})`);
+      glow.style.setProperty('--seat-glow', `var(--${motion.role})`);
       seat.append(glow);
       glows.push(glow);
       runs.push(glow.animate(reduced

@@ -2405,7 +2405,7 @@ button.post-game-reveal:not([aria-disabled]) .card { box-shadow: 0 0 14px color-
   position: absolute;
   z-index: 1;
   border-radius: 50%;
-  background: radial-gradient(circle, color-mix(in srgb, var(--glow) 65%, transparent), transparent 62%);
+  background: radial-gradient(circle, color-mix(in srgb, var(--seat-glow) 65%, transparent), transparent 62%);
   mix-blend-mode: screen;
   opacity: 0;
   pointer-events: none;
