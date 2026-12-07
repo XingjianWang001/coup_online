@@ -323,7 +323,7 @@ _Avoid_: 雨爱模式
 | 叙述 | `.narration` | table、decision-clock |
 | 提示条 | `.notice` | table |
 | 控制区 | `.controls`（行动与目标按钮在 `.actions`） | block-switch、decision-clock、table、motion、spectate-rematch、tutorial |
-| 讲解 | `.lesson`（文字 `.lesson-text`；控制区里包在 `.lesson-region` 中，舞台开着时收起） | tutorial |
+| 讲解 | `.lesson`（文字 `.lesson-text`；控制区里包在 `.lesson-region` 中，舞台开着时收起） | tutorial、tutorial-offline |
 | 决策倒计时 | `[role="timer"]` | decision-clock、table、tutorial |
 | 对质舞台 | `.stage-overlay:has(.stage-spot)` | showdown-hesitation、dialog、tutorial、card-light |
 | 表态面板 | `.reaction` | reaction、reply、tutorial |
