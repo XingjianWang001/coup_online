@@ -3,7 +3,7 @@
 //
 // 每个场景是一张表（条件 → 带权重的候选）加一个把公开局面翻成表里条件的函数，返回候选和发言延迟的区间；
 // Room 在对应的时刻调用它，用 speak 抽签。新场景另写一张表和一个函数，不改已有的。调参只改表里的数。
-import { ASSASSINATE_COST, BLOCK_ROLES, COUP_COST, FORCED_COUP_COINS, needsTarget, type ActionType, type GameEvent, type PublicState, type Role } from '@coup/engine';
+import { ASSASSINATE_COST, BLOCK_ROLES, COUP_COST, FORCED_COUP_COINS, influenceOf, needsTarget, type ActionType, type GameEvent, type PublicPlayerView, type PublicState, type Role } from '@coup/engine';
 import { PHRASES, type Phrase, type Reaction } from '@coup/shared';
 import { contradicts, recall } from './computer.ts';
 
@@ -587,13 +587,14 @@ export function offTurn(state: PublicState, events: readonly GameEvent[], me: st
   if (self.coins >= COUP_COST) now.add('coins7');
   if (hitAt >= 0) now.add(`hit:${hitAt}`);
   if (!rival) for (const p of rivals.filter((p) => p.coins >= FORCED_COUP_COINS)) now.add(`rich:${p.id}`);
-  if (rival && rival.coins >= COUP_COST && self.handCount === 1) now.add('threatened');
-  if (rival && self.coins >= COUP_COST && rival.handCount === 1) now.add('threatening');
+  if (rival && rival.coins >= COUP_COST && influenceOf(state, self) === 1) now.add('threatened');
+  if (rival && self.coins >= COUP_COST && influenceOf(state, rival) === 1) now.add('threatening');
   const fresh = [...now].filter((k) => !held.has(k));
   const memory = memoryOf(state, events, me);
   const attacker = rivals.find((p) => p.id === memory.attacker);
   // 领先者：影响力最多、其次金币最多；ponytail: 再平手取座次靠前的
-  const leader = rivals.reduce((a, b) => (b.handCount > a.handCount || (b.handCount === a.handCount && b.coins > a.coins) ? b : a));
+  const lead = (p: PublicPlayerView) => influenceOf(state, p);
+  const leader = rivals.reduce((a, b) => (lead(b) > lead(a) || (lead(b) === lead(a) && b.coins > a.coins) ? b : a));
   const situation: OffTurn = {
     coins7: fresh.includes('coins7'),
     attacker: !!attacker,

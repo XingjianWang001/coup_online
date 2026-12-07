@@ -81,6 +81,11 @@ describe('决战曲', () => {
     for (const viewer of ['a', 'b', 'c']) expect(finalDuel(sessionAt('trio', viewer, 'a 失去女伯爵'))).toBe(true);
   });
 
+  it('决战中交换选牌时手里暂时多出的两张不算影响力：决战曲和只剩 1 点的配器都不断', () => {
+    for (const viewer of ['a', 'b', 'c']) expect(finalDuel(sessionAt('trio', viewer, 'c 不质疑决战中的交换'))).toBe(true);
+    expect(musicStateFor(sessionAt('trio', 'a', 'c 不质疑决战中的交换'))).toBe('last_influence');
+  });
+
   it('决胜的生死对质舞台收起后才停', () => {
     expect(finalDuel(sessionAt('trio', 'c', 'a 翻开队长，出局'))).toBe(true);
     expect(finalDuel(sessionAt('trio', 'c', 'a 翻开队长，出局', true))).toBe(false);

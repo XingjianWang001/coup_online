@@ -28,6 +28,6 @@ export {
   WINDOW_TIMEOUT_MS,
 } from './protocol.ts';
 export { isValidNickname, MAX_NICKNAME_CHARACTERS } from './nickname.ts';
-export { ACTION_CLAIM, ASSASSINATE_COST, BLOCK_ROLES, COUP_COST, FORCED_COUP_COINS, MAX_PLAYERS, needsTarget, ROLE_ORDER, STEAL_AMOUNT } from '@coup/engine';
+export { ACTION_CLAIM, ASSASSINATE_COST, BLOCK_ROLES, COUP_COST, FORCED_COUP_COINS, influenceOf, MAX_PLAYERS, needsTarget, ROLE_ORDER, STEAL_AMOUNT } from '@coup/engine';
 export type { TutorialMove, TutorialSeat, TutorialStep, TutorialStepId } from './tutorial.ts';
 export { TUTORIAL_DECK, TUTORIAL_HANDS, TUTORIAL_STEPS } from './tutorial.ts';

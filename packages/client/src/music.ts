@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import { influenceOf } from '@coup/shared';
 import type { LocaleStorage } from './localization.ts';
 import type { Session } from './session.ts';
 import manifest from './music/manifest.json';
@@ -38,7 +39,7 @@ export function musicStateFor(s: Session): MusicState {
     sudden_death: !!s.showdown?.suddenDeath,
     tension: !!s.showdown || involved,
     // 这套配器（牌局 + 对质鼓点）用在自己只剩 1 点影响力时，也用在旁观一场与自己无关的暗杀时
-    last_influence: playing && ((!!me?.alive && me.handCount === 1) || !!assassination),
+    last_influence: playing && ((!!me?.alive && influenceOf(state, me) === 1) || !!assassination),
     game: playing,
     lobby: !state, // 入口页和大厅阶段
     victory: state?.phase === 'gameOver' && state.winnerId === s.playerId, // 只有赢家听胜利曲
@@ -54,7 +55,7 @@ export function finalDuel(s: Session): boolean {
   if (!state) return false;
   if (state.phase === 'gameOver') return !!s.showdown?.suddenDeath;
   const alive = state.players.filter((p) => p.alive);
-  return alive.length === 2 && alive.every((p) => p.handCount === 1);
+  return alive.length === 2 && alive.every((p) => influenceOf(state, p) === 1);
 }
 
 // 音量与静音分开存：拖到 0 只记作静音，不覆盖之前的音量，取消静音时回到原来的音量

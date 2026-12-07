@@ -640,6 +640,18 @@ describe('表 6：回合外的局势', () => {
     expect(spoken(offTurn(publicState(t.g), t.events, 'a', gone.held).moment.options)).toEqual(['coup:b']);
   });
 
+  it('对手交换选牌时手里多出的两张不算影响力：「对手只剩 1 点」的局势一直成立，交换完不算刚出现', () => {
+    const t = table();
+    duel(t);
+    loseCard(t, 'b');
+    t.seat('a').coins = COUP_COST;
+    const { held } = offTurn(publicState(t.g), t.events, 'a', new Set());
+    t.did(chooseAction(t.g, 'b', 'exchange'));
+    t.did(passChallenge(t.g, 'a'));
+    expect(t.g.phase).toBe('choosingExchange');
+    expect(offTurn(publicState(t.g), t.events, 'a', held).held).toContain('threatening');
+  });
+
   it('轮到自己时不给机会，也不算用掉：轮完之后还成立就给', () => {
     const t = table();
     const mine = after(t, coins(t, 'a', 7));

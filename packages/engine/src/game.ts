@@ -6,6 +6,7 @@ import type {
   LossContinuation,
   Player,
   PrivateState,
+  PublicPlayerView,
   PublicState,
   Role,
 } from './types.ts';
@@ -587,6 +588,11 @@ export function revealPostGameCard(state: GameState, playerId: string, cardId: s
   if (state.postGameRevealedSlots.includes(slot)) throw new GameRuleError('card already revealed');
   state.postGameRevealedSlots.push(slot);
   return [{ type: 'postGameRevealed', playerId, role: p.hand[slot].role, slot }];
+}
+
+// 影响力：handCount 在交换选牌期间连抽到的牌一起算，影响力仍是要留下的张数。看「只剩 1 点」「谁领先」都用它，不直接读 handCount
+export function influenceOf(state: PublicState, player: PublicPlayerView): number {
+  return state.phase === 'choosingExchange' && player.id === state.pending?.actorId ? (state.exchangeKeepCount ?? player.handCount) : player.handCount;
 }
 
 export function publicState(state: GameState): PublicState {
