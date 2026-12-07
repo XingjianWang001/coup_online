@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type DependencyList, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
-import { ACTION_CLAIM, ASSASSINATE_COST, BLOCK_ROLES, COUP_COST, FORCED_COUP_COINS, MAX_PLAYERS, STRENGTHS, type ActionType, type Card, type LobbyPlayer, type PublicState, type Reaction, type Role, type Strength, type TUTORIAL_STEPS, type TutorialMove } from '@coup/shared';
+import { ACTION_CLAIM, ASSASSINATE_COST, BLOCK_ROLES, COUP_COST, FORCED_COUP_COINS, influenceOf, MAX_PLAYERS, STRENGTHS, type ActionType, type Card, type LobbyPlayer, type PublicState, type Reaction, type Role, type Strength, type TUTORIAL_STEPS, type TutorialMove } from '@coup/shared';
 import { connect, send } from './socket.ts';
 import { actionName, ACTIONS, roleName, roleShortName, type RuleTip } from './rules.ts';
 import { describeLesson, describePending, describeReaction, describeWaiting, groupLog, nameOf, segmentsText, type LogEntry, type Segment } from './narration.ts';
@@ -540,8 +540,7 @@ function GameBoard(props: {
     const isCurrent = p.id === state.currentPlayerId;
     // 正在私下选牌失去影响力的人：座位高亮，配合控制区的等待提示
     const isLosing = state.phase === 'choosingLoss' && p.id === state.lossPlayerId;
-    // 交换选牌期间手里暂时多出抽到的牌，影响力仍是原来的张数
-    const influence = state.phase === 'choosingExchange' && p.id === pending?.actorId ? (state.exchangeKeepCount ?? p.handCount) : p.handCount;
+    const influence = influenceOf(state, p);
     const isTargeted = p.alive && pending?.targetId === p.id && TARGETED_PHASES.has(state.phase);
     const isWinner = state.phase === 'gameOver' && p.id === state.winnerId;
     const coinMotion = props.motions.find((m) => m.playerId === p.id && m.kind === 'coins');

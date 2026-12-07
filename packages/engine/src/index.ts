@@ -30,6 +30,7 @@ export {
   chooseAction,
   createGame,
   forfeit,
+  influenceOf,
   passBlock,
   passChallenge,
   privateState,

@@ -151,7 +151,7 @@ it('录下的消息序列与服务端当前的推送一致', async () => {
       ['a 对质中离开', (t) => t.leave('a')],
     ]),
     // 三人局：a 旁观 b 被 c 质疑时断线，离线期间换成 c 被 b 质疑，a 重连；b 随后两次失去影响力出局，牌局继续。
-    // 之后 c 暗杀 a，a、c 都只剩 1 点；a 诈唬征税被 c 质疑，出局
+    // 之后 c 暗杀 a，a、c 都只剩 1 点；a 交换（选牌时手里有 3 张），c 收入；a 诈唬征税被 c 质疑，出局
     trio: record([['captain', 'contessa'], ['duke', 'assassin'], ['duke', 'ambassador']], [
       ['a 建房', (t) => t.join('a')],
       ['b 加入', (t) => t.join('b')],
@@ -176,6 +176,10 @@ it('录下的消息序列与服务端当前的推送一致', async () => {
       ['a 不质疑暗杀', (t) => t.act('a', { type: 'passChallenge' })],
       ['a 不阻挡暗杀', (t) => t.act('a', { type: 'passBlock' })],
       ['a 失去女伯爵', (t) => t.act('a', { type: 'resolveLoss', cardId: t.card('a', 'contessa') })],
+      ['a 决战中交换', (t) => t.act('a', { type: 'chooseAction', action: 'exchange' })],
+      ['c 不质疑决战中的交换', (t) => t.act('c', { type: 'passChallenge' })],
+      ['a 决战中留下队长', (t) => t.act('a', { type: 'resolveExchange', keepIds: [t.card('a', 'captain')] })],
+      ['c 收入', (t) => t.act('c', { type: 'chooseAction', action: 'income' })],
       ['a 诈唬征税', (t) => t.act('a', { type: 'chooseAction', action: 'tax' })],
       ['c 质疑诈唬', (t) => t.act('c', { type: 'challenge' })],
       ['a 翻开队长，出局', (t) => t.act('a', { type: 'revealShowdownCard', cardId: t.card('a', 'captain') })],
