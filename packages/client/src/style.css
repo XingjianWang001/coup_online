@@ -236,9 +236,12 @@ button {
   transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.06s ease;
 }
 
-button:hover:not(:disabled) {
-  background: var(--felt);
-  border-color: var(--gold-dim);
+/* 按钮的悬停样式只给有鼠标的设备：触屏上点过的按钮会一直算悬停，底框就留在那里不走 */
+@media (hover: hover) {
+  button:hover:not(:disabled) {
+    background: var(--felt);
+    border-color: var(--gold-dim);
+  }
 }
 
 button:active:not(:disabled) {
@@ -259,9 +262,11 @@ button.primary {
   font-weight: 700;
 }
 
-button.primary:hover:not(:disabled) {
-  background: linear-gradient(180deg, var(--gold), var(--gold-soft) 45%, var(--brass-lo));
-  border-color: var(--gold-soft);
+@media (hover: hover) {
+  button.primary:hover:not(:disabled) {
+    background: linear-gradient(180deg, var(--gold), var(--gold-soft) 45%, var(--brass-lo));
+    border-color: var(--gold-soft);
+  }
 }
 
 /* 金色只给「现在能点」：不可点的主按钮退回普通按钮的禁用样子，免得半透明金块成了页面上最醒目的东西 */
@@ -278,9 +283,11 @@ button.ghost {
   color: var(--text-2);
 }
 
-button.ghost:hover:not(:disabled) {
-  background: var(--panel-2);
-  color: var(--text);
+@media (hover: hover) {
+  button.ghost:hover:not(:disabled) {
+    background: var(--panel-2);
+    color: var(--text);
+  }
 }
 
 /* 角色动作按钮：颜色即语义（用 X 阻挡 / 翻开 X / 交换） */
@@ -289,8 +296,10 @@ button.ghost:hover:not(:disabled) {
   background: color-mix(in srgb, currentColor 12%, transparent);
   font-weight: 600;
 }
-.role-btn:hover:not(:disabled) {
-  background: color-mix(in srgb, currentColor 22%, transparent);
+@media (hover: hover) {
+  .role-btn:hover:not(:disabled) {
+    background: color-mix(in srgb, currentColor 22%, transparent);
+  }
 }
 .role--duke       { color: var(--duke); }
 .role--assassin   { color: var(--assassin); }
@@ -617,10 +626,12 @@ input:focus-visible {
   font-size: 14px;
 }
 
-.entry-form button.entry-switch:hover {
-  color: var(--text);
-  text-decoration: underline;
-  text-underline-offset: 3px;
+@media (hover: hover) {
+  .entry-form button.entry-switch:hover {
+    color: var(--text);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
 }
 
 /* 菜单底部的设置、制作人员：不常用，退成一行文字按钮 */
@@ -1610,9 +1621,11 @@ button.reaction-toggle {
   letter-spacing: 0.06em;
 }
 
-button.reaction-toggle:hover:not(:disabled) {
-  background: none;
-  color: var(--text);
+@media (hover: hover) {
+  button.reaction-toggle:hover:not(:disabled) {
+    background: none;
+    color: var(--text);
+  }
 }
 
 /* 高度过渡来自 .collapse，这里再叠一层淡入淡出 */
@@ -1660,10 +1673,12 @@ button.reaction-toggle:hover:not(:disabled) {
   padding: 8px 10px;
 }
 
-.reaction-tabs button:hover:not(:disabled) {
-  background: var(--felt);
-  border-color: transparent;
-  color: var(--text);
+@media (hover: hover) {
+  .reaction-tabs button:hover:not(:disabled) {
+    background: var(--felt);
+    border-color: transparent;
+    color: var(--text);
+  }
 }
 
 .reaction-tabs button[aria-selected='true'] {
@@ -2155,11 +2170,13 @@ button.reaction-toggle:hover:not(:disabled) {
   margin-left: 0;
 }
 
-.rules-level-switch button:hover,
-.segmented button:hover {
-  border-color: var(--line);
-  background: var(--panel-2);
-  color: var(--text);
+@media (hover: hover) {
+  .rules-level-switch button:hover,
+  .segmented button:hover {
+    border-color: var(--line);
+    background: var(--panel-2);
+    color: var(--text);
+  }
 }
 
 .rules-level-switch button.selected,
