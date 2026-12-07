@@ -9,6 +9,7 @@
     "dev:server": "pnpm --filter @coup/server dev",
     "dev:client": "pnpm --filter @coup/client dev",
     "build:client": "pnpm --filter @coup/client build",
+    "build:toy": "pnpm --filter @coup/client build:toy",
     "typecheck": "pnpm -r typecheck",
     "smoke": "pnpm --filter @coup/client exec node smoke-test.mjs",
     "ui-check": "node scripts/ui-check.mjs",

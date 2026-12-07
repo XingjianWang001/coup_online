@@ -27,17 +27,23 @@ export function summarizeStats(games: Summary[], visits: VisitRecord[], gamesSin
   }
   // 开教程不在漏斗上，和漏斗各步一样按访问次数另记一行
   const funnel = { home: 0, createRoom: 0, joinLink: 0, joinCode: 0, startGame: 0, tutorial: 0 };
+  // 其中来自 Toy 版的（ADR 0019）：funnel 是两个版本合计
+  const toyFunnel = { ...funnel };
   const regions = new Map<string, Set<string>>();
   for (const v of visits) {
     const day = v.at.slice(0, 10);
     dayOf(day).visitors.add(v.visitor);
     const step = v.event === 'joinRoom' ? (v.via === 'link' ? 'joinLink' : 'joinCode') : v.event;
-    if (step in funnel) funnel[step as keyof typeof funnel] += 1;
+    if (step in funnel) {
+      funnel[step as keyof typeof funnel] += 1;
+      if (v.edition === 'toy') toyFunnel[step as keyof typeof funnel] += 1;
+    }
     (regions.get(v.region) ?? regions.set(v.region, new Set()).get(v.region)!).add(`${day} ${v.visitor}`);
   }
   return {
     daily: [...daily.values()].sort((a, b) => b.day.localeCompare(a.day)).map(({ visitors, ...d }) => ({ ...d, visitors: visitors.size })),
     funnel,
+    toyFunnel,
     humans,
     computers,
     winRate,
