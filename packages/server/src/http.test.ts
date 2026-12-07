@@ -22,9 +22,9 @@ const freePort = () =>
   });
 
 // fetch 会先规范化 URL，坏的请求目标只能按原样写进 socket
-const rawGet = (target: string) =>
+const rawGet = (target: string, to = port, host = 'localhost') =>
   new Promise<string>((resolve, reject) => {
-    const socket = connect(port, '127.0.0.1', () => socket.end(`GET ${target} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n`));
+    const socket = connect(to, '127.0.0.1', () => socket.end(`GET ${target} HTTP/1.1\r\nHost: ${host}\r\nConnection: close\r\n\r\n`));
     let response = '';
     socket.on('data', (chunk) => (response += chunk));
     socket.on('end', () => resolve(response.split('\r\n')[0]));
@@ -62,6 +62,13 @@ describe('http server', () => {
     expect(state.status).toBe(200);
     expect(await state.json()).toEqual({ rooms: [] });
     expect((await fetch(`http://127.0.0.1:${port}/api/state`)).status).toBe(404);
+  });
+
+  it('refuses the console to a page on another host name (DNS rebinding)', async () => {
+    expect(await rawGet('/api/state', consolePort, `rebind.example:${consolePort}`)).toBe('HTTP/1.1 403 Forbidden');
+    expect(await rawGet('/', consolePort, 'rebind.example')).toBe('HTTP/1.1 403 Forbidden');
+    expect(await rawGet('/api/state', consolePort, `localhost:${consolePort}`)).toBe('HTTP/1.1 200 OK');
+    expect(await rawGet('/api/state', consolePort, '[::1]:18888')).toBe('HTTP/1.1 200 OK');
   });
 
   it('serves the console page and stats only on the console port', async () => {

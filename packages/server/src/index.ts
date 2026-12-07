@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { Server, type Socket } from 'socket.io';
 import { InMemoryGameRepository } from './repository.ts';
 import { Room, type RoomOptions, type RoomPlayer } from './room.ts';
-import { canStartTunnel, startTunnel, stopTunnel } from './tunnel.ts';
+import { canStartTunnel, isLoopbackHost, startTunnel, stopTunnel } from './tunnel.ts';
 import { parseClientIntent, type ClientIntent, type ServerError } from '@coup/shared';
 import { ClientError, toServerError } from './errors.ts';
 import { reserveRoomCreation } from './room-limits.ts';
@@ -142,7 +142,11 @@ const consoleServer = createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
     res.end(JSON.stringify(body));
   };
-  if (req.method === 'GET' && path === '/') {
+  // 只听本机挡不住 DNS 重绑定：运营者的浏览器打开别的域名的网页，它解析到 127.0.0.1 后能同源读走全部暗牌
+  if (!isLoopbackHost(req.headers.host)) {
+    res.writeHead(403);
+    res.end();
+  } else if (req.method === 'GET' && path === '/') {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
     res.end(CONSOLE_PAGE);
   } else if (req.method === 'GET' && path === '/api/state') {
