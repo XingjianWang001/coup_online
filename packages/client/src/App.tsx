@@ -98,10 +98,8 @@ export function App() {
     reactions,
     latestReaction,
   } = session;
-  const { tutorialStep } = session;
+  const { tutorialStep, continuedStep } = session;
   const tutorial = tutorialStep !== null;
-  // 「继续」按下后到下一步到来之前不能再按：服务器不回执（ADR 0018）
-  const [continuedStep, setContinuedStep] = useState<number | null>(null);
   // 规则说明已经关掉的那一步；重进教程时清空
   const [readTipStep, setReadTipStep] = useState<number | null>(null);
   const [showTutorialIntro, setShowTutorialIntro] = useState(false);
@@ -306,14 +304,12 @@ export function App() {
     setError(null);
     setShowRules(false);
     setShowTutorialIntro(false);
-    // 上一局留下的步号会和新一局同号的那步撞上：「继续」当成已经按过，一直置灰
-    setContinuedStep(null);
     setReadTipStep(null);
     send(socket, { type: 'startTutorial' });
   }
 
   function continueTutorial() {
-    setContinuedStep(tutorialStep);
+    dispatchSession({ type: 'continueTutorial' });
     send(socket, { type: 'continueTutorial' });
   }
   const lesson: Lesson | null = tutorialStep === null ? null : {
