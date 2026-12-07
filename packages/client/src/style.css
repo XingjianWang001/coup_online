@@ -18,7 +18,8 @@
 /* ---------- 设计 token ---------- */
 :root {
   /* Toy 版在 B站 App 里铺满全屏，状态栏、右上角的胶囊按钮和底部的条压在页面上：要让开多少由平台的 SDK 给（edition.ts 的 followToySafeArea）。
-     别处都是 0。贴着屏幕上下沿的东西都要加上它 */
+     别处都是 0。贴着屏幕上下沿的东西都要加上它；已经在用 env(safe-area-inset-*) 的地方取两者里大的那个：
+     App 里两个都有值，说的是同一段，加起来就让了两遍 */
   --toy-safe-top: 0px;
   --toy-safe-bottom: 0px;
 
@@ -870,7 +871,8 @@ input:focus-visible {
   --toy-capsule: 140px;      /* 从屏幕右边起留给胶囊的宽度 */
   --toy-capsule-band: 44px;  /* 胶囊那一条的高度，贴着让开那一段的下沿 */
 }
-:root[data-toy-capsule] .app:not(.app--entry) {
+/* 让开的那一段已经留了胶囊下面的空，不再另加页边距；入口也一样 */
+:root[data-toy-capsule] .app {
   padding-top: var(--toy-safe-top);
 }
 :root[data-toy-capsule] .app:not(.app--entry) .header {
@@ -3051,8 +3053,8 @@ button.stage-slot[aria-disabled='true'] { cursor: default; }
     max-width: none;
     height: 100dvh;
     max-height: 100dvh;
-    padding: calc(var(--sp-4) + env(safe-area-inset-top) + var(--toy-safe-top)) var(--sp-4)
-      calc(var(--sp-4) + env(safe-area-inset-bottom) + var(--toy-safe-bottom));
+    padding: calc(var(--sp-4) + max(env(safe-area-inset-top), var(--toy-safe-top))) var(--sp-4)
+      calc(var(--sp-4) + max(env(safe-area-inset-bottom), var(--toy-safe-bottom)));
     border: 0;
     border-radius: 0;
   }
@@ -3084,7 +3086,7 @@ button.stage-slot[aria-disabled='true'] { cursor: default; }
     width: 100%;
     max-width: none;
     max-height: min(85dvh, 640px);
-    padding: var(--sp-5) var(--sp-4) calc(var(--sp-5) + env(safe-area-inset-bottom) + var(--toy-safe-bottom));
+    padding: var(--sp-5) var(--sp-4) calc(var(--sp-5) + max(env(safe-area-inset-bottom), var(--toy-safe-bottom)));
     border-right: 0;
     border-bottom: 0;
     border-left: 0;
@@ -3257,7 +3259,7 @@ button.stage-slot[aria-disabled='true'] { cursor: default; }
     margin: var(--sp-2) calc(-1 * var(--sp-4)) 0;
     border-radius: var(--r-lg) var(--r-lg) 0 0;
     border-bottom: none;
-    padding: var(--sp-3) var(--sp-4) calc(var(--sp-3) + env(safe-area-inset-bottom) + var(--toy-safe-bottom));
+    padding: var(--sp-3) var(--sp-4) calc(var(--sp-3) + max(env(safe-area-inset-bottom), var(--toy-safe-bottom)));
     z-index: 5;
     /* 不设 overflow：滚动容器会裁掉第一排行动按钮的气泡。
        ponytail: 视口矮于控制区（约 260px）时栏顶看不全；真遇到再加 max-height + 气泡朝下。 */
