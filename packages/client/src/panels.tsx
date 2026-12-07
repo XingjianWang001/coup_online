@@ -5,6 +5,7 @@ import { CARD_STYLES, type CardStyle } from './cardStyle.ts';
 import { LANGUAGE_OPTIONS, translate, type Locale } from './localization.ts';
 import { CoinIcon, RoleIcon, SpeakerIcon } from './icons.tsx';
 import { slideVolume, type MusicSettings } from './music.ts';
+import { SERVER, TOY } from './edition.ts';
 
 interface SettingsProps {
   locale: Locale;
@@ -74,7 +75,7 @@ function CreditsList({ locale }: { locale: Locale }) {
     const controller = new AbortController();
     async function load() {
       try {
-        const response = await fetch(`/api/credits?locale=${locale}`, { signal: controller.signal });
+        const response = await fetch(`${SERVER}/api/credits?locale=${locale}`, { signal: controller.signal });
         if (!response.ok) throw new Error();
         setRows(await response.json());
       } catch {
@@ -112,9 +113,10 @@ function MusicCredits({ locale }: { locale: Locale }) {
       <h3 id="music-credits-title">{translate(locale, 'musicCredits')}</h3>
       <ul className="credits-list">
         <li>
-          <strong><a href="https://github.com/sfzinstruments/MTG.SoloSax" target="_blank" rel="noreferrer">MTG Solo Saxophones</a></strong>
+          {/* Toy 版不能有通往 B站 以外的链接（ADR 0019）：署名照写，只是不做成链接 */}
+          <strong>{TOY ? 'MTG Solo Saxophones' : <a href="https://github.com/sfzinstruments/MTG.SoloSax" target="_blank" rel="noreferrer">MTG Solo Saxophones</a>}</strong>
           {' · '}{translate(locale, 'saxSamples')}{' · '}
-          <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>
+          {TOY ? 'CC BY 4.0' : <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>}
         </li>
       </ul>
     </section>
@@ -154,14 +156,17 @@ function MusicOptions({ locale, music, onMusicChange }: Pick<SettingsProps, 'loc
           onChange={(event) => onMusicChange({ ...music, ...slideVolume(startVolume.current, event.currentTarget.valueAsNumber) })}
         />
       </div>
-      <label className="language-option">
-        <input
-          type="checkbox"
-          checked={music.duelSong}
-          onChange={(event) => onMusicChange({ ...music, duelSong: event.currentTarget.checked })}
-        />
-        <span>{translate(locale, 'duelSong')}</span>
-      </label>
+      {/* 决战曲不是自己的曲子，Toy 版的包里没有它（vite.config.ts 的 toyEdition） */}
+      {!TOY && (
+        <label className="language-option">
+          <input
+            type="checkbox"
+            checked={music.duelSong}
+            onChange={(event) => onMusicChange({ ...music, duelSong: event.currentTarget.checked })}
+          />
+          <span>{translate(locale, 'duelSong')}</span>
+        </label>
+      )}
     </fieldset>
   );
 }
@@ -169,7 +174,8 @@ function MusicOptions({ locale, music, onMusicChange }: Pick<SettingsProps, 'loc
 function SettingsOptions(props: SettingsProps) {
   return (
     <>
-      <fieldset className="language-settings">
+      {/* Toy 版只有中文界面 */}
+      {!TOY && <fieldset className="language-settings">
         <legend>{translate(props.locale, 'language')}</legend>
         <div className="language-options">
           {LANGUAGE_OPTIONS.map((option) => (
@@ -185,7 +191,7 @@ function SettingsOptions(props: SettingsProps) {
             </label>
           ))}
         </div>
-      </fieldset>
+      </fieldset>}
       {props.cardStyle && (
         <fieldset className="language-settings">
           <legend>{translate(props.locale, 'cardStyle')}</legend>
@@ -264,15 +270,17 @@ export function RulesPanel({
         <div className="panel-heading rules-heading">
           <h2 id="rules-title">{translate(locale, 'rulesTitle')}</h2>
           <div className="rules-heading-actions">
-            <select
-              value={locale}
-              aria-label={translate(locale, 'language')}
-              onChange={(event) => onLocaleChange(event.currentTarget.value as Locale)}
-            >
-              {LANGUAGE_OPTIONS.map((option) => (
-                <option key={option.locale} value={option.locale}>{option.label}</option>
-              ))}
-            </select>
+            {!TOY && (
+              <select
+                value={locale}
+                aria-label={translate(locale, 'language')}
+                onChange={(event) => onLocaleChange(event.currentTarget.value as Locale)}
+              >
+                {LANGUAGE_OPTIONS.map((option) => (
+                  <option key={option.locale} value={option.locale}>{option.label}</option>
+                ))}
+              </select>
+            )}
             <button ref={closeButtonRef} className="ghost" onClick={onClose}>
               {translate(locale, 'closeRules')}
             </button>

@@ -2,6 +2,7 @@ import { useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'reac
 import { isValidNickname, MAX_PLAYERS, parseClientIntent, STRENGTHS, type Role, type Strength } from '@coup/shared';
 import { BigCard, followPointer } from './icons.tsx';
 import { translate, type Locale } from './localization.ts';
+import { TOY } from './edition.ts';
 
 export type EntryView = 'menu' | 'solo' | 'multiplayer';
 
@@ -194,7 +195,8 @@ export function EntryForm(props: {
       if (canJoin) props.onJoin();
     } else if (canCreate) props.onCreate();
   };
-  const nickname = (
+  // Toy 版不能自己填昵称（ADR 0019）：名字在点创建或加入时取 B站 昵称，这里传进来的是取不到时用的那个
+  const nickname = TOY ? null : (
     <>
       <label>
         {translate(props.locale, 'nickname')}

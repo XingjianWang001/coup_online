@@ -725,7 +725,8 @@ input:focus-visible {
 
 .invite-input {
   flex: 1;
-  min-width: 220px;
+  /* Toy 版在 B站 App 里右边有「复制」「分享」两个按钮：手机上三样要排得进一行 */
+  min-width: 160px;
   margin-top: 0;
 }
 
