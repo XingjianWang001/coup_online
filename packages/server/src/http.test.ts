@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { PROTOCOL_VERSION, VERSION_MISMATCH } from '@coup/shared';
 
 // 起真的服务器进程：要验证的正是「一个坏请求不会让进程退出」
 const SERVER_DIR = fileURLToPath(new URL('..', import.meta.url));
@@ -91,6 +92,44 @@ function openTutorial() {
     };
   });
 }
+
+// Toy 版（ADR 0019）：页面开在 B站 的域名下，跨域连到这里
+describe('Toy 版', () => {
+  const TOY = 'https://www.bilibili.com';
+  const connectWith = (auth: string) =>
+    new Promise<string>((resolve, reject) => {
+      const ws = new WebSocket(`ws://127.0.0.1:${port}/socket.io/?EIO=4&transport=websocket`);
+      ws.onerror = () => reject(new Error('websocket error'));
+      ws.onmessage = ({ data }) => {
+        const packet = String(data);
+        if (packet.startsWith('0')) return ws.send(`40${auth}`);
+        ws.close();
+        resolve(packet);
+      };
+    });
+
+  it('协议版本对不上的连接被拒绝，对得上或没带的照常连上', async () => {
+    expect(await connectWith(JSON.stringify({ protocol: PROTOCOL_VERSION + 1 }))).toBe(`44${JSON.stringify({ message: VERSION_MISMATCH })}`);
+    expect(await connectWith(JSON.stringify({ protocol: PROTOCOL_VERSION }))).toMatch(/^40\{"sid"/);
+    expect(await connectWith('')).toMatch(/^40\{"sid"/);
+  });
+
+  it('只对 Toy 版的域名放行跨域，它取站点设置记一次带来源的打开首页', async () => {
+    const other = await fetch(`http://127.0.0.1:${port}/api/site`, { headers: { Origin: 'https://example.com' } });
+    expect(other.headers.get('access-control-allow-origin')).toBeNull();
+    const site = await fetch(`http://127.0.0.1:${port}/api/site`, { headers: { Origin: TOY } });
+    expect(site.headers.get('access-control-allow-origin')).toBe(TOY);
+    const polling = await fetch(`http://127.0.0.1:${port}/socket.io/?EIO=4&transport=polling`, { headers: { Origin: TOY } });
+    expect(polling.headers.get('access-control-allow-origin')).toBe(TOY);
+    const homes = () =>
+      readdirSync(dataDir)
+        .filter((name) => name.startsWith('visits-'))
+        .flatMap((name) => readFileSync(join(dataDir, name), 'utf8').trim().split('\n').map((line) => JSON.parse(line)))
+        .filter((v) => v.event === 'home')
+        .map((v) => v.edition);
+    await expect.poll(homes).toContain('toy');
+  });
+});
 
 describe('访问', () => {
   it('开教程记一个教程事件，不记建房和开局', async () => {

@@ -22,8 +22,8 @@ const visits: VisitRecord[] = [
   { at: '2026-11-23T23:00+08:00', event: 'createRoom', region: '深圳市', visitor: 'a' },
   { at: '2026-11-23T23:00+08:00', event: 'joinRoom', via: 'link', region: '杭州市', visitor: 'b' },
   { at: '2026-11-23T23:00+08:00', event: 'startGame', region: '深圳市', visitor: 'a' },
-  { at: '2026-11-24T10:00+08:00', event: 'home', region: '深圳市', visitor: 'c' },
-  { at: '2026-11-24T10:00+08:00', event: 'joinRoom', via: 'code', region: '深圳市', visitor: 'c' },
+  { at: '2026-11-24T10:00+08:00', event: 'home', region: '深圳市', visitor: 'c', edition: 'toy' },
+  { at: '2026-11-24T10:00+08:00', event: 'joinRoom', via: 'code', region: '深圳市', visitor: 'c', edition: 'toy' },
   { at: '2026-11-24T11:00+08:00', event: 'tutorial', region: '深圳市', visitor: 'c' },
 ];
 
@@ -34,6 +34,8 @@ it('最近 90 天：每日开局、打完、独立访客，漏斗（另记开教
       { day: '2026-11-23', started: 1, finished: 1, visitors: 2 },
     ],
     funnel: { home: 2, createRoom: 1, joinLink: 1, joinCode: 1, startGame: 1, tutorial: 1 },
+    // 带 edition 的两条来自 Toy 版，其余（含没有这一项的旧记录）算网站版
+    toyFunnel: { home: 1, createRoom: 0, joinLink: 0, joinCode: 1, startGame: 0, tutorial: 0 },
     humans: { 1: 2, 2: 1 },
     computers: { 0: 1, 1: 1, 2: 1 },
     winRate: { finished: 2, human: 1, computer: 1 },

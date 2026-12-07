@@ -376,6 +376,15 @@ describe('教程', () => {
       expect(s.tutorialStep, msg.type).toBe(3);
     }
   });
+
+  // 「继续」按过的记号留过了进房，「继续」就一直置灰、教程卡住：断线时按下（被 send 丢弃）、重开一次教程撞上同号的步
+  it('「继续」按过的记号在每次（重新）进房时清掉', () => {
+    const offline = act(run(received('tutorial', 'a', 'a 断线')), { type: 'continueTutorial' });
+    expect(offline.continuedStep).toBe(3);
+    expect(run(received('tutorial', 'a', 'a 重连', 'a 断线'), offline).continuedStep).toBeNull();
+    const atDeal = act(run(received('tutorial', 'a', 'a 开教程')), { type: 'continueTutorial' });
+    expect(run(received('tutorial', 'a', 'a 开教程'), atDeal).continuedStep).toBeNull();
+  });
 });
 
 describe('座位动效', () => {

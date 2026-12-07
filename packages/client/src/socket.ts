@@ -1,10 +1,13 @@
 import { io, type Socket } from 'socket.io-client';
-import type { ClientIntent, ServerMessage } from '@coup/shared';
+import { PROTOCOL_VERSION, type ClientIntent, type ServerMessage } from '@coup/shared';
+import { SERVER } from './edition.ts';
 
 export type { ClientIntent, ServerMessage };
 
 export function connect(): Socket {
-  return io({ autoConnect: true });
+  // 版本对不上时服务器拒绝连接（connect_error 的 message 是 VERSION_MISMATCH），socket.io 不会自己重试
+  const options = { autoConnect: true, auth: { protocol: PROTOCOL_VERSION } };
+  return SERVER ? io(SERVER, options) : io(options);
 }
 
 export function send(socket: Socket, intent: ClientIntent): void {

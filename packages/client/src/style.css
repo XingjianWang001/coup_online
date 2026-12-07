@@ -17,6 +17,12 @@
 
 /* ---------- 设计 token ---------- */
 :root {
+  /* Toy 版在 B站 App 里铺满全屏，状态栏、右上角的胶囊按钮和底部的条压在页面上：要让开多少由平台的 SDK 给（edition.ts 的 followToySafeArea）。
+     别处都是 0。贴着屏幕上下沿的东西都要加上它；已经在用 env(safe-area-inset-*) 的地方取两者里大的那个：
+     App 里两个都有值，说的是同一段，加起来就让了两遍 */
+  --toy-safe-top: 0px;
+  --toy-safe-bottom: 0px;
+
   /* 表面（canvas → felt → panel → panel-2，逐级抬升） */
   --canvas:   oklch(0.16 0.018 155);  /* 页面最底：昏暗房间 */
   --felt:     oklch(0.22 0.030 152);  /* 牌桌 / 座位 / 浮层底 */
@@ -169,7 +175,7 @@ body::before {
 .app {
   max-width: 920px;
   margin: 0 auto;
-  padding: var(--sp-6) var(--sp-4) var(--sp-10);
+  padding: calc(var(--sp-6) + var(--toy-safe-top)) var(--sp-4) calc(var(--sp-10) + var(--toy-safe-bottom));
 }
 
 .header {
@@ -230,9 +236,12 @@ button {
   transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.06s ease;
 }
 
-button:hover:not(:disabled) {
-  background: var(--felt);
-  border-color: var(--gold-dim);
+/* 按钮的悬停样式只给有鼠标的设备：触屏上点过的按钮会一直算悬停，底框就留在那里不走 */
+@media (hover: hover) {
+  button:hover:not(:disabled) {
+    background: var(--felt);
+    border-color: var(--gold-dim);
+  }
 }
 
 button:active:not(:disabled) {
@@ -253,9 +262,11 @@ button.primary {
   font-weight: 700;
 }
 
-button.primary:hover:not(:disabled) {
-  background: linear-gradient(180deg, var(--gold), var(--gold-soft) 45%, var(--brass-lo));
-  border-color: var(--gold-soft);
+@media (hover: hover) {
+  button.primary:hover:not(:disabled) {
+    background: linear-gradient(180deg, var(--gold), var(--gold-soft) 45%, var(--brass-lo));
+    border-color: var(--gold-soft);
+  }
 }
 
 /* 金色只给「现在能点」：不可点的主按钮退回普通按钮的禁用样子，免得半透明金块成了页面上最醒目的东西 */
@@ -272,9 +283,11 @@ button.ghost {
   color: var(--text-2);
 }
 
-button.ghost:hover:not(:disabled) {
-  background: var(--panel-2);
-  color: var(--text);
+@media (hover: hover) {
+  button.ghost:hover:not(:disabled) {
+    background: var(--panel-2);
+    color: var(--text);
+  }
 }
 
 /* 角色动作按钮：颜色即语义（用 X 阻挡 / 翻开 X / 交换） */
@@ -283,8 +296,10 @@ button.ghost:hover:not(:disabled) {
   background: color-mix(in srgb, currentColor 12%, transparent);
   font-weight: 600;
 }
-.role-btn:hover:not(:disabled) {
-  background: color-mix(in srgb, currentColor 22%, transparent);
+@media (hover: hover) {
+  .role-btn:hover:not(:disabled) {
+    background: color-mix(in srgb, currentColor 22%, transparent);
+  }
 }
 .role--duke       { color: var(--duke); }
 .role--assassin   { color: var(--assassin); }
@@ -611,10 +626,12 @@ input:focus-visible {
   font-size: 14px;
 }
 
-.entry-form button.entry-switch:hover {
-  color: var(--text);
-  text-decoration: underline;
-  text-underline-offset: 3px;
+@media (hover: hover) {
+  .entry-form button.entry-switch:hover {
+    color: var(--text);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
 }
 
 /* 菜单底部的设置、制作人员：不常用，退成一行文字按钮 */
@@ -725,7 +742,8 @@ input:focus-visible {
 
 .invite-input {
   flex: 1;
-  min-width: 220px;
+  /* Toy 版在 B站 App 里右边有「复制」「分享」两个按钮：手机上三样要排得进一行 */
+  min-width: 160px;
   margin-top: 0;
 }
 
@@ -822,7 +840,7 @@ input:focus-visible {
    决策倒计时里按钮不会在手指下挪动。点击穿透到下面的页头按钮 */
 :is(.board > .notice-region, .music-notice) {
   position: fixed;
-  top: var(--sp-4);
+  top: calc(var(--sp-4) + var(--toy-safe-top));
   left: 50%;
   translate: -50% 0;
   z-index: 20;
@@ -853,6 +871,53 @@ input:focus-visible {
     translate: none;
     width: auto;
   }
+}
+
+/* Toy 版在 B站 App 里（ADR 0019）：要让开的那一段，最下面一截是右上角的胶囊按钮，它左边是空的。
+   房间里把规则、设置、离开挪进那一条，标题只留给读屏：牌桌不用再往下让一个页头的高度，小屏上手牌才不会被控制区盖住。
+   入口不动，标题在那里是主标。
+   ponytail: 平台只给要让开多少，不给胶囊的尺寸。按 iPhone 上量到的（宽约 112、高约 30、离右边 11）留出下面两个数；
+   哪种机型的胶囊更宽，按钮会被它挡住一截，到时改这两个数 */
+:root[data-toy-capsule] {
+  --toy-capsule: 140px;      /* 从屏幕右边起留给胶囊的宽度 */
+  --toy-capsule-band: 44px;  /* 胶囊那一条的高度，贴着让开那一段的下沿 */
+}
+/* 让开的那一段已经留了胶囊下面的空，不再另加页边距；入口也一样 */
+:root[data-toy-capsule] .app {
+  padding-top: var(--toy-safe-top);
+}
+:root[data-toy-capsule] .app:not(.app--entry) .header {
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+  height: var(--toy-capsule-band);
+  margin: calc(-1 * var(--toy-capsule-band)) calc(var(--toy-capsule) - var(--sp-4)) var(--sp-2) 0;
+  padding: 0;
+  border: 0;
+}
+:root[data-toy-capsule] .app:not(.app--entry) .header h1 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+:root[data-toy-capsule] .app:not(.app--entry) .header-actions {
+  gap: 0;
+  margin-inline: calc(-1 * var(--sp-2)) 0;
+}
+:root[data-toy-capsule] .app:not(.app--entry) .header-actions button {
+  border-color: transparent;
+  padding-inline: var(--sp-2);
+}
+/* 提示条照旧盖住页头：也在那一条里，不伸到胶囊底下 */
+:root[data-toy-capsule] .board > .notice-region {
+  top: calc(var(--toy-safe-top) - var(--toy-capsule-band));
+  left: var(--sp-4);
+  right: var(--toy-capsule);
+  translate: none;
+  width: auto;
+  max-width: none;
 }
 
 .board-content {
@@ -1556,9 +1621,11 @@ button.reaction-toggle {
   letter-spacing: 0.06em;
 }
 
-button.reaction-toggle:hover:not(:disabled) {
-  background: none;
-  color: var(--text);
+@media (hover: hover) {
+  button.reaction-toggle:hover:not(:disabled) {
+    background: none;
+    color: var(--text);
+  }
 }
 
 /* 高度过渡来自 .collapse，这里再叠一层淡入淡出 */
@@ -1606,10 +1673,12 @@ button.reaction-toggle:hover:not(:disabled) {
   padding: 8px 10px;
 }
 
-.reaction-tabs button:hover:not(:disabled) {
-  background: var(--felt);
-  border-color: transparent;
-  color: var(--text);
+@media (hover: hover) {
+  .reaction-tabs button:hover:not(:disabled) {
+    background: var(--felt);
+    border-color: transparent;
+    color: var(--text);
+  }
 }
 
 .reaction-tabs button[aria-selected='true'] {
@@ -1774,7 +1843,7 @@ button.reaction-toggle:hover:not(:disabled) {
   backdrop-filter: blur(4px);
   align-items: center;
   justify-content: center;
-  padding: var(--sp-4);
+  padding: calc(var(--sp-4) + var(--toy-safe-top)) var(--sp-4) calc(var(--sp-4) + var(--toy-safe-bottom));
   /* 面板自己滚动；对质换牌飞回座位时不能撑出滚动条 */
   overflow: hidden;
   overscroll-behavior: contain;
@@ -2101,11 +2170,13 @@ button.reaction-toggle:hover:not(:disabled) {
   margin-left: 0;
 }
 
-.rules-level-switch button:hover,
-.segmented button:hover {
-  border-color: var(--line);
-  background: var(--panel-2);
-  color: var(--text);
+@media (hover: hover) {
+  .rules-level-switch button:hover,
+  .segmented button:hover {
+    border-color: var(--line);
+    background: var(--panel-2);
+    color: var(--text);
+  }
 }
 
 .rules-level-switch button.selected,
@@ -2958,7 +3029,7 @@ button.stage-slot[aria-disabled='true'] { cursor: default; }
   .card-name[data-fit='desktop'] .short { display: inline; }
 
   .app {
-    padding: var(--sp-4);
+    padding: calc(var(--sp-4) + var(--toy-safe-top)) var(--sp-4) calc(var(--sp-4) + var(--toy-safe-bottom));
   }
 
   .app:has(.controls) {
@@ -2999,8 +3070,8 @@ button.stage-slot[aria-disabled='true'] { cursor: default; }
     max-width: none;
     height: 100dvh;
     max-height: 100dvh;
-    padding: calc(var(--sp-4) + env(safe-area-inset-top)) var(--sp-4)
-      calc(var(--sp-4) + env(safe-area-inset-bottom));
+    padding: calc(var(--sp-4) + max(env(safe-area-inset-top), var(--toy-safe-top))) var(--sp-4)
+      calc(var(--sp-4) + max(env(safe-area-inset-bottom), var(--toy-safe-bottom)));
     border: 0;
     border-radius: 0;
   }
@@ -3032,7 +3103,7 @@ button.stage-slot[aria-disabled='true'] { cursor: default; }
     width: 100%;
     max-width: none;
     max-height: min(85dvh, 640px);
-    padding: var(--sp-5) var(--sp-4) calc(var(--sp-5) + env(safe-area-inset-bottom));
+    padding: var(--sp-5) var(--sp-4) calc(var(--sp-5) + max(env(safe-area-inset-bottom), var(--toy-safe-bottom)));
     border-right: 0;
     border-bottom: 0;
     border-left: 0;
@@ -3205,7 +3276,7 @@ button.stage-slot[aria-disabled='true'] { cursor: default; }
     margin: var(--sp-2) calc(-1 * var(--sp-4)) 0;
     border-radius: var(--r-lg) var(--r-lg) 0 0;
     border-bottom: none;
-    padding: var(--sp-3) var(--sp-4) calc(var(--sp-3) + env(safe-area-inset-bottom));
+    padding: var(--sp-3) var(--sp-4) calc(var(--sp-3) + max(env(safe-area-inset-bottom), var(--toy-safe-bottom)));
     z-index: 5;
     /* 不设 overflow：滚动容器会裁掉第一排行动按钮的气泡。
        ponytail: 视口矮于控制区（约 260px）时栏顶看不全；真遇到再加 max-height + 气泡朝下。 */
