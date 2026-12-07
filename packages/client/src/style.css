@@ -861,6 +861,52 @@ input:focus-visible {
   }
 }
 
+/* Toy 版在 B站 App 里（ADR 0019）：要让开的那一段，最下面一截是右上角的胶囊按钮，它左边是空的。
+   房间里把规则、设置、离开挪进那一条，标题只留给读屏：牌桌不用再往下让一个页头的高度，小屏上手牌才不会被控制区盖住。
+   入口不动，标题在那里是主标。
+   ponytail: 平台只给要让开多少，不给胶囊的尺寸。按 iPhone 上量到的（宽约 112、高约 30、离右边 11）留出下面两个数；
+   哪种机型的胶囊更宽，按钮会被它挡住一截，到时改这两个数 */
+:root[data-toy-capsule] {
+  --toy-capsule: 140px;      /* 从屏幕右边起留给胶囊的宽度 */
+  --toy-capsule-band: 44px;  /* 胶囊那一条的高度，贴着让开那一段的下沿 */
+}
+:root[data-toy-capsule] .app:not(.app--entry) {
+  padding-top: var(--toy-safe-top);
+}
+:root[data-toy-capsule] .app:not(.app--entry) .header {
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+  height: var(--toy-capsule-band);
+  margin: calc(-1 * var(--toy-capsule-band)) calc(var(--toy-capsule) - var(--sp-4)) var(--sp-2) 0;
+  padding: 0;
+  border: 0;
+}
+:root[data-toy-capsule] .app:not(.app--entry) .header h1 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+:root[data-toy-capsule] .app:not(.app--entry) .header-actions {
+  gap: 0;
+  margin-inline: calc(-1 * var(--sp-2)) 0;
+}
+:root[data-toy-capsule] .app:not(.app--entry) .header-actions button {
+  border-color: transparent;
+  padding-inline: var(--sp-2);
+}
+/* 提示条照旧盖住页头：也在那一条里，不伸到胶囊底下 */
+:root[data-toy-capsule] .board > .notice-region {
+  top: calc(var(--toy-safe-top) - var(--toy-capsule-band));
+  left: var(--sp-4);
+  right: var(--toy-capsule);
+  translate: none;
+  width: auto;
+  max-width: none;
+}
+
 .board-content {
   display: flex;
   flex-direction: column;

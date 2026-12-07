@@ -31,14 +31,16 @@ declare global {
 
 // B站 App 里 Toy 铺满全屏，状态栏、右上角的胶囊按钮和底部的条压在页面上。要让开多少听平台的（胶囊已经算在 top 里），
 // 写成 style.css 里的 --toy-safe-top / --toy-safe-bottom；旋转、切沉浸时平台会再通知。只有 App 里支持，别处什么都不做。
+// 顶上要让开时再标一个 data-toy-capsule：房间里的页头据此挪到胶囊左边（style.css）
 // ponytail: 只管上下：这个游戏竖着玩，横屏时左右的让位没做
-export async function followToySafeArea(sdk: ToySdk | undefined, root: Pick<HTMLElement, 'style'> = document.documentElement): Promise<void> {
+export async function followToySafeArea(sdk: ToySdk | undefined, root: Pick<HTMLElement, 'style' | 'toggleAttribute'> = document.documentElement): Promise<void> {
   try {
     if (!sdk || !(await sdk.isSupport('onContainerChange'))) return;
     sdk.onContainerChange(({ safeArea }) => {
       for (const side of ['top', 'bottom'] as const) {
         if (Number.isFinite(safeArea?.[side])) root.style.setProperty(`--toy-safe-${side}`, `${Math.max(0, safeArea[side])}px`);
       }
+      root.toggleAttribute('data-toy-capsule', safeArea?.top > 0);
     });
   } catch {
     // 让不开就照普通页面排

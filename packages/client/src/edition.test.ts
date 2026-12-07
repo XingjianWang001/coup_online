@@ -34,7 +34,11 @@ it('Toy 版的昵称取 B站 昵称并收成合法昵称；SDK 不在、不支�
 
 it('B站 App 里跟着平台给的安全区留白，平台再通知就跟着改；不支持的地方什么都不动', async () => {
   const set: Record<string, string> = {};
-  const root = { style: { setProperty: (name: string, value: string) => void (set[name] = value) } } as unknown as Pick<HTMLElement, 'style'>;
+  const flags: Record<string, boolean | undefined> = {};
+  const root = {
+    style: { setProperty: (name: string, value: string) => void (set[name] = value) },
+    toggleAttribute: (name: string, on?: boolean) => (flags[name] = on),
+  } as unknown as Pick<HTMLElement, 'style' | 'toggleAttribute'>;
   let notify: (state: { safeArea: Record<'top' | 'bottom', number> }) => void = () => {};
   const sdk = (supported: boolean) => ({
     isSupport: async () => supported,
@@ -50,6 +54,9 @@ it('B站 App 里跟着平台给的安全区留白，平台再通知就跟着改�
   expect(set).toEqual({});
   await followToySafeArea(sdk(true), root);
   expect(set).toEqual({ '--toy-safe-top': '88px', '--toy-safe-bottom': '34px' });
+  // 顶上要让开：房间里的页头挪到胶囊左边
+  expect(flags).toEqual({ 'data-toy-capsule': true });
   notify({ safeArea: { top: 0, bottom: 0 } });
   expect(set).toEqual({ '--toy-safe-top': '0px', '--toy-safe-bottom': '0px' });
+  expect(flags).toEqual({ 'data-toy-capsule': false });
 });
