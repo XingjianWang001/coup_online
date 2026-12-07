@@ -4,7 +4,7 @@ import { useModalDialog } from './dialog.ts';
 import { CARD_STYLES, type CardStyle } from './cardStyle.ts';
 import { LANGUAGE_OPTIONS, translate, type Locale } from './localization.ts';
 import { CoinIcon, RoleIcon, SpeakerIcon } from './icons.tsx';
-import { slideVolume, type MusicSettings } from './music.ts';
+import { MUSIC_PIECES, PIECE_NAMES, slideVolume, type MusicSettings } from './music.ts';
 
 interface SettingsProps {
   locale: Locale;
@@ -13,6 +13,8 @@ interface SettingsProps {
   onCardStyleChange: (style: CardStyle) => void;
   music: MusicSettings;
   onMusicChange: (settings: MusicSettings) => void;
+  // 加载提示：面板是模态浮层，页面里的提示条被它盖住，开着时放进浮层里
+  notice?: ReactNode;
   onClose: () => void;
 }
 
@@ -28,6 +30,7 @@ export function SettingsPanel(props: SettingsProps) {
       aria-labelledby="settings-title"
       onClick={(event) => event.target === event.currentTarget && props.onClose()}
     >
+      {props.notice}
       <div className="panel settings-panel">
         <div className="panel-heading">
           <h2 id="settings-title">{translate(props.locale, 'settingsTitle')}</h2>
@@ -153,6 +156,20 @@ function MusicOptions({ locale, music, onMusicChange }: Pick<SettingsProps, 'loc
           onFocus={begin}
           onChange={(event) => onMusicChange({ ...music, ...slideVolume(startVolume.current, event.currentTarget.valueAsNumber) })}
         />
+      </div>
+      <div className="language-options" role="radiogroup" aria-label={translate(locale, 'musicPiece')}>
+        {MUSIC_PIECES.map((piece) => (
+          <label className="language-option" key={piece}>
+            <input
+              type="radio"
+              name="musicPiece"
+              value={piece}
+              checked={music.piece === piece}
+              onChange={() => onMusicChange({ ...music, piece })}
+            />
+            <span>{translate(locale, PIECE_NAMES[piece])}</span>
+          </label>
+        ))}
       </div>
       <label className="language-option">
         <input

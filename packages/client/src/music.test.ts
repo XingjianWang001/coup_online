@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { MessageFlows } from '@coup/shared';
 import recorded from '@coup/shared/fixtures/message-flows.json';
 import { closeShowdown, initialSession, reduceSession, type Session } from './session.ts';
-import { finalDuel, loadMusicSettings, musicStateFor, persistMusicSettings, slideVolume } from './music.ts';
+import { finalDuel, loadMusicSettings, MUSIC_PIECES, musicStateFor, persistMusicSettings, pieceData, slideVolume, type MusicState } from './music.ts';
 import type { LocaleStorage } from './localization.ts';
 
 // 服务端真实推送的消息序列（见 session.test.ts 开头的说明）
@@ -100,21 +100,62 @@ function memoryStorage(): LocaleStorage {
 describe('背景音乐的音量', () => {
   it('默认开着、音量 50；存储被禁用时也一样', () => {
     const denied: LocaleStorage = { getItem: () => { throw new Error('denied'); }, setItem: () => { throw new Error('denied'); } };
-    expect(loadMusicSettings(memoryStorage())).toEqual({ volume: 50, muted: false, duelSong: false });
-    expect(loadMusicSettings(denied)).toEqual({ volume: 50, muted: false, duelSong: false });
-    expect(() => persistMusicSettings(denied, { volume: 20, muted: true, duelSong: true })).not.toThrow();
+    expect(loadMusicSettings(memoryStorage())).toEqual({ volume: 50, muted: false, duelSong: false, piece: 'jazz' });
+    expect(loadMusicSettings(denied)).toEqual({ volume: 50, muted: false, duelSong: false, piece: 'jazz' });
+    expect(() => persistMusicSettings(denied, { volume: 20, muted: true, duelSong: true, piece: 'tango' })).not.toThrow();
   });
 
   it('分开记住音量和静音，不认得的音量回到默认', () => {
     const storage = memoryStorage();
-    persistMusicSettings(storage, { volume: 20, muted: true, duelSong: true });
-    expect(loadMusicSettings(storage)).toEqual({ volume: 20, muted: true, duelSong: true });
+    persistMusicSettings(storage, { volume: 20, muted: true, duelSong: true, piece: 'tango' });
+    expect(loadMusicSettings(storage)).toEqual({ volume: 20, muted: true, duelSong: true, piece: 'tango' });
     storage.setItem('coup.musicVolume', '0');
     expect(loadMusicSettings(storage).volume).toBe(50);
+  });
+
+  it('记住选中的曲目，不认得的回到默认那首', () => {
+    const storage = memoryStorage();
+    storage.setItem('coup.musicPiece', 'waltz');
+    expect(loadMusicSettings(storage).piece).toBe('jazz');
   });
 
   it('拖到 0 记作静音，留着拖动前的音量', () => {
     expect(slideVolume(60, 0)).toEqual({ volume: 60, muted: true });
     expect(slideVolume(60, 30)).toEqual({ volume: 30, muted: false });
+  });
+});
+
+// 每首曲目的 manifest 由 game-music-studio 各自导出；状态和优先级是各曲目共用的，客户端只按第一首的来
+const manifests = import.meta.glob<{ states: Record<string, unknown>; priority: string[] }>('./music/*/manifest.json', { eager: true, import: 'default' });
+const manifestOf = (piece: string) => manifests[`./music/${piece}/manifest.json`];
+
+describe('曲目', () => {
+  it('每首曲目的每个状态都有文件可放', () => {
+    const states = Object.keys(manifestOf(MUSIC_PIECES[0]).states) as MusicState[];
+    for (const piece of MUSIC_PIECES) {
+      const data = pieceData(piece);
+      for (const state of states) {
+        const tracks = Object.keys(data.states[state]);
+        expect(tracks.length, `${piece} 的 ${state}`).toBeGreaterThan(0);
+        for (const track of tracks) expect(data.url[track], `${piece} 的 ${track}`).toMatch(/\.mp3$/);
+      }
+    }
+  });
+
+  it('其余曲目不另起状态，优先级和第一首一致', () => {
+    const first = manifestOf(MUSIC_PIECES[0]);
+    for (const piece of MUSIC_PIECES.slice(1)) {
+      const own = manifestOf(piece);
+      expect(Object.keys(first.states)).toEqual(expect.arrayContaining(Object.keys(own.states)));
+      expect(own.priority).toEqual(first.priority.filter((state) => state in own.states));
+    }
+  });
+
+  it('探戈没有自己的胜利曲，借爵士的那一段；其余分轨是它自己的', () => {
+    const [jazz, tango] = [pieceData('jazz'), pieceData('tango')];
+    expect(tango.url.victory).toBe(jazz.url.victory);
+    expect(tango.ownLoop.victory).toBe(jazz.ownLoop.victory);
+    expect(tango.url.band_a).not.toBe(jazz.url.band_a);
+    expect(tango.tracks.at(-1)).toBe('victory');
   });
 });
