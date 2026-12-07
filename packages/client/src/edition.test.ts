@@ -23,13 +23,15 @@ it('B站 App 里的分享给平台的是相对这个 Toy 的路径，带着房�
 });
 
 it('Toy 版的昵称取 B站 昵称并收成合法昵称；SDK 不在、不支持、玩家拒绝或昵称是空的都取不到', async () => {
-  const sdk = (nickname: unknown, supported = true) => ({ isSupport: async () => supported, getUserProfile: async () => ({ nickname }), share: async () => {}, onContainerChange: () => () => {} });
-  expect(await toyNickname(sdk('维和丶生存'))).toBe('维和丶生存');
-  expect(await toyNickname(sdk('一二三四五六七八九十十一十二'))).toBe('一二三四五六七八九十十一');
-  expect(await toyNickname(undefined)).toBeNull();
-  expect(await toyNickname(sdk('某人', false))).toBeNull();
-  expect(await toyNickname(sdk('   '))).toBeNull();
-  expect(await toyNickname({ isSupport: async () => true, getUserProfile: () => Promise.reject(new Error('denied')), share: async () => {}, onContainerChange: () => () => {} })).toBeNull();
+  const yes = Promise.resolve(true);
+  // 能不能取是页面打开时问好的，这里直接给结果：点击里不再问
+  const sdk = (nickname: unknown) => ({ isSupport: async () => { throw new Error('点击里不该再问'); }, getUserProfile: async () => ({ nickname }), share: async () => {}, onContainerChange: () => () => {} });
+  expect(await toyNickname(sdk('维和丶生存'), yes)).toBe('维和丶生存');
+  expect(await toyNickname(sdk('一二三四五六七八九十十一十二'), yes)).toBe('一二三四五六七八九十十一');
+  expect(await toyNickname(undefined, yes)).toBeNull();
+  expect(await toyNickname(sdk('某人'), Promise.resolve(false))).toBeNull();
+  expect(await toyNickname(sdk('   '), yes)).toBeNull();
+  expect(await toyNickname({ isSupport: async () => true, getUserProfile: () => Promise.reject(new Error('denied')), share: async () => {}, onContainerChange: () => () => {} }, yes)).toBeNull();
 });
 
 it('B站 App 里跟着平台给的安全区留白，平台再通知就跟着改；不支持的地方什么都不动', async () => {
@@ -39,24 +41,26 @@ it('B站 App 里跟着平台给的安全区留白，平台再通知就跟着改�
     style: { setProperty: (name: string, value: string) => void (set[name] = value) },
     toggleAttribute: (name: string, on?: boolean) => (flags[name] = on),
   } as unknown as Pick<HTMLElement, 'style' | 'toggleAttribute'>;
-  let notify: (state: { safeArea: Record<'top' | 'bottom', number> }) => void = () => {};
+  type Area = Record<'top' | 'right' | 'bottom' | 'left', number>;
+  let notify: (state: { safeArea: Area }) => void = () => {};
   const sdk = (supported: boolean) => ({
     isSupport: async () => supported,
     getUserProfile: async () => ({}),
     share: async () => {},
     onContainerChange: (listener: typeof notify) => {
       notify = listener;
-      listener({ safeArea: { top: 88, bottom: 34 } });
+      listener({ safeArea: { top: 88, right: 0, bottom: 34, left: 44 } });
       return () => {};
     },
   });
   await followToySafeArea(sdk(false), root);
   expect(set).toEqual({});
   await followToySafeArea(sdk(true), root);
-  expect(set).toEqual({ '--toy-safe-top': '88px', '--toy-safe-bottom': '34px' });
-  // 顶上要让开：房间里的页头挪到胶囊左边
-  expect(flags).toEqual({ 'data-toy-capsule': true });
-  notify({ safeArea: { top: 0, bottom: 0 } });
-  expect(set).toEqual({ '--toy-safe-top': '0px', '--toy-safe-bottom': '0px' });
-  expect(flags).toEqual({ 'data-toy-capsule': false });
+  expect(set).toEqual({ '--toy-safe-top': '88px', '--toy-safe-right': '0px', '--toy-safe-bottom': '34px', '--toy-safe-left': '44px' });
+  // 在 App 里：样式不再用浏览器自己报的那一份
+  expect(flags).toEqual({ 'data-toy-app': true });
+  // 不沉浸时平台已经让开了，四边都是 0，但仍然在 App 里
+  notify({ safeArea: { top: 0, right: 0, bottom: 0, left: 0 } });
+  expect(set).toEqual({ '--toy-safe-top': '0px', '--toy-safe-right': '0px', '--toy-safe-bottom': '0px', '--toy-safe-left': '0px' });
+  expect(flags).toEqual({ 'data-toy-app': true });
 });

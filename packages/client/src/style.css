@@ -17,11 +17,15 @@
 
 /* ---------- 设计 token ---------- */
 :root {
-  /* Toy 版在 B站 App 里铺满全屏，状态栏、右上角的胶囊按钮和底部的条压在页面上：要让开多少由平台的 SDK 给（edition.ts 的 followToySafeArea）。
-     别处都是 0。贴着屏幕上下沿的东西都要加上它；已经在用 env(safe-area-inset-*) 的地方取两者里大的那个：
-     App 里两个都有值，说的是同一段，加起来就让了两遍 */
+  /* Toy 版在 B站 App 里（ADR 0019）铺满全屏，状态栏、右上角的胶囊按钮和底部的条压在页面上。四边各要让开多少由平台的 SDK 给
+     （edition.ts 的 followToySafeArea），胶囊已经算在 top 里：正文从这一段下面开始，不往里放东西。别处都是 0 */
   --toy-safe-top: 0px;
+  --toy-safe-right: 0px;
   --toy-safe-bottom: 0px;
+  --toy-safe-left: 0px;
+  /* 浏览器自己报的安全区，网站版用。平台说 App 里不要拿它估，所以在 App 里归零，只听上面那四个 */
+  --env-safe-top: env(safe-area-inset-top, 0px);
+  --env-safe-bottom: env(safe-area-inset-bottom, 0px);
 
   /* 表面（canvas → felt → panel → panel-2，逐级抬升） */
   --canvas:   oklch(0.16 0.018 155);  /* 页面最底：昏暗房间 */
@@ -175,7 +179,8 @@ body::before {
 .app {
   max-width: 920px;
   margin: 0 auto;
-  padding: calc(var(--sp-6) + var(--toy-safe-top)) var(--sp-4) calc(var(--sp-10) + var(--toy-safe-bottom));
+  padding: max(var(--sp-6), var(--toy-safe-top)) calc(var(--sp-4) + var(--toy-safe-right)) calc(var(--sp-10) + var(--toy-safe-bottom))
+    calc(var(--sp-4) + var(--toy-safe-left));
 }
 
 .header {
@@ -840,7 +845,7 @@ input:focus-visible {
    决策倒计时里按钮不会在手指下挪动。点击穿透到下面的页头按钮 */
 :is(.board > .notice-region, .music-notice) {
   position: fixed;
-  top: calc(var(--sp-4) + var(--toy-safe-top));
+  top: max(var(--sp-4), var(--toy-safe-top));
   left: 50%;
   translate: -50% 0;
   z-index: 20;
@@ -866,35 +871,21 @@ input:focus-visible {
 /* 窄屏页头两端都占满：整条盖住页头，而不是压住半个按钮 */
 @media (width <= 768px) {
   :is(.board > .notice-region, .music-notice) {
-    left: var(--sp-4);
-    right: var(--sp-4);
+    left: calc(var(--sp-4) + var(--toy-safe-left));
+    right: calc(var(--sp-4) + var(--toy-safe-right));
     translate: none;
     width: auto;
   }
 }
 
-/* Toy 版在 B站 App 里（ADR 0019）：要让开的那一段，最下面一截是右上角的胶囊按钮，它左边是空的。
-   房间里把规则、设置、离开挪进那一条，标题只留给读屏：牌桌不用再往下让一个页头的高度，小屏上手牌才不会被控制区盖住。
-   入口不动，标题在那里是主标。
-   ponytail: 平台只给要让开多少，不给胶囊的尺寸。按 iPhone 上量到的（宽约 112、高约 30、离右边 11）留出下面两个数；
-   哪种机型的胶囊更宽，按钮会被它挡住一截，到时改这两个数 */
-:root[data-toy-capsule] {
-  --toy-capsule: 140px;      /* 从屏幕右边起留给胶囊的宽度 */
-  --toy-capsule-band: 44px;  /* 胶囊那一条的高度，贴着让开那一段的下沿 */
-}
-/* 让开的那一段已经留了胶囊下面的空，不再另加页边距；入口也一样 */
-:root[data-toy-capsule] .app {
-  padding-top: var(--toy-safe-top);
-}
-:root[data-toy-capsule] .app:not(.app--entry) .header {
-  flex-wrap: nowrap;
-  justify-content: flex-start;
-  height: var(--toy-capsule-band);
-  margin: calc(-1 * var(--toy-capsule-band)) calc(var(--toy-capsule) - var(--sp-4)) var(--sp-2) 0;
+/* Toy 版在 B站 App 里（ADR 0019）：上面已经让开了一段，房间里的页头收成一行按钮，标题只留给读屏、分隔线和间距拿掉，
+   牌桌少往下让一截。入口不动，标题在那里是主标 */
+:root[data-toy-app] .app:not(.app--entry) .header {
   padding: 0;
+  margin: 0 0 var(--sp-2);
   border: 0;
 }
-:root[data-toy-capsule] .app:not(.app--entry) .header h1 {
+:root[data-toy-app] .app:not(.app--entry) .header h1 {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -902,22 +893,17 @@ input:focus-visible {
   clip-path: inset(50%);
   white-space: nowrap;
 }
-:root[data-toy-capsule] .app:not(.app--entry) .header-actions {
+:root[data-toy-app] .app:not(.app--entry) .header-actions {
   gap: 0;
-  margin-inline: calc(-1 * var(--sp-2)) 0;
+  margin-inline: auto calc(-1 * var(--sp-2));
 }
-:root[data-toy-capsule] .app:not(.app--entry) .header-actions button {
+:root[data-toy-app] .app:not(.app--entry) .header-actions button {
   border-color: transparent;
   padding-inline: var(--sp-2);
 }
-/* 提示条照旧盖住页头：也在那一条里，不伸到胶囊底下 */
-:root[data-toy-capsule] .board > .notice-region {
-  top: calc(var(--toy-safe-top) - var(--toy-capsule-band));
-  left: var(--sp-4);
-  right: var(--toy-capsule);
-  translate: none;
-  width: auto;
-  max-width: none;
+:root[data-toy-app] {
+  --env-safe-top: 0px;
+  --env-safe-bottom: 0px;
 }
 
 .board-content {
@@ -1843,7 +1829,8 @@ button.reaction-toggle {
   backdrop-filter: blur(4px);
   align-items: center;
   justify-content: center;
-  padding: calc(var(--sp-4) + var(--toy-safe-top)) var(--sp-4) calc(var(--sp-4) + var(--toy-safe-bottom));
+  padding: max(var(--sp-4), var(--toy-safe-top)) calc(var(--sp-4) + var(--toy-safe-right)) calc(var(--sp-4) + var(--toy-safe-bottom))
+    calc(var(--sp-4) + var(--toy-safe-left));
   /* 面板自己滚动；对质换牌飞回座位时不能撑出滚动条 */
   overflow: hidden;
   overscroll-behavior: contain;
@@ -3029,7 +3016,8 @@ button.stage-slot[aria-disabled='true'] { cursor: default; }
   .card-name[data-fit='desktop'] .short { display: inline; }
 
   .app {
-    padding: calc(var(--sp-4) + var(--toy-safe-top)) var(--sp-4) calc(var(--sp-4) + var(--toy-safe-bottom));
+    padding: max(var(--sp-4), var(--toy-safe-top)) calc(var(--sp-4) + var(--toy-safe-right)) calc(var(--sp-4) + var(--toy-safe-bottom))
+      calc(var(--sp-4) + var(--toy-safe-left));
   }
 
   .app:has(.controls) {
@@ -3070,8 +3058,8 @@ button.stage-slot[aria-disabled='true'] { cursor: default; }
     max-width: none;
     height: 100dvh;
     max-height: 100dvh;
-    padding: calc(var(--sp-4) + max(env(safe-area-inset-top), var(--toy-safe-top))) var(--sp-4)
-      calc(var(--sp-4) + max(env(safe-area-inset-bottom), var(--toy-safe-bottom)));
+    padding: calc(var(--sp-4) + var(--env-safe-top) + var(--toy-safe-top)) calc(var(--sp-4) + var(--toy-safe-right))
+      calc(var(--sp-4) + var(--env-safe-bottom) + var(--toy-safe-bottom)) calc(var(--sp-4) + var(--toy-safe-left));
     border: 0;
     border-radius: 0;
   }
@@ -3103,7 +3091,8 @@ button.stage-slot[aria-disabled='true'] { cursor: default; }
     width: 100%;
     max-width: none;
     max-height: min(85dvh, 640px);
-    padding: var(--sp-5) var(--sp-4) calc(var(--sp-5) + max(env(safe-area-inset-bottom), var(--toy-safe-bottom)));
+    padding: var(--sp-5) calc(var(--sp-4) + var(--toy-safe-right)) calc(var(--sp-5) + var(--env-safe-bottom) + var(--toy-safe-bottom))
+      calc(var(--sp-4) + var(--toy-safe-left));
     border-right: 0;
     border-bottom: 0;
     border-left: 0;
@@ -3276,7 +3265,7 @@ button.stage-slot[aria-disabled='true'] { cursor: default; }
     margin: var(--sp-2) calc(-1 * var(--sp-4)) 0;
     border-radius: var(--r-lg) var(--r-lg) 0 0;
     border-bottom: none;
-    padding: var(--sp-3) var(--sp-4) calc(var(--sp-3) + max(env(safe-area-inset-bottom), var(--toy-safe-bottom)));
+    padding: var(--sp-3) var(--sp-4) calc(var(--sp-3) + var(--env-safe-bottom) + var(--toy-safe-bottom));
     z-index: 5;
     /* 不设 overflow：滚动容器会裁掉第一排行动按钮的气泡。
        ponytail: 视口矮于控制区（约 260px）时栏顶看不全；真遇到再加 max-height + 气泡朝下。 */
