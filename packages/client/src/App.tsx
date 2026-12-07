@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { parseServerError, TUTORIAL_STEPS, type ActionType, type ServerError } from '@coup/shared';
+import { parseServerError, TUTORIAL_STEPS, VERSION_MISMATCH, type ActionType, type ServerError } from '@coup/shared';
 import { clearIdentity, clearRoomCode, connect, loadIdentity, loadRoomCode, onMessage, saveIdentity, saveRoomCode, send, type ServerMessage } from './socket.ts';
 import { estimateServerOffset } from './narration.ts';
 import { scheduleAutoDismiss, TRANSIENT_MS } from './transient.ts';
@@ -15,6 +15,7 @@ import { EntryForm, EntryHand, EntryMenu, FilingFooter, loadSoloChoice, normaliz
 import { CreditsPanel, LeaveConfirmation, RulesPanel, SettingsPanel, TutorialIntro, TutorialRuleTip } from './panels.tsx';
 import { TUTORIAL_RULE_TIPS } from './rules.ts';
 import { RoomView, TransientMessage, type Lesson } from './RoomView.tsx';
+import { followToySafeArea, randomNickname, SERVER, TITLE, TOY, toyNickname } from './edition.ts';
 import { ExchangeStage, LossStage, ShowdownStage } from './ShowdownStage.tsx';
 
 const REACTION_MS = 3000; // 与 style.css 里 .nameplate-text 的淡出时刻对齐
@@ -24,7 +25,7 @@ const NOTICE_GAP_MS = 300;
 interface TransientErrorState {
   id: number;
   // 离开房间/座位被接管不是服务器错误，但与错误共用同一条红色提示。
-  error: ServerError | { notice: 'leftRoomNotice' | 'leftGameNotice' | 'replacedRoomNotice' };
+  error: ServerError | { notice: 'leftRoomNotice' | 'leftGameNotice' | 'replacedRoomNotice' | 'refreshNotice' | 'updatingNotice' };
 }
 
 // 加入链接的 ?room= 参数：仅首次加载读取一次，读后从 URL 清除，避免刷新时重复触发。
@@ -39,10 +40,14 @@ const LINK_ROOM = (() => {
   }
   return room;
 })();
+// 协议版本和服务器对不上（ADR 0019）：这条提示不会自己消失，连接也不再重试。网站版刷新就拿到新页面，Toy 版要等更新过审
+const OUTDATED: TransientErrorState = { id: -1, error: { notice: TOY ? 'updatingNotice' : 'refreshNotice' } };
 // 加入任意房间后链接已用完，之后断线重连按本地保存的房间码自动回到原座位。
 let pendingLinkRoom = LINK_ROOM;
 // 座位被其他标签页接管后，本标签页断线重连不再自动加入，直到用户在这里重新进房。
 let replaced = false;
+// Toy 版嵌在 B站 的页面里时，跟着平台让开状态栏和胶囊按钮；只挂一次，和页面同寿
+if (TOY && window.parent !== window) void followToySafeArea(window.toy);
 // 整个页面一份背景音乐；放在模块里，开发模式下 StrictMode 重复挂载也不会建出第二份
 const music = createMusic();
 
@@ -66,13 +71,15 @@ function useAutoDismiss<T extends { id: number }>(
 
 export function App() {
   const socket = useMemo(() => connect(), []);
+  // Toy 版只有中文界面
   const [locale, setLocale] = useState<Locale>(() =>
-    loadLocale(browserStorage(), navigator.languages.length ? navigator.languages : [navigator.language]),
+    TOY ? 'zh-CN' : loadLocale(browserStorage(), navigator.languages.length ? navigator.languages : [navigator.language]),
   );
   const [identity, setIdentity] = useState(() => loadIdentity());
   // 每次（重新）进房加一：离线时点下的选择被 send 丢弃了，选择对话框要重新挂载，不能还锁在「已发送」
   const [joinCount, setJoinCount] = useState(0);
-  const [name, setName] = useState(() => identity?.name ?? '');
+  // Toy 版没有昵称框：先放一个系统给的名字，点创建或加入时换成 B站 昵称（tableName）
+  const [name, setName] = useState(() => identity?.name ?? (TOY ? randomNickname() : ''));
   const nameRef = useRef(name);
   nameRef.current = name;
   const [roomCode, setRoomCode] = useState(() => LINK_ROOM ?? loadRoomCode() ?? '');
@@ -98,10 +105,8 @@ export function App() {
     reactions,
     latestReaction,
   } = session;
-  const { tutorialStep } = session;
+  const { tutorialStep, continuedStep } = session;
   const tutorial = tutorialStep !== null;
-  // 「继续」按下后到下一步到来之前不能再按：服务器不回执（ADR 0018）
-  const [continuedStep, setContinuedStep] = useState<number | null>(null);
   // 规则说明已经关掉的那一步；重进教程时清空
   const [readTipStep, setReadTipStep] = useState<number | null>(null);
   const [showTutorialIntro, setShowTutorialIntro] = useState(false);
@@ -145,7 +150,7 @@ export function App() {
   // 按域名的站点设置不进公开仓库，由服务端给出（见 server/src/credits.ts）。取不到就当这个域名什么都没开。
   const [site, setSite] = useState<{ filing?: Filing; cardStyles?: boolean }>({});
   useEffect(() => {
-    fetch('/api/site').then((response) => (response.ok ? response.json() : {})).then(setSite, () => {});
+    fetch(`${SERVER}/api/site`).then((response) => (response.ok ? response.json() : {})).then(setSite, () => {});
   }, []);
 
   // 只有开放了牌面风格的域名，设置里才出现这一项；其他域名大牌一律按默认风格显示，选过的风格留着下次用。
@@ -216,14 +221,20 @@ export function App() {
   }, [socket]);
 
   // 重连：socket 重新连接后，若本地有身份与房间码，自动重新加入
+  const [outdated, setOutdated] = useState(false);
   useEffect(() => {
     const onConnect = () => {
       const intent = rejoinIntent(loadIdentity(), loadRoomCode(), pendingLinkRoom, replaced);
       if (intent) send(socket, intent);
     };
+    const onConnectError = (error: Error) => {
+      if (error.message === VERSION_MISMATCH) setOutdated(true);
+    };
     socket.on('connect', onConnect);
+    socket.on('connect_error', onConnectError);
     return () => {
       socket.off('connect', onConnect);
+      socket.off('connect_error', onConnectError);
     };
   }, [socket]);
 
@@ -290,9 +301,18 @@ export function App() {
     [publicState, tutorial, me, locale],
   );
 
-  function createRoom() {
+  // 上桌用的名字。Toy 版（ADR 0019）在这时取 B站 昵称，取不到就用系统给的那个；之后重连、再进房都沿用
+  async function tableName(): Promise<string> {
+    // 没被嵌进 B站 的页面（浏览器里直接打开包）就不问 SDK：它要等 10 秒握手超时才报错
+    const taken = (TOY && window.parent !== window && (await toyNickname(window.toy))) || name;
+    setName(taken);
+    nameRef.current = taken; // joined 回来时按它存身份，等不到下一次渲染
+    return taken;
+  }
+
+  async function createRoom() {
     setError(null);
-    send(socket, { type: 'createRoom', name });
+    send(socket, { type: 'createRoom', name: await tableName() });
   }
 
   // 单人模式的名字按开局时的界面语言取，之后换语言不改（CONTEXT.md「单人模式」）
@@ -306,14 +326,12 @@ export function App() {
     setError(null);
     setShowRules(false);
     setShowTutorialIntro(false);
-    // 上一局留下的步号会和新一局同号的那步撞上：「继续」当成已经按过，一直置灰
-    setContinuedStep(null);
     setReadTipStep(null);
     send(socket, { type: 'startTutorial' });
   }
 
   function continueTutorial() {
-    setContinuedStep(tutorialStep);
+    dispatchSession({ type: 'continueTutorial' });
     send(socket, { type: 'continueTutorial' });
   }
   const lesson: Lesson | null = tutorialStep === null ? null : {
@@ -323,12 +341,12 @@ export function App() {
     onRuleTipRead: () => setReadTipStep(tutorialStep),
   };
 
-  function joinRoom() {
+  async function joinRoom() {
     setError(null);
     send(socket, {
       type: 'joinRoom',
       roomCode: roomCode.trim(),
-      name,
+      name: await tableName(),
       playerId: identity?.playerId,
       secret: identity?.secret,
       // 进的正是加入链接带来的房间：服务器据此区分经链接和手输房间码的访问
@@ -363,10 +381,11 @@ export function App() {
     else leaveRoom();
   }
 
+  const title = TITLE ?? translate(locale, 'appTitle');
   useEffect(() => {
-    document.title = translate(locale, 'appTitle');
+    document.title = title;
     document.documentElement.lang = locale;
-  }, [locale]);
+  }, [locale, title]);
 
   // 大牌的画风全在 style.css 里按这个属性切换，组件不用知道风格
   useEffect(() => {
@@ -379,7 +398,7 @@ export function App() {
     <div className={joined ? 'app' : enteredRoom.current ? 'app app--entry app--entry-return' : 'app app--entry'}>
       <Wallpaper />
       <header className="header">
-        <h1>{translate(locale, 'appTitle')}</h1>
+        <h1>{title}</h1>
         <div className="header-actions">
           <button className="ghost" onClick={() => setShowRules((v) => !v)}>
             {translate(locale, showRules ? 'closeRules' : 'rules')}
@@ -472,7 +491,7 @@ export function App() {
       {lesson?.ruleTip && !stages.deal && <TutorialRuleTip tip={lesson.ruleTip} locale={locale} onClose={lesson.onRuleTipRead} />}
 
       <TransientMessage
-        value={error}
+        value={outdated ? OUTDATED : error}
         className="error"
         regionClassName="error-region"
         role="alert"
@@ -505,7 +524,8 @@ export function App() {
               />
             )}
           </div>
-          <FilingFooter filing={site.filing} />
+          {/* Toy 版取的是它连的那个域名的站点设置，备案是那个域名的，不放在 B站 的页面上 */}
+          {!TOY && <FilingFooter filing={site.filing} />}
         </>
       ) : (
         <RoomView

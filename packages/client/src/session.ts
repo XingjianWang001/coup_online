@@ -66,6 +66,8 @@ export interface Session {
   tunnelLoading: boolean;
   solo: boolean; // 单人模式（ADR 0017）：不显示房间码和加入链接；教程也是
   tutorialStep: number | null; // 教程（ADR 0018）停在剧本第几步，教程外为 null；随手牌一起到
+  // 「继续」已在这一步按过，等下一步到来（服务器不回执）。断线时按下的被 send 丢弃，所以每次（重新）进房都清掉
+  continuedStep: number | null;
   gameNumber: number; // 记录属于房间里的第几局
   selectedAction: ActionType | null;
   // 下一份手牌到达时要展示的发牌类型
@@ -100,6 +102,7 @@ export const initialSession: Session = {
   tunnelLoading: false,
   solo: false,
   tutorialStep: null,
+  continuedStep: null,
   gameNumber: 0,
   selectedAction: null,
   awaitingShowcase: null,
@@ -246,6 +249,7 @@ export type SessionAction =
   | { type: 'closeShowdown' } // 对质舞台播完（ShowdownStage 的 onDone）
   | { type: 'motionDone'; id: number }
   | { type: 'tunnelLoading' }
+  | { type: 'continueTutorial' }
   | { type: 'releaseNotice' } // 两条之间的间隔到了
   | { type: 'dismissNotice'; id: number } // 停留时长到了
   // 收起某个座位的表态。给了 id：到点自动消失，只在仍是这一条时收起，不误删新顶上来的；不给：玩家点掉，不论哪一条
@@ -265,6 +269,8 @@ export function sessionReducer(s: Session, a: SessionAction): Session {
       return dropMotion(s, a.id);
     case 'tunnelLoading':
       return { ...s, tunnelLoading: true };
+    case 'continueTutorial':
+      return { ...s, continuedStep: s.tutorialStep };
     case 'releaseNotice':
       // 一条滑走后才放下一条；舞台挡着牌桌时先压住
       if (s.notice || noticeHeld(openStages(s)) || !s.noticeQueue.length) return s;

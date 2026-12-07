@@ -7,13 +7,13 @@ import { Server, type Socket } from 'socket.io';
 import { InMemoryGameRepository } from './repository.ts';
 import { Room, type RoomOptions, type RoomPlayer } from './room.ts';
 import { canStartTunnel, startTunnel, stopTunnel } from './tunnel.ts';
-import { parseClientIntent, type ClientIntent, type ServerError } from '@coup/shared';
+import { parseClientIntent, PROTOCOL_VERSION, VERSION_MISMATCH, type ClientIntent, type ServerError } from '@coup/shared';
 import { ClientError, toServerError } from './errors.ts';
 import { reserveRoomCreation } from './room-limits.ts';
 import { publish, pushJoined } from './push.ts';
 import { creditsFor, readRoster, readSites, siteFor } from './credits.ts';
 import { appendRecord } from './data-file.ts';
-import { pruneVisits, recordVisit } from './visits.ts';
+import { pruneVisits, recordVisit, type Visit } from './visits.ts';
 import { readStats } from './stats.ts';
 
 const PORT = Number(process.env.PORT ?? 8787);
@@ -54,6 +54,14 @@ function clientAddress({ headers, address }: { headers: IncomingMessage['headers
   return address ?? '';
 }
 
+// Toy 版（ADR 0019）的页面开在 B站 的这两个域名下，跨域连到这里：只对它们放行，访问也按 Origin 认出来自 Toy 版。
+// Origin 由浏览器填，页面改不了；不是浏览器的客户端能伪造，但这里只用来放行跨域和分开计数，不当身份用
+// TOY_ORIGINS（逗号分隔）换掉这份名单：本地验证 Toy 版的包时指到本机，平台换了域名时不用改代码
+const TOY_ORIGINS = (process.env.TOY_ORIGINS ?? 'https://www.bilibili.com,https://www.bilibilitoy.com').split(',');
+type From = { headers: IncomingMessage['headers']; address?: string };
+const fromToy = ({ headers }: From) => TOY_ORIGINS.includes(headers.origin ?? '');
+const visit = (from: From, v: Visit) => recordVisit(clientAddress(from), fromToy(from) ? { ...v, edition: 'toy' } : v);
+
 function genCode(): string {
   let code: string;
   do {
@@ -80,14 +88,19 @@ async function serveHttp(req: IncomingMessage, res: ServerResponse): Promise<voi
     res.end('bad request');
     return;
   }
+  const from: From = { headers: req.headers, address: req.socket.remoteAddress };
+  // 这两个接口 Toy 版跨域来取，按的仍是它连的这个域名的名单和站点设置
+  const json = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', Vary: 'Origin', ...(fromToy(from) && { 'Access-Control-Allow-Origin': req.headers.origin }) };
   if (url.pathname === '/api/credits') {
-    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+    res.writeHead(200, json);
     res.end(JSON.stringify(creditsFor(await readRoster(), req.headers.host ?? '', url.searchParams.get('locale'))));
     return;
   }
   if (url.pathname === '/api/site') {
-    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+    res.writeHead(200, json);
     res.end(JSON.stringify(siteFor(await readSites(), req.headers.host ?? '')));
+    // Toy 版的页面不是这里发出去的：它打开时取一次站点设置，算它的那次「打开首页」
+    if (fromToy(from) && req.method === 'GET') visit(from, { event: 'home' });
     return;
   }
   if (url.pathname === '/healthz') {
@@ -131,7 +144,7 @@ async function serveHttp(req: IncomingMessage, res: ServerResponse): Promise<voi
   if (relativePath.startsWith(`assets${sep}`)) headers['Cache-Control'] = 'public, max-age=31536000, immutable';
   res.writeHead(200, headers);
   res.end(readFileSync(filePath));
-  if (home) recordVisit(clientAddress({ headers: req.headers, address: req.socket.remoteAddress }), { event: 'home' });
+  if (home) visit(from, { event: 'home' });
 }
 
 // 控制台：只读，页面、所有房间的完整状态和统计。游戏端口上没有这些路由
@@ -159,7 +172,13 @@ const consoleServer = createServer((req, res) => {
   }
 });
 
-const io = new Server(httpServer);
+const io = new Server(httpServer, { cors: { origin: TOY_ORIGINS } });
+
+// ponytail: 不带版本号的连接照常放行（ui-check 的机器人、smoke 脚本、加这项检查之前打开的页面）；带了且对不上的才拒绝
+io.use((socket, next) => {
+  const version: unknown = socket.handshake.auth.protocol;
+  next(version === undefined || version === PROTOCOL_VERSION ? undefined : new Error(VERSION_MISMATCH));
+});
 
 // 所有错误都从这里发：带上这条连接是否还在房间里，客户端据此决定会话是否结束
 function emitError(socket: Socket, error: ServerError): void {
@@ -217,7 +236,7 @@ function openRoom(socket: Socket, room: Room, player: RoomPlayer, event: 'create
   reserveRoomCreation(clientAddress(socket.handshake), rooms.size);
   rooms.set(room.code, room);
   emitJoined(socket, room, player);
-  recordVisit(clientAddress(socket.handshake), { event });
+  visit(socket.handshake, { event });
 }
 
 function handleIntent(socket: Socket, raw: ClientIntent): void {
@@ -233,7 +252,7 @@ function handleIntent(socket: Socket, raw: ClientIntent): void {
       const p = room.seatSolo(raw.name, socket.id, raw.seats, raw.strength);
       openRoom(socket, room, p);
       room.startGame(p.id, socket.id);
-      recordVisit(clientAddress(socket.handshake), { event: 'startGame' });
+      visit(socket.handshake, { event: 'startGame' });
       break;
     }
     // 教程（ADR 0018）：建房、坐好 Ada 和 Alan、照剧本开局一步完成
@@ -270,7 +289,7 @@ function handleIntent(socket: Socket, raw: ClientIntent): void {
       }
       emitJoined(socket, room, p);
       // 回到自己原来的座位（断线重连、刷新）不算又进了一次房
-      if (p.id !== raw.playerId) recordVisit(clientAddress(socket.handshake), { event: 'joinRoom', via: raw.via ?? 'code' });
+      if (p.id !== raw.playerId) visit(socket.handshake, { event: 'joinRoom', via: raw.via ?? 'code' });
       break;
     }
     case 'startTunnel': {
@@ -288,7 +307,7 @@ function handleIntent(socket: Socket, raw: ClientIntent): void {
       const room = rooms.get(socket.data.roomCode);
       if (!room) throw new ClientError({ code: 'roomNotFound' });
       room.startGame(socket.data.playerId, socket.id);
-      recordVisit(clientAddress(socket.handshake), { event: 'startGame' });
+      visit(socket.handshake, { event: 'startGame' });
       break;
     }
     case 'rematch': {

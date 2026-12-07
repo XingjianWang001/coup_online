@@ -95,7 +95,7 @@ document.getElementById('rooms').addEventListener('toggle', (e) => {
 }, true);
 
 const table = (head, rows) => `<table><tr>${head.map((h) => `<th>${h}</th>`).join('')}</tr>${rows.join('')}</table>`;
-const barRow = (label, n, max) => `<tr><td>${esc(label)}</td><td class="n">${n}</td><td><span class="bar" style="width:${max ? Math.round((n / max) * 120) : 0}px"></span></td></tr>`;
+const barRow = (label, n, max, extra) => `<tr><td>${esc(label)}</td><td class="n">${n}</td>${extra === undefined ? '' : `<td class="n">${extra}</td>`}<td><span class="bar" style="width:${max ? Math.round((n / max) * 120) : 0}px"></span></td></tr>`;
 const dist = (counts, unit) => {
   const entries = Object.entries(counts).sort((a, b) => a[0] - b[0]);
   const max = Math.max(0, ...entries.map((e) => e[1]));
@@ -109,14 +109,15 @@ async function loadStats(all) {
   try {
     const s = await (await fetch(`/api/stats${all ? '?games=all' : ''}`, { cache: 'no-store' })).json();
     const f = s.funnel;
-    const steps = [['打开首页', f.home], ['建房', f.createRoom], ['进房 · 加入链接', f.joinLink], ['进房 · 房间码', f.joinCode], ['开局', f.startGame], ['开教程', f.tutorial]];
+    const t = s.toyFunnel;
+    const steps = [['打开首页', f.home, t.home], ['建房', f.createRoom, t.createRoom], ['进房 · 加入链接', f.joinLink, t.joinLink], ['进房 · 房间码', f.joinCode, t.joinCode], ['开局', f.startGame, t.startGame], ['开教程', f.tutorial, t.tutorial]];
     const w = s.winRate;
     const regionMax = Math.max(0, ...s.regions.map((r) => r[1]));
     el.innerHTML = `
       <p class="muted">牌局摘要范围：${s.since ? `${esc(s.since)} 起（北京时间）` : '全部'}</p>
       <div class="grid">
         <div><h3>每日</h3><div class="daily">${s.daily.length ? table(['日期', '开局', '打完', '独立访客'], s.daily.map((d) => `<tr><td>${esc(d.day)}</td><td class="n">${d.started}</td><td class="n">${d.finished}</td><td class="n">${d.visitors}</td></tr>`)) : '<p class="muted">还没有记录。</p>'}</div></div>
-        <div><h3>漏斗（访问次数）</h3>${table(['步骤', '次数', ''], steps.map(([l, n]) => barRow(l, n, Math.max(...steps.map((x) => x[1])))))}</div>
+        <div><h3>漏斗（访问次数）</h3>${table(['步骤', '次数', '其中 Toy 版', ''], steps.map(([l, n, toy]) => barRow(l, n, Math.max(...steps.map((x) => x[1])), toy)))}</div>
         <div><h3>胜率（只算打完的 ${w.finished} 局）</h3>${table(['', '获胜局数', '占打完的局'], [
           `<tr><td>真人</td><td class="n">${w.human}</td><td class="n">${pct(w.human, w.finished)}</td></tr>`,
           `<tr><td>电脑</td><td class="n">${w.computer}</td><td class="n">${pct(w.computer, w.finished)}</td></tr>`])}</div>

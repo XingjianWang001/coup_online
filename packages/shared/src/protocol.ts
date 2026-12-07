@@ -1,5 +1,10 @@
 import { ACTION_CLAIM, MAX_PLAYERS, ROLE_ORDER, type ActionType, type GameEvent, type PublicState, type PrivateState, type Role, type Card } from '@coup/engine';
 
+// 协议版本：客户端连接时带上，和服务器不一样就连不上，页面提示更新，不进一局会出错的牌局（ADR 0019）。
+// 改了消息或意图的形状、旧客户端会因此出错时加一。服务器即时部署，Toy 版的更新要等审核，两边会错开一阵
+export const PROTOCOL_VERSION = 1;
+export const VERSION_MISMATCH = 'versionMismatch';
+
 // 两端都按同一份时长行事：服务器据此计时、限流，客户端据此写规则说明、排动画、设冷却。改这里两端一起生效
 export const ACTION_TIMEOUT_MS = 60_000;
 export const WINDOW_TIMEOUT_MS = 20_000;

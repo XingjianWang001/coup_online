@@ -4,6 +4,7 @@ import { connect, send } from './socket.ts';
 import { actionName, ACTIONS, roleName, roleShortName, type RuleTip } from './rules.ts';
 import { describeLesson, describePending, describeReaction, describeWaiting, groupLog, nameOf, segmentsText, type LogEntry, type Segment } from './narration.ts';
 import { copyToClipboard } from './clipboard.ts';
+import { inviteLink, TOY, toyShare } from './edition.ts';
 import { prefersReducedMotion, useSmoothHeight } from './motion.ts';
 import type { LatestReaction, ReactionBubble, SeatMotion, TransientNoticeState } from './session.ts';
 import { placeSeats, type PlacedSeat, type SeatSide } from './seating.ts';
@@ -23,14 +24,19 @@ function InviteLink(props: {
 }) {
   const [copied, setCopied] = useState(false);
   const [copyFailed, setCopyFailed] = useState(false);
-  const fullUrl = props.url ? `${props.url}?room=${props.roomCode}` : '';
+  const fullUrl = inviteLink(props.url, props.roomCode);
+  // Toy 版在 B站 App 里多一个「分享」：调起 App 的分享面板（ADR 0019）
+  const [share, setShare] = useState<((roomCode: string) => void) | null>(null);
+  useEffect(() => {
+    if (TOY && window.parent !== window) void toyShare(window.toy).then((fn) => setShare(() => fn));
+  }, []);
   const copy = async () => {
     const ok = await copyToClipboard(fullUrl);
     setCopied(ok);
     setCopyFailed(!ok);
     if (ok) setTimeout(() => setCopied(false), 2000);
   };
-  if (props.url) {
+  if (fullUrl) {
     return (
       <div className="invite">
         <span className="invite-label">{translate(props.locale, 'inviteLink')}</span>
@@ -39,6 +45,7 @@ function InviteLink(props: {
           <button onClick={copy}>
             {translate(props.locale, copied ? 'copied' : copyFailed ? 'copyFailed' : 'copy')}
           </button>
+          {share && <button onClick={() => share(props.roomCode)}>{translate(props.locale, 'share')}</button>}
         </div>
       </div>
     );
@@ -95,7 +102,7 @@ export function RoomView(props: RoomViewProps) {
         <div className="roomcode">
           {translate(props.locale, 'roomCode')} <b>{props.roomCode}</b>
         </div>
-        {me === props.hostId && (!isLocal || props.canStartTunnel || props.tunnelUrl) && (
+        {me === props.hostId && (TOY || !isLocal || props.canStartTunnel || props.tunnelUrl) && (
           <InviteLink
             roomCode={props.roomCode}
             url={isLocal ? props.tunnelUrl : window.location.origin}
