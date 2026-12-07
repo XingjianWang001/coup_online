@@ -15,6 +15,11 @@ if (!/^\d+$/.test(pr ?? '') || files.length === 0) {
   console.error('用法：pnpm pr-shots <PR号> <图片>...');
   process.exit(1);
 }
+// 图片按文件名放进 pr-<号>/：两边同一个场景截的图同名（before/deal-0.png、after/deal-0.png），后一张会悄悄盖掉前一张
+if (new Set(files.map((file) => basename(file))).size < files.length) {
+  console.error('图片文件名重复，链接里只会留下最后一张：先改名，例如 before.png、after.png');
+  process.exit(1);
+}
 
 const tmp = mkdtempSync(join(tmpdir(), 'pr-shots-'));
 const env = { ...process.env, GIT_INDEX_FILE: join(tmp, 'index') };

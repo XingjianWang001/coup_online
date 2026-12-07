@@ -41,6 +41,11 @@ const english = {
   music: 'Music',
   musicVolume: 'Music volume',
   mute: 'Mute',
+  musicPiece: 'Piece',
+  musicPieceJazz: 'Jazz',
+  musicPieceTango: 'Tango',
+  musicLoading: 'Loading {piece}…',
+  musicLoadFailed: 'Could not load {piece}.',
   duelSong: "Play 'Rain Love' in the final duel",
   musicCredits: 'Music',
   saxSamples: 'tenor saxophone samples by MTG (freesound.org), SFZ by kinwie',
@@ -240,6 +245,11 @@ const simplifiedChinese = {
   music: '背景音乐',
   musicVolume: '背景音乐音量',
   mute: '静音',
+  musicPiece: '曲目',
+  musicPieceJazz: '爵士',
+  musicPieceTango: '探戈',
+  musicLoading: '正在加载「{piece}」…',
+  musicLoadFailed: '「{piece}」加载失败。',
   duelSong: '决战时播放《雨爱》',
   musicCredits: '音乐素材',
   saxSamples: '次中音萨克斯采样：MTG（freesound.org），SFZ 制作：kinwie',
@@ -418,6 +428,8 @@ const dictionaries: Record<Locale, Record<MessageKey, string>> = {
 };
 
 interface MessageValues {
+  musicLoading: { piece: string };
+  musicLoadFailed: { piece: string };
   playersCount: { count: number; maximum: number };
   waitingForStart: { name: string };
   errorMinimumPlayers: { minimum: number };

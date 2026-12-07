@@ -6,7 +6,7 @@ import { estimateServerOffset } from './narration.ts';
 import { scheduleAutoDismiss, TRANSIENT_MS } from './transient.ts';
 import { clockPlaces, initialSession, lessonInStage, noticeHeld, openStages, rejoinIntent, sessionReducer } from './session.ts';
 import { loadCardStyle, persistCardStyle, preloadCardStyle, type CardStyle } from './cardStyle.ts';
-import { createMusic, finalDuel, loadMusicSettings, musicStateFor, persistMusicSettings, type MusicSettings } from './music.ts';
+import { createMusic, finalDuel, loadMusicSettings, musicStateFor, persistMusicSettings, PIECE_NAMES, type MusicPiece, type MusicSettings } from './music.ts';
 import { loadLocale, localizeServerError, persistLocale, translate, type Locale } from './localization.ts';
 import type { Clock } from './clock.tsx';
 import { DealShowcase } from './DealShowcase.tsx';
@@ -21,11 +21,20 @@ import { ExchangeStage, LossStage, ShowdownStage } from './ShowdownStage.tsx';
 const REACTION_MS = 3000; // 与 style.css 里 .nameplate-text 的淡出时刻对齐
 // 不短于 style.css 里牌局提示条的滑出（--notice-exit-duration）
 const NOTICE_GAP_MS = 300;
+// 换了曲目或取消静音后，它这么久还没响起才弹加载提示：已在缓存里的那首不闪一下
+const MUSIC_WAIT_MS = 400;
 
 interface TransientErrorState {
   id: number;
   // 离开房间/座位被接管不是服务器错误，但与错误共用同一条红色提示。
   error: ServerError | { notice: 'leftRoomNotice' | 'leftGameNotice' | 'replacedRoomNotice' | 'refreshNotice' | 'updatingNotice' };
+}
+
+// 曲目的加载提示（CONTEXT.md「提示条」）：加载中的那条留到曲目响起；加载失败的那条是红色的，到点自己收起
+interface MusicNoticeState {
+  id: number;
+  piece: MusicPiece;
+  failed: boolean;
 }
 
 // 加入链接的 ?room= 参数：仅首次加载读取一次，读后从 URL 清除，避免刷新时重复触发。
@@ -161,11 +170,48 @@ export function App() {
   }
 
   const [musicSettings, setMusicSettings] = useState(() => loadMusicSettings(browserStorage()));
+  const musicSettingsRef = useRef(musicSettings);
+  musicSettingsRef.current = musicSettings;
+  // 只在自己换了曲目或取消静音、而它迟迟没响起时弹加载提示；打开页面那次加载不弹，失败了也不弹
+  const [musicNotice, setMusicNotice] = useState<MusicNoticeState | null>(null);
+  const musicWait = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const musicAwaited = useRef(false);
+  const musicNoticeId = useRef(0);
+  const showMusicNotice = (piece: MusicPiece, failed: boolean) => setMusicNotice({ id: (musicNoticeId.current += 1), piece, failed });
+  useAutoDismiss(musicNotice?.failed ? musicNotice : null, setMusicNotice);
   function changeMusic(next: MusicSettings) {
+    const previous = musicSettingsRef.current;
     setMusicSettings(next);
     persistMusicSettings(browserStorage(), next);
+    if (next.piece === previous.piece && next.muted === previous.muted) return;
+    clearTimeout(musicWait.current);
+    setMusicNotice(null);
+    musicAwaited.current = !next.muted;
+    if (next.muted) return;
+    musicWait.current = setTimeout(() => {
+      if (!music.ready()) showMusicNotice(next.piece, false);
+    }, MUSIC_WAIT_MS);
   }
   useEffect(() => music.setSettings(musicSettings), [musicSettings]);
+  useEffect(() => {
+    music.listen({
+      onReady: () => {
+        musicAwaited.current = false;
+        setMusicNotice((current) => (current?.failed ? current : null));
+      },
+      onFailed: (piece, playing) => {
+        if (!musicAwaited.current) return;
+        musicAwaited.current = false;
+        clearTimeout(musicWait.current);
+        showMusicNotice(piece, true);
+        // 退回仍在放的那一首，设置里选中的和听到的才对得上
+        if (!playing) return;
+        const next = { ...musicSettingsRef.current, piece: playing };
+        setMusicSettings(next);
+        persistMusicSettings(browserStorage(), next);
+      },
+    });
+  }, []);
   const musicState = musicStateFor(session);
   useEffect(() => music.setState(musicState), [musicState]);
   const inFinalDuel = finalDuel(session);
@@ -394,6 +440,21 @@ export function App() {
     preloadCardStyle(style);
   }, [cardStyle, site.cardStyles]);
 
+  // 收起的动画里 musicNotice 已经清空，样子按最后放的那一条来；牌局的提示条在放时让它先放，两条不叠在一起
+  const lastMusicNotice = useRef(musicNotice);
+  if (musicNotice) lastMusicNotice.current = musicNotice;
+  const musicFailed = !!lastMusicNotice.current?.failed;
+  const musicNoticeRegion = (
+    <TransientMessage
+      value={notice ? null : musicNotice}
+      className={musicFailed ? 'error' : 'notice'}
+      regionClassName="music-notice"
+      role={musicFailed ? 'alert' : 'status'}
+      ariaLive={musicFailed ? 'assertive' : 'polite'}
+      render={({ piece, failed }) => translate(locale, failed ? 'musicLoadFailed' : 'musicLoading', { piece: translate(locale, PIECE_NAMES[piece]) })}
+    />
+  );
+
   return (
     <div className={joined ? 'app' : enteredRoom.current ? 'app app--entry app--entry-return' : 'app app--entry'}>
       <Wallpaper />
@@ -429,6 +490,7 @@ export function App() {
           onCardStyleChange={changeCardStyle}
           music={musicSettings}
           onMusicChange={changeMusic}
+          notice={musicNoticeRegion}
           onClose={closeSettings}
         />
       )}
@@ -498,6 +560,8 @@ export function App() {
         ariaLive="assertive"
         render={({ error }) => ('notice' in error ? translate(locale, error.notice) : localizeServerError(locale, error))}
       />
+      {/* 设置开着时这一条在浮层里 */}
+      {!showSettings && musicNoticeRegion}
 
       {!joined ? (
         <>

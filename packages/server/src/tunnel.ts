@@ -23,6 +23,9 @@ export function getTunnelUrl(): string | null {
   return currentUrl;
 }
 
+// 本机的主机名。DNS 重绑定后别的域名的网页与本机服务同源，浏览器发出的 Host 仍是那个域名，只能靠它认出来；没有 Host 的不是浏览器
+export const isLoopbackHost = (host: string | undefined) => host === undefined || /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(host);
+
 // 只允许本机直连启动隧道。经 cloudflared 或反向代理进来的访客在服务器看来也来自本机，靠转发头区分。
 // ponytail: 纯 TCP 转发（ssh -R、socat、frp tcp）不加转发头，仍会被当作本机；要支持这类暴露方式时改用登录口令等凭据。
 export function canStartTunnel(handshake: { address: string; headers: IncomingHttpHeaders }): boolean {
@@ -30,9 +33,8 @@ export function canStartTunnel(handshake: { address: string; headers: IncomingHt
   const loopback = address === '127.0.0.1' || address === '::1' || address === '::ffff:127.0.0.1';
   // WebSocket 不受 CORS 限制，本机浏览器里任何网页都能连上来：浏览器发起的握手还得来自本机页面
   const localPage = headers.origin === undefined || /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(headers.origin);
-  // 同源的 polling 握手不带 Origin：DNS 重绑定后别的域名的网页与本服务同源，只能靠 Host 认出它
-  const localHost = headers.host === undefined || /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(headers.host);
-  return loopback && localPage && localHost && !headers['cf-connecting-ip'] && !headers['x-forwarded-for'];
+  // 同源的 polling 握手不带 Origin：DNS 重绑定的网页只能靠 Host 认出
+  return loopback && localPage && isLoopbackHost(headers.host) && !headers['cf-connecting-ip'] && !headers['x-forwarded-for'];
 }
 
 // 启动（或复用）quick tunnel，resolve 临时域名。约 20 秒超时则终止子进程并 reject。
