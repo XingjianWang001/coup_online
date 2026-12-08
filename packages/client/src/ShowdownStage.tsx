@@ -378,7 +378,8 @@ export function LossStage(props: { hand: Card[]; locale: Locale; clock: Clock | 
       const impactAt = stampAt + step.stamp;
       const fade = { filter: 'saturate(0.25) brightness(0.65)' };
       const width = slot.getBoundingClientRect().width;
-      await Promise.all([
+      // 只等牌褪完色（SEAL_STEPS_MS 的最后一段动画）：金屑各自多飞一会儿才熄，等它们的话落印会比留给它的时长更长
+      const [faded] = [
         animate(slot.querySelector('.stage-card')!, [seal ? fade : { transform: 'translateY(14px)', ...fade }], {
           delay: seal ? impactAt : 0, duration: step.fade, easing: EASE_OUT,
         }),
@@ -423,7 +424,8 @@ export function LossStage(props: { hand: Card[]; locale: Locale; clock: Clock | 
             { transform: 'translate(0, 0)' },
           ], { delay: impactAt, duration: 320 }),
         ]),
-      ]);
+      ];
+      await faded;
     } else if (seal) {
       await Promise.all([part('.seal-wax'), part('.seal-stamp')].map((el) => animate(el, [{ opacity: 1 }], { duration: 250 })));
     }
