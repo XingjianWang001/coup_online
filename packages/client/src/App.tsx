@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { COUP_GHOST_MS, parseServerError, TUTORIAL_STEPS, VERSION_MISMATCH, type ActionType, type ServerError } from '@coup/shared';
-import { clearIdentity, clearRoomCode, connect, loadIdentity, loadRoomCode, onMessage, saveIdentity, saveRoomCode, send, type ServerMessage } from './socket.ts';
+import { clearIdentity, clearRoomCode, connect, forgetStaleRoomCode, loadIdentity, loadRoomCode, onMessage, saveIdentity, saveRoomCode, send, type ServerMessage } from './socket.ts';
 import { estimateServerOffset } from './narration.ts';
 import { scheduleAutoDismiss, TRANSIENT_MS } from './transient.ts';
 import { clockPlaces, initialSession, lessonInStage, lossFromCoup, noticeHeld, openStages, rejoinIntent, sessionReducer } from './session.ts';
@@ -49,6 +49,8 @@ const LINK_ROOM = (() => {
   }
   return room;
 })();
+// 上次在房间里已是很久以前：房间码不再预填，也不自动回去（socket.ts 的 ROOM_CODE_TTL_MS）
+forgetStaleRoomCode();
 // 协议版本和服务器对不上（ADR 0019）：这条提示不会自己消失，连接也不再重试。网站版刷新就拿到新页面，Toy 版要等更新过审
 const OUTDATED: TransientErrorState = { id: -1, error: { notice: TOY ? 'updatingNotice' : 'refreshNotice' } };
 // 加入任意房间后链接已用完，之后断线重连按本地保存的房间码自动回到原座位。
@@ -276,6 +278,17 @@ export function App() {
     });
     return off;
   }, [socket]);
+
+  // 还在房间里时页面被收起、刷新或关掉，记下这一刻：下次打开页面时房间码从这里算过期（forgetStaleRoomCode）。
+  // 进房（含重连回来）时 saveRoomCode 也记一次，所以长局里刷新不会丢座位
+  useEffect(() => {
+    if (!joined) return;
+    const stamp = () => {
+      if (document.visibilityState === 'hidden') saveRoomCode(joined);
+    };
+    document.addEventListener('visibilitychange', stamp);
+    return () => document.removeEventListener('visibilitychange', stamp);
+  }, [joined]);
 
   // 重连：socket 重新连接后，若本地有身份与房间码，自动重新加入
   const [outdated, setOutdated] = useState(false);
