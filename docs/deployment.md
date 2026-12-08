@@ -119,3 +119,31 @@ davidxjwang.com {
 只更新 `~/.edge/www` 里的静态文件时，不需要重启或重载 Caddy。新增或修改片段后，在服务器上运行 `sudo docker exec coup-online-caddy-1 caddy reload --config /etc/caddy/Caddyfile`。如果之后重新部署 coup，Caddy 启动时也会读入这些片段。新域名同样需要配置 A 记录，Caddy 会自动申请证书。去掉 coup 的 `Domain` 会同时停掉这些站点。
 
 当前项目借用了《Coup》的名称和规则相关表达；公开发布前，应根据取得的授权回复和主管部门要求确认知识产权与备案／游戏审批条件。私有验证不等于已经满足公开发布条件。
+
+## 发布 B站 Toy 版
+
+Toy 版（ADR 0019）是一个静态包，连的是上面部署的同一台服务器。发布前，服务器要已经部署了放行 Toy 跨域的版本（`curl -sI -H 'Origin: https://www.bilibili.com' https://<服务器域名>/api/site` 应带 `Access-Control-Allow-Origin`），账号在发布平台「创作者设置 → 能力权限」申请了「外部服务访问」（填服务器域名）。包里有音乐，还要申请「音视频上传」，申请说明要如实写曲目来源。
+
+**构建**：`VITE_SERVER_URL=https://<服务器域名> pnpm build:toy`（PowerShell：`$env:VITE_SERVER_URL='https://<服务器域名>'; pnpm build:toy`），产物在 `packages/client/dist-toy`。平台限制整包 50MB、入口 `index.html` 1MB；两套曲目加决战曲时约 44MB，再加音频前先看大小。封面和图标在 `assets/toy/`（封面 4:3，图标 1:1 且不超过 512KB）。
+
+**命令行**：官方 `toy` CLI 装在 `%LOCALAPPDATA%\Programs\toy\toy.exe`。安装后，已经开着的编辑器或 T3 Code 里的终端看不到新的 PATH，要重启那个程序，或者在当前终端里先跑 `$env:Path += ";$env:LOCALAPPDATA\Programs\toy"`。`toy login` 扫码登录。
+
+**首次发布**：用命令行或网页发布台都行，可见性先选「链接访问」。
+
+```
+toy create packages/client/dist-toy --title 政变前夜 --slug court-eve --category GAME --poster assets/toy/cover.png --icon assets/toy/icon.png --theme dark --visibility link-only
+```
+
+不带 `--yes` 时，它先上传并给出预览链接，再问是否提交审核。网页发布台要上传 zip，`index.html` 要在 zip 的最外层。Windows PowerShell 5.1 的 `Compress-Archive` 用反斜杠写路径，解开后可能认不出 `assets` 文件夹。改用系统自带的 `tar`，在 `dist-toy` 里把顶层的文件和文件夹逐个列出：`tar -a -c -f ..\court-eve.zip index.html assets fonts beian-police.png`。slug 发布后不能改。
+
+**预览页测不了两样东西**：预览地址 `/toy/preview/...` 上，SDK 把「分享」判为不支持，所以大厅里没有「分享」按钮。昵称要凭 Toy 的编号向平台请求，还没建 Toy 时请求不了，所以座位上显示系统给的「玩家NNNN」。这两项要在「链接访问」版过审后，用 `https://www.bilibili.com/toy/court-eve/index.html` 在 B站 App 里测：建房时应先弹出昵称授权窗口，大厅里「复制」旁边有「分享」。都正常后再转公开：`toy update <id> --visibility public`，这一步也要审核。
+
+**更新**：`toy mylist` 查 Toy 的 `id`，然后：
+
+```
+toy update <id> packages/client/dist-toy
+```
+
+同样先给预览，确认后提交审核。审核通过前线上一直是旧包，玩家不受影响。在脚本里用时加 `--yes --json`。在 CI 里用时，先用 `toy token create` 建一个只能更新这个 Toy 的部署令牌（默认 30 天有效，最长 90 天），设成环境变量 `TOY_SESSION_TOKEN`。平台限制同一个 Toy 每 10 分钟最多更新 5 次，每天最多 30 次。
+
+服务器部署立刻生效，Toy 更新要等审核。改了 `PROTOCOL_VERSION` 的版本，从服务器上线到新 Toy 包过审之间，Toy 玩家只能看到「游戏正在更新，请稍后再来。」，进不了游戏。这种改动挑人少的时候发，部署完马上提交 Toy 更新。只改服务器、不改客户端时，不用更新 Toy。
