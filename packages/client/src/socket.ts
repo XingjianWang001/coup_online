@@ -58,12 +58,24 @@ export function saveIdentity(id: Identity): void {
   storage((store) => store.setItem(STORAGE_KEY, JSON.stringify(id)));
 }
 
+// 房间码和最后还在房间里的时刻存在一起（「房间码 时刻」）。打开页面时离那一刻超过这么久，就当没玩了，忘掉房间码：
+// 断线的座位 DISCONNECT_GRACE_MS 后就让出，人走光房间就散，留着只会预填一个进不去的码
+export const ROOM_CODE_TTL_MS = 30 * 60_000;
+
 export function loadRoomCode(): string | null {
-  return storage((store) => store.getItem(ROOM_KEY));
+  return storage((store) => store.getItem(ROOM_KEY)?.split(' ')[0] || null);
 }
 
-export function saveRoomCode(code: string): void {
-  storage((store) => store.setItem(ROOM_KEY, code));
+export function saveRoomCode(code: string, now = Date.now()): void {
+  storage((store) => store.setItem(ROOM_KEY, `${code} ${now}`));
+}
+
+// 只在打开页面时调一次：页面开着时的断线重连不看时间。旧版本存的只有房间码、没有时刻，一并忘掉
+export function forgetStaleRoomCode(now = Date.now()): void {
+  storage((store) => {
+    const at = Number(store.getItem(ROOM_KEY)?.split(' ')[1]);
+    if (!(now - at < ROOM_CODE_TTL_MS)) store.removeItem(ROOM_KEY);
+  });
 }
 
 export function clearRoomCode(): void {

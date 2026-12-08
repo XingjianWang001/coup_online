@@ -1,9 +1,27 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Socket } from 'socket.io-client';
-import { clearIdentity, clearRoomCode, loadIdentity, loadRoomCode, saveIdentity, saveRoomCode, send } from './socket.ts';
+import { clearIdentity, clearRoomCode, forgetStaleRoomCode, loadIdentity, loadRoomCode, ROOM_CODE_TTL_MS, saveIdentity, saveRoomCode, send } from './socket.ts';
 
 describe('本机保存的身份与房间码', () => {
   afterEach(() => vi.unstubAllGlobals());
+
+  it('打开页面时，上次在房间里已隔了 ROOM_CODE_TTL_MS 就忘掉房间码；旧版本只存了房间码的也忘掉', () => {
+    const saved = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => saved.get(k) ?? null,
+      setItem: (k: string, v: string) => saved.set(k, v),
+      removeItem: (k: string) => saved.delete(k),
+    });
+    saveRoomCode('ABC123', 0);
+    forgetStaleRoomCode(ROOM_CODE_TTL_MS - 1);
+    expect(loadRoomCode()).toBe('ABC123');
+    forgetStaleRoomCode(ROOM_CODE_TTL_MS);
+    expect(loadRoomCode()).toBeNull();
+    saved.set('coup_room', 'ABC123');
+    expect(loadRoomCode()).toBe('ABC123');
+    forgetStaleRoomCode();
+    expect(loadRoomCode()).toBeNull();
+  });
 
   it('浏览器禁用存储时读不到按没有处理、写入和清除不抛错', () => {
     const denied = () => { throw new Error('SecurityError'); };
