@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { MessageFlows, ServerMessage } from '@coup/shared';
 import recorded from '@coup/shared/fixtures/message-flows.json';
-import { clockPlaces, closeShowdown, dropMotion, initialSession, openStages, reduceSession, rejoinIntent, sessionReducer, type Session, type SessionAction } from './session.ts';
+import { clockPlaces, closeShowdown, dropMotion, initialSession, lossFromCoup, openStages, reduceSession, rejoinIntent, sessionReducer, type Session, type SessionAction } from './session.ts';
 
 // 服务端真实推送的消息序列，由 server/src/message-flows.test.ts 录下（`pnpm fixtures` 重新生成）。
 // 各流程演的是什么见那里的注释
@@ -440,5 +440,35 @@ describe('座位动效', () => {
     expect(run(received('duel', 'a', 'a 赛后重连', 'a 赛后断线'), ended).motions).toEqual([]);
     // a 上一局声称过公爵；b 看到再来一局后 a 又声称公爵，重新放背后灵
     expect(brief(run(received('duel', 'b', 'a 新一局征税')))).toContainEqual({ playerId: 'a', kind: 'ghost', role: 'duke', honest: false });
+  });
+});
+
+describe('政变', () => {
+  // 两人局，自己是被政变的 b；a 两次攒够金币对 b 政变
+  const coups = (s: Session) => s.motions.filter((m) => m.kind === 'coup');
+  const struck = run(received('coup', 'b', 'a 政变 b'));
+
+  it('发起者的座位每次政变都放背后灵，不看故事', () => {
+    const [first] = coups(struck);
+    expect(first).toMatchObject({ playerId: 'a' });
+    const again = coups(run(received('coup', 'b', 'a 再政变 b', 'a 政变 b'), dropMotion(struck, first.id)));
+    expect(again).toMatchObject([{ playerId: 'a' }]);
+    expect(again[0].id).not.toBe(first.id);
+  });
+
+  it('被政变的人等背后灵收掉才看到选牌界面', () => {
+    expect(openStages(struck).loss).toBe(false);
+    expect(openStages(act(struck, { type: 'motionDone', id: coups(struck)[0].id })).loss).toBe(true);
+  });
+
+  it('只有被政变的选牌算政变：被暗杀、质疑失败的不算，也不用等', () => {
+    expect(lossFromCoup(struck.publicState!)).toBe(true);
+    const assassinated = run(received('bystander', 'b', 'b 不阻挡暗杀'));
+    expect(openStages(assassinated).loss).toBe(true);
+    expect(lossFromCoup(assassinated.publicState!)).toBe(false);
+    // b 质疑 a 的征税失败：舞台收起后轮到 b 选牌
+    const caught = closeShowdown(run(received('duel', 'b', 'a 翻开公爵')));
+    expect(openStages(caught).loss).toBe(true);
+    expect(lossFromCoup(caught.publicState!)).toBe(false);
   });
 });

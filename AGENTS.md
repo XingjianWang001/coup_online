@@ -4,7 +4,7 @@
 
 ## Commands
 
-CI runs `pnpm test`, `pnpm typecheck` and `pnpm build:client`. Run one package with `pnpm --filter @coup/<engine|shared|server|client> test`. `pnpm smoke` needs `pnpm dev:server` already running.
+CI runs `pnpm test`, `pnpm typecheck`, `pnpm build:client`, `pnpm ui-check` (the default scenario) and the deployment package checks; `.github/workflows/ci.yml` has the exact steps. Run one package with `pnpm --filter @coup/<engine|shared|server|client> test`. `pnpm smoke` needs `pnpm dev:server` already running.
 
 `VITE_SERVER_URL=https://<server> pnpm build:toy` builds the Toy Edition (ADR 0019) into `packages/client/dist-toy`; `src/edition.ts` holds what differs from the Web Edition.
 

@@ -11,6 +11,11 @@ export const WINDOW_TIMEOUT_MS = 20_000;
 export const DISCONNECT_GRACE_MS = 90_000;
 // 对质揭晓后下一段计时顺延这么久，留给客户端播完翻牌、换牌或落回座位的动画（client/src/motion.ts 的测试守着这个上限）
 export const REVEAL_MS = 6_000;
+// 政变：发起者座位上的纹章玫瑰背后灵播这么久，被政变的人之后才看到选牌界面。服务器把他的选牌时限和电脑玩家的出手顺延同样长
+export const COUP_GHOST_MS = 1_400;
+// 被政变的人确认弃牌后，落印（滴漆、盖印、停留）播完才发出意图。服务器给他的选牌时限多留这么久，他看到的倒计时不含这一段：
+// 倒计时归零前点了确认，弃掉的就是他选的那张（client/src/motion.ts 的测试守着落印不超过它，余量留给网络）
+export const COUP_SEAL_MS = 2_000;
 // 服务器按玩家拦截更密的表态
 export const REACTION_MIN_INTERVAL_MS = 1_500;
 
@@ -212,6 +217,6 @@ export type ServerMessage =
 
 // fixtures/message-flows.json 的形状：每条流程按步骤记每位玩家（a、b、c）的连接收到的消息。
 // server/src/message-flows.test.ts 按它录制、client/src/session.test.ts 按它重放，流程名或形状一变两边都过不了类型检查
-export type MessageFlows = Record<'duel' | 'turns' | 'trio' | 'seats' | 'bystander' | 'tutorial', { step: string; to: Record<string, ServerMessage[]> }[]>;
+export type MessageFlows = Record<'duel' | 'turns' | 'trio' | 'seats' | 'bystander' | 'coup' | 'tutorial', { step: string; to: Record<string, ServerMessage[]> }[]>;
 
 export type { ActionType, GameEvent, PublicState, PrivateState, Role, Card };

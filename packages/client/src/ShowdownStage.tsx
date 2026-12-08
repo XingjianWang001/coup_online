@@ -1,13 +1,13 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
-import type { Card, PublicState } from '@coup/shared';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
+import { COUP_SEAL_MS, type Card, type PublicState } from '@coup/shared';
 import { roleName } from './rules.ts';
 import { nameOf } from './narration.ts';
 import { useModalDialog } from './dialog.ts';
-import { animate, prefersReducedMotion, REVEAL_STEPS_MS } from './motion.ts';
+import { animate, EASE_IN, EASE_OUT, prefersReducedMotion, REVEAL_STEPS_MS, SEAL_STEPS_MS } from './motion.ts';
 import type { ShowdownView } from './session.ts';
 import { translate, translateParts, type Locale } from './localization.ts';
 import { DecisionTimer, type Clock } from './clock.tsx';
-import { BigCard, RoleIcon } from './icons.tsx';
+import { BigCard, RoleIcon, RoseIcon } from './icons.tsx';
 import { LessonBlock, useLessonFocus, type Lesson } from './RoomView.tsx';
 
 // ---------- 对质舞台与私下选牌（动效：聚光、静止的牌带发热边框、快速翻牌、盖章；原型分支未归档） ----------
@@ -23,6 +23,8 @@ function StageCard(props: {
   down: ReactNode;
   up: ReactNode;
   incoming?: ReactNode;
+  // 盖在牌上的印（被政变时的火漆和纹章玫瑰）：平时看不见，确认时由 LossStage 播放
+  seal?: ReactNode;
   focus: boolean;
   picked: boolean;
   interactive: boolean;
@@ -41,6 +43,7 @@ function StageCard(props: {
           <span className="stage-up">{props.up}</span>
         </span>
       </span>
+      {props.seal && <span className="stage-seal" aria-hidden="true">{props.seal}</span>}
       {props.incoming && <span className="stage-incoming">{props.incoming}</span>}
     </>
   );
@@ -199,7 +202,7 @@ export function ShowdownStage(props: {
           await animate(card, [{ opacity: 0 }], { duration: 250 });
           await animate(incoming, [{ opacity: 0 }, { opacity: 1 }], { duration: 250 });
         } else {
-          await animate(card, [{ transform: 'translateY(-80vh) rotate(14deg)' }], { duration: REVEAL_STEPS_MS.toss, easing: 'cubic-bezier(0.7, 0, 0.84, 0)' });
+          await animate(card, [{ transform: 'translateY(-80vh) rotate(14deg)' }], { duration: REVEAL_STEPS_MS.toss, easing: EASE_IN });
           await animate(incoming, [
             { opacity: 1, transform: 'translateY(-80vh) rotate(-16deg)', easing: 'cubic-bezier(0.16, 1, 0.3, 1)' },
             { opacity: 1, transform: 'translateY(24px) rotate(-5deg)', offset: 0.65, easing: 'cubic-bezier(0.45, 0, 0.55, 1)' },
@@ -335,8 +338,19 @@ export function ShowdownStage(props: {
 }
 
 // 失去影响力（政变、暗杀、质疑失败的质疑者）：只有本人看到的放大选牌；翻开的牌褪色下沉后才发出意图
-export function LossStage(props: { hand: Card[]; locale: Locale; clock: Clock | null; onLose: (cardId: string) => void; lesson?: Lesson | null }) {
+// coup：被政变。确认后先在牌中心附近随机一处滴下一滴金色火漆，再盖上纹章玫瑰；印落下的那一刻溅出几点金屑，
+// 整个选牌界面震一下，牌原地褪色（不下沉，印留在落下的地方）；停一会儿再发出意图。各段时长见 SEAL_STEPS_MS
+const SEAL_SPARKS = 9;
+
+export function LossStage(props: { hand: Card[]; locale: Locale; clock: Clock | null; onLose: (cardId: string) => void; lesson?: Lesson | null; coup?: boolean }) {
   const { hand, locale, lesson } = props;
+  // 被政变时倒计时不显示留给落印的那一段：归零前点了确认，落印播完时服务器还没超时
+  const clock = useMemo(() => {
+    const snapshot = props.clock?.snapshot;
+    if (!props.coup || !props.clock || !snapshot) return props.clock;
+    const early = (ms: number | null) => (ms === null ? null : ms - COUP_SEAL_MS);
+    return { ...props.clock, snapshot: { ...snapshot, remainingMs: early(snapshot.remainingMs), deadlineAt: early(snapshot.deadlineAt) } };
+  }, [props.clock, props.coup]);
   const [picked, setPicked] = usePickedSlot(hand, lesson, 'resolveLoss');
   const [sent, setSent] = useState(false);
   const root = useRef<HTMLDialogElement>(null);
@@ -349,12 +363,73 @@ export function LossStage(props: { hand: Card[]; locale: Locale; clock: Clock | 
     if (picked === null || sent) return;
     setSent(true);
     const slot = slots.current[picked];
-    if (slot && !prefersReducedMotion()) {
-      await animate(slot.querySelector('.stage-card')!, [{ transform: 'translateY(14px)', filter: 'saturate(0.25) brightness(0.65)' }], {
-        duration: 450,
-        easing: 'cubic-bezier(0.16, 1, 0.3, 1)',
-      });
+    const seal = slot?.querySelector<HTMLElement>('.stage-seal');
+    const part = (name: string) => seal!.querySelector(name)!;
+    const spread = (max: number) => (Math.random() * 2 - 1) * max;
+    if (seal) {
+      // 每次落点和朝向都不一样：偏离牌心至多牌宽的 12%、牌高的 8%，转至多 15°
+      seal.style.setProperty('--dx', `${spread(12)}%`);
+      seal.style.setProperty('--dy', `${spread(8)}%`);
+      seal.style.setProperty('--rot', `${spread(15)}deg`);
     }
+    if (slot && !prefersReducedMotion()) {
+      const step = SEAL_STEPS_MS;
+      const stampAt = step.drop + step.spread;
+      const impactAt = stampAt + step.stamp;
+      const fade = { filter: 'saturate(0.25) brightness(0.65)' };
+      const width = slot.getBoundingClientRect().width;
+      // 只等牌褪完色（SEAL_STEPS_MS 的最后一段动画）：金屑各自多飞一会儿才熄，等它们的话落印会比留给它的时长更长
+      const [faded] = [
+        animate(slot.querySelector('.stage-card')!, [seal ? fade : { transform: 'translateY(14px)', ...fade }], {
+          delay: seal ? impactAt : 0, duration: step.fade, easing: EASE_OUT,
+        }),
+        ...(!seal ? [] : [
+          // 漆滴：拉长着加速落下，碰到牌面就化开
+          animate(part('.seal-drop'), [
+            { opacity: 1, transform: 'translateY(-110px) scale(0.7, 1.4)', easing: EASE_IN },
+            { opacity: 1, transform: 'translateY(0) scale(1)', offset: 0.85 },
+            { opacity: 0, transform: 'translateY(0) scale(2.4)' },
+          ], { duration: step.drop + 40 }),
+          animate(part('.seal-wax'), [{ opacity: 1, transform: 'scale(0.15)' }, { opacity: 1, transform: 'scale(1)' }], {
+            delay: step.drop, duration: 240, easing: EASE_OUT,
+          }),
+          // 印加速砸下；落到漆上时漆被挤开一圈，整个选牌界面（标题、牌、按钮）震几下
+          animate(part('.seal-stamp'), [{ opacity: 0, transform: 'scale(1.7)' }, { opacity: 1, transform: 'scale(1)' }], {
+            delay: stampAt, duration: step.stamp, easing: EASE_IN,
+          }),
+          animate(part('.seal-wax'), [{ transform: 'scale(1)' }, { transform: 'scale(1.1)', offset: 0.3 }, { transform: 'scale(1.05)' }], {
+            delay: impactAt, duration: 300, easing: 'ease-out',
+          }),
+          // 金屑：从印的边缘朝四周溅出几点，先快后慢，飞到一半开始熄灭。大小、方向、远近各不相同
+          ...Array.from({ length: SEAL_SPARKS }, (_, i) => {
+            const spark = document.createElement('span');
+            spark.className = 'seal-spark';
+            spark.style.width = `${2.5 + Math.random() * 2.5}px`;
+            seal.append(spark);
+            const angle = ((i + spread(0.4)) / SEAL_SPARKS) * 2 * Math.PI;
+            const at = (r: number) => `translate(${Math.cos(angle) * r * width}px, ${Math.sin(angle) * r * width}px)`;
+            const reach = 0.42 + Math.random() * 0.26;
+            return animate(spark, [
+              { opacity: 1, transform: at(0.22) },
+              { opacity: 1, transform: at(0.22 + (reach - 0.22) * 0.75), offset: 0.4 },
+              { opacity: 0, transform: `${at(reach)} scale(0.4)` },
+            ], { delay: impactAt, duration: 420 + Math.random() * 180 });
+          }),
+          animate(root.current!.querySelector('.stage')!, [
+            { transform: 'translate(0, 0)' },
+            { transform: 'translate(-7px, 5px)' },
+            { transform: 'translate(6px, -3px)' },
+            { transform: 'translate(-4px, 2px)' },
+            { transform: 'translate(2px, -1px)' },
+            { transform: 'translate(0, 0)' },
+          ], { delay: impactAt, duration: 320 }),
+        ]),
+      ];
+      await faded;
+    } else if (seal) {
+      await Promise.all([part('.seal-wax'), part('.seal-stamp')].map((el) => animate(el, [{ opacity: 1 }], { duration: 250 })));
+    }
+    if (seal) await sleep(SEAL_STEPS_MS.hold);
     props.onLose(hand[picked].id);
   }
 
@@ -374,6 +449,7 @@ export function LossStage(props: { hand: Card[]; locale: Locale; clock: Clock | 
                 }}
                 down={<BigCard role={card.role} locale={locale} />}
                 up={<BigCard role={card.role} locale={locale} />}
+                seal={props.coup ? <><span className="seal-drop" /><span className="seal-wax" /><span className="seal-stamp"><RoseIcon /></span></> : undefined}
                 focus={false}
                 picked={picked === i}
                 interactive={!sent && !lesson}
@@ -386,7 +462,7 @@ export function LossStage(props: { hand: Card[]; locale: Locale; clock: Clock | 
         <div className="stage-foot">
           {lesson && <LessonBlock lesson={lesson} locale={locale} />}
           <div className="stage-actions">
-            <DecisionTimer clock={props.clock} locale={locale} />
+            <DecisionTimer clock={clock} locale={locale} />
             <button className="primary" disabled={picked === null || sent} onClick={lose}>{translate(locale, 'revealThis')}</button>
           </div>
         </div>
@@ -442,7 +518,7 @@ export function ExchangeStage(props: {
         if (!el) return [];
         return reduced
           ? animate(el, [{ opacity: 0 }], { duration: 250 })
-          : animate(el, [{ transform: 'translateY(-80vh) rotate(14deg)' }], { duration: 420, easing: 'cubic-bezier(0.7, 0, 0.84, 0)' });
+          : animate(el, [{ transform: 'translateY(-80vh) rotate(14deg)' }], { duration: 420, easing: EASE_IN });
       }),
     );
     props.onKeep(hand.filter((c) => kept.includes(c.id)).map((c) => c.id));

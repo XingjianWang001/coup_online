@@ -30,7 +30,9 @@ export interface ShowdownView {
 export type SeatMotion =
   | { id: number; playerId: string; kind: 'coins'; delta: number }
   // honest：自己声称、手里正好有这个角色（只有本机知道，别人的屏幕上永远是普通背后灵）
-  | { id: number; playerId: string; kind: 'ghost'; role: Role; honest: boolean };
+  | { id: number; playerId: string; kind: 'ghost'; role: Role; honest: boolean }
+  // 政变：发起者座位上的纹章玫瑰背后灵。不看故事，每次政变都放；到 COUP_GHOST_MS 由 App 收掉，不等动画回调
+  | { id: number; playerId: string; kind: 'coup' };
 
 // 提示条（CONTEXT.md）：id 递增，过渡动画和到点收起靠它对号
 export interface TransientNoticeState {
@@ -302,11 +304,16 @@ export function openStages(s: Session): Stages {
   return {
     deal: !!s.showcase,
     showdown: !!s.showdown,
-    loss: free && state.phase === 'choosingLoss' && state.lossPlayerId === s.playerId,
+    // 被政变时等发起者座位上的背后灵收掉再开
+    loss: free && state.phase === 'choosingLoss' && state.lossPlayerId === s.playerId && !s.motions.some((m) => m.kind === 'coup'),
     // 公开状态先于手牌到达：等抽到的牌进了手牌再开，免得先闪一下旧手牌
     exchange: free && state.phase === 'choosingExchange' && state.pending?.actorId === s.playerId && s.hand.length > (state.exchangeKeepCount ?? 0),
   };
 }
+
+// 这次选牌是被政变：政变不经过问询、直接结算，没有待结算的行动；被暗杀、质疑失败时都有（engine 里 startLoss 的三处调用）。
+// 只看公开状态，所以断线重连后也成立
+export const lossFromCoup = (state: PublicState) => state.phase === 'choosingLoss' && state.pending === null;
 
 // 提示条被压住：发牌展示或对质舞台挡着牌桌（CONTEXT.md「提示条」）
 export const noticeHeld = (stages: Stages) => stages.deal || stages.showdown;
@@ -379,6 +386,7 @@ function seatMotions(s: Session, entries: LogEntry[]): { motions: SeatMotion[]; 
   for (const { id, event: e } of entries) {
     if (e.type === 'coinsChanged') coins.set(e.playerId, { id, coins: e.coins });
     else if (e.type === 'actionChosen' && e.claimedRole) ghost(id, e.actorId, e.claimedRole);
+    else if (e.type === 'actionChosen' && e.action === 'coup') motions.push({ id, playerId: e.actorId, kind: 'coup' });
     else if (e.type === 'blocked') ghost(id, e.blockerId, e.role);
     else if (e.type === 'exchangeDrew') stories[e.playerId] = []; // 只宣布、被抓到没换成的交换没有这个事件
   }

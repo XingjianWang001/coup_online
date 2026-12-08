@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, type DependencyList, type RefObject } from 'react';
 
-const EASE_OUT = 'cubic-bezier(0.16, 1, 0.3, 1)';
+export const EASE_OUT = 'cubic-bezier(0.16, 1, 0.3, 1)';
+export const EASE_IN = 'cubic-bezier(0.7, 0, 0.84, 0)';
 
 // 对质揭晓的串行步骤（毫秒）：悬念 → 快翻 → 判定停留 → 属实时证明牌飞走、新牌发回、停一下、淡出；不属实时牌缩回座位。
 // 服务器按 REVEAL_MS 顺延下一段计时，motion.test.ts 守着最长的那条路不超过它
@@ -13,6 +14,16 @@ export const REVEAL_STEPS_MS = {
   settle: 1000,
   fade: 300,
   shrink: 650,
+} as const;
+
+// 被政变者确认弃牌后的落印，串行（毫秒）：漆滴落到牌面 → 漆摊开 → 印落到漆上（溅金屑、整个界面震一下）→ 牌原地褪色 → 停住看印。
+// 服务器按 COUP_SEAL_MS 给选牌时限多留一段，motion.test.ts 守着这里不超过它
+export const SEAL_STEPS_MS = {
+  drop: 200,
+  spread: 280,
+  stamp: 110,
+  fade: 450,
+  hold: 500,
 } as const;
 
 /**

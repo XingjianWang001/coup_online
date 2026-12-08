@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Room, type RoomOptions } from './room.ts';
 import { challenge, chooseAction, forfeit, type GameEvent, type GameState, type Role } from '@coup/engine';
 import type { GameRepository } from './repository.ts';
-import type { Reaction } from '@coup/shared';
+import { COUP_GHOST_MS, COUP_SEAL_MS, type Reaction } from '@coup/shared';
 
 function makeRoom(options?: RoomOptions) {
   const repo = { save: vi.fn(), delete: vi.fn() } as unknown as GameRepository;
@@ -291,7 +291,7 @@ describe('Room 计时结束', () => {
     expect(room.getDeadlineMs()).toBe(60_000);
   });
 
-  it('金币达到 10 时自动政变并广播目标选择失去影响力的阶段', () => {
+  it('金币达到 10 时自动政变并广播目标选择失去影响力的阶段；被政变者的选牌时限比平时的 20 秒多出背后灵和落印的时长', () => {
     vi.useFakeTimers();
     const {
       room,
@@ -310,10 +310,10 @@ describe('Room 计时结束', () => {
     expect(onBroadcast).toHaveBeenCalledWith(room, expect.arrayContaining([
       expect.objectContaining({ type: 'actionChosen', actorId: alice.id, action: 'coup', targetId: bob.id }),
     ]));
-    expect(room.getDeadlineMs()).toBe(20_000);
+    expect(room.getDeadlineMs()).toBe(20_000 + COUP_GHOST_MS + COUP_SEAL_MS);
 
     // 超时默认选择：随机失去一张，回合推进
-    vi.advanceTimersByTime(20_000);
+    vi.advanceTimersByTime(20_000 + COUP_GHOST_MS + COUP_SEAL_MS);
     expect(room.game?.players.find((p) => p.id === bob.id)?.revealed).toHaveLength(1);
     expect(room.game?.currentPlayerId).toBe(bob.id);
   });
@@ -1051,6 +1051,17 @@ describe('Room 电脑出手', () => {
     expect(Math.max(...delays)).toBeLessThanOrEqual(6_000);
     expect(median(delays)).toBeLessThan(4_000);
     expect(Math.max(...delays)).toBeGreaterThan(4_000);
+  });
+
+  it('被政变的电脑玩家等发起者座位上的背后灵播完才弃牌', () => {
+    const { room, alice, computerId } = table({ computerDelayMs: () => 0 }, false);
+    const revealed = () => room.getPublicState()!.players.find((p) => p.id === computerId)!.revealed;
+    room.game!.players.find((p) => p.id === alice.id)!.coins = 7;
+    room.dispatch(alice.id, 'sock1', { type: 'chooseAction', action: 'coup', targetId: computerId });
+    vi.advanceTimersByTime(COUP_GHOST_MS - 1);
+    expect(revealed()).toHaveLength(0);
+    vi.advanceTimersByTime(1);
+    expect(revealed()).toHaveLength(1);
   });
 
   type Table = ReturnType<typeof table>;

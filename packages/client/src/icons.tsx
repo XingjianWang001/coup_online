@@ -73,6 +73,23 @@ export function RoleIcon({ role }: { role: Role }) {
   return <Glyph>{ROLE_GLYPHS[role]}</Glyph>;
 }
 
+// 纹章玫瑰（政变的标记）：单层五瓣、瓣间五片萼叶、实心花蕊。从零手写的几何，五份都由同一条路径旋转而来
+const PETALS = [0, 72, 144, 216, 288];
+
+export function RoseIcon() {
+  return (
+    <Glyph className="rose">
+      <g transform="translate(12 12)">
+        {PETALS.map((a) => <path key={a} className="f" transform={`rotate(${a + 36})`} d="M0 -11.8L0.9 -10.4L0 -9.3L-0.9 -10.4Z" />)}
+        {PETALS.map((a) => (
+          <path key={a} className="f" transform={`rotate(${a})`} d="M-1.7 -3.4L-4.4 -7.1C-5.3 -8.4 -4.7 -10.1 -2.9 -10.1C-1.9 -10.1 -0.9 -9.8 0 -9.3C0.9 -9.8 1.9 -10.1 2.9 -10.1C4.7 -10.1 5.3 -8.4 4.4 -7.1L1.7 -3.4Z" />
+        ))}
+        <circle className="f" r="2" />
+      </g>
+    </Glyph>
+  );
+}
+
 // 墙面暗花：5×5 个 80px 菱格一循环，每个整菱形中心一枚线描角色图标，按 (列 + 2×行) mod 5 轮换，
 // 任一图标周围 8 格都没有同一种。线描是大牌纹章的画法（.f 不填充、.d 当普通线）：实心剪影的墨量相差三倍，
 // 镂空又是用底色描的，铺到墙上会斑驳。金币图标的黄铜渐变也放在这个 svg 里（见 style.css）

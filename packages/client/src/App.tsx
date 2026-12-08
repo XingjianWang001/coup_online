@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { parseServerError, TUTORIAL_STEPS, VERSION_MISMATCH, type ActionType, type ServerError } from '@coup/shared';
+import { COUP_GHOST_MS, parseServerError, TUTORIAL_STEPS, VERSION_MISMATCH, type ActionType, type ServerError } from '@coup/shared';
 import { clearIdentity, clearRoomCode, connect, loadIdentity, loadRoomCode, onMessage, saveIdentity, saveRoomCode, send, type ServerMessage } from './socket.ts';
 import { estimateServerOffset } from './narration.ts';
 import { scheduleAutoDismiss, TRANSIENT_MS } from './transient.ts';
-import { clockPlaces, initialSession, lessonInStage, noticeHeld, openStages, rejoinIntent, sessionReducer } from './session.ts';
+import { clockPlaces, initialSession, lessonInStage, lossFromCoup, noticeHeld, openStages, rejoinIntent, sessionReducer } from './session.ts';
 import { loadCardStyle, persistCardStyle, preloadCardStyle, type CardStyle } from './cardStyle.ts';
 import { createMusic, finalDuel, loadMusicSettings, musicStateFor, persistMusicSettings, PIECE_NAMES, type MusicPiece, type MusicSettings } from './music.ts';
 import { loadLocale, localizeServerError, persistLocale, translate, type Locale } from './localization.ts';
@@ -153,6 +153,14 @@ export function App() {
   const closeShowcase = useCallback(() => dispatchSession({ type: 'closeShowcase' }), []);
   const finishShowdown = useCallback(() => dispatchSession({ type: 'closeShowdown' }), []);
   const finishMotion = useCallback((id: number) => dispatchSession({ type: 'motionDone', id }), []);
+  // 政变的背后灵按时长收掉，不等座位上的动画回调：发起者的座位中途卸载、页面在后台时动画播不完，
+  // 而被政变的人要等它收掉才看到选牌界面（session.ts 的 openStages）
+  const coupMotionId = motions.find((m) => m.kind === 'coup')?.id;
+  useEffect(() => {
+    if (coupMotionId === undefined) return;
+    const timeout = setTimeout(() => finishMotion(coupMotionId), COUP_GHOST_MS);
+    return () => clearTimeout(timeout);
+  }, [coupMotionId, finishMotion]);
 
   function changeLocale(nextLocale: Locale) {
     setLocale(nextLocale);
@@ -536,6 +544,7 @@ export function App() {
           clock={clock}
           onLose={(cardId) => send(socket, { type: 'resolveLoss', cardId })}
           lesson={lesson}
+          coup={lossFromCoup(publicState)}
         />
       )}
 
