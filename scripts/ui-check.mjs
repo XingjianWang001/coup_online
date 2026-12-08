@@ -87,7 +87,7 @@ async function startChrome() {
   chrome.stderr.on('data', chunk => { startupLog = (startupLog + chunk).slice(-4096); });
   // 端口 0 让 Chrome 自选端口，写在配置目录的 DevToolsActivePort 里
   let port;
-  const deadline = Date.now() + 30_000;
+  const deadline = Date.now() + 60_000; // CI 冷启动时 Chrome 曾近 30 秒才开始输出
   while (!port) {
     if (chrome.exitCode !== null || chrome.signalCode !== null) {
       throw new Error(`Chrome 启动时退出（${chrome.signalCode ?? chrome.exitCode}）\n${startupLog}`);
