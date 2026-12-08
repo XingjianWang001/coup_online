@@ -13,28 +13,28 @@
   "loops": {},
   "states": {
     "lobby": {
-      "band_a": 0.6624
+      "band_a": 0.662
     },
     "game": {
-      "band_b": 0.8058
+      "band_b": 0.8035
     },
     "last_influence": {
-      "band_b": 0.8058,
-      "golpes": 0.8058
+      "band_b": 0.8035,
+      "golpes": 0.8035
     },
     "tension": {
-      "band_b": 0.8265,
-      "golpes": 0.8265,
-      "tension": 0.8265
+      "band_b": 0.8256,
+      "golpes": 0.8256,
+      "tension": 0.8256
     },
     "sudden_death": {
-      "band_b": 0.7347,
-      "golpes": 0.7347,
-      "tension": 0.7347,
-      "tutti": 0.7347
+      "band_b": 0.7329,
+      "golpes": 0.7329,
+      "tension": 0.7329,
+      "tutti": 0.7329
     },
     "over": {
-      "band_a": 0.6624
+      "band_a": 0.662
     }
   },
   "priority": [
