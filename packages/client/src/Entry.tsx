@@ -177,11 +177,13 @@ export function EntryForm(props: {
   onCreate: () => void;
   onJoin: () => void;
   locale: Locale;
-  /** 加入链接带来的房间码：入口只给「加入这个房间」一条路，改为创建新房间收成一个文字按钮 */
+  /** 加入链接带来的房间码：入口只给「加入这个房间」一条路，外加一个回菜单的文字按钮。
+   *  回菜单时清掉房间码，再进多人就是普通入口，可以创建房间或另填房间码 */
   invite: string | null;
   onBack: () => void;
 }) {
-  const [invited, setInvited] = useState(() => props.invite?.length === 6 && props.roomCode === props.invite);
+  // 挂载时定下，之后不变：点返回清空房间码的那一下表单还在，不能先闪成普通入口
+  const [invited] = useState(() => props.invite?.length === 6 && props.roomCode === props.invite);
   const canCreate = isValidNickname(props.name);
   const invalid = !!props.name && !canCreate;
   // 开始填房间码，主按钮就换成「加入」：金色的那个按钮就是回车会做的事，房间码没填满时两边都不亮、回车也不做
@@ -207,7 +209,7 @@ export function EntryForm(props: {
           placeholder={translate(props.locale, 'nicknamePlaceholder')}
           aria-invalid={invalid || undefined}
           aria-describedby={invalid ? 'nickname-error' : undefined}
-          // 链接进来就把键盘交给昵称；改为创建新房间后表单重排、昵称框重新挂载，焦点也跟回来，不掉到 body
+          // 链接进来就把键盘交给昵称
           autoFocus={!!props.invite}
           enterKeyHint="go"
         />
@@ -227,10 +229,10 @@ export function EntryForm(props: {
           className="entry-switch"
           onClick={() => {
             props.setRoomCode('');
-            setInvited(false);
+            props.onBack();
           }}
         >
-          {translate(props.locale, 'createInstead')}
+          {translate(props.locale, 'back')}
         </button>
       </div>
     );
