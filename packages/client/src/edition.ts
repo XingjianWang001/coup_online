@@ -21,26 +21,26 @@ interface ToySdk {
   getUserProfile(): Promise<{ nickname?: unknown }>;
   share(req: { path: string }): Promise<void>;
   // 一挂上就先收到一次当前状态，之后变了才再收到
-  onContainerChange(listener: (state: { safeArea: Record<'top' | 'bottom', number> }) => void): () => void;
+  onContainerChange(listener: (state: { safeArea: Record<(typeof SIDES)[number], number> }) => void): () => void;
 }
+const SIDES = ['top', 'right', 'bottom', 'left'] as const;
 declare global {
   interface Window {
     toy?: ToySdk;
   }
 }
 
-// B站 App 里 Toy 铺满全屏，状态栏、右上角的胶囊按钮和底部的条压在页面上。要让开多少听平台的（胶囊已经算在 top 里），
-// 写成 style.css 里的 --toy-safe-top / --toy-safe-bottom；旋转、切沉浸时平台会再通知。只有 App 里支持，别处什么都不做。
-// 顶上要让开时再标一个 data-toy-capsule：房间里的页头据此挪到胶囊左边（style.css）
-// ponytail: 只管上下：这个游戏竖着玩，横屏时左右的让位没做
+// B站 App 里 Toy 铺满全屏，状态栏、右上角的胶囊按钮和底部的条压在页面上。四边各要让开多少听平台的（胶囊已经算在 top 里），
+// 写成 style.css 里的 --toy-safe-*；旋转、切沉浸时平台会再通知。平台说 App 里不要拿 env(safe-area-inset-*) 估，
+// 所以同时标上 data-toy-app，样式据此把 env 那一份归零。只有 App 里支持，别处什么都不做
 export async function followToySafeArea(sdk: ToySdk | undefined, root: Pick<HTMLElement, 'style' | 'toggleAttribute'> = document.documentElement): Promise<void> {
   try {
     if (!sdk || !(await sdk.isSupport('onContainerChange'))) return;
     sdk.onContainerChange(({ safeArea }) => {
-      for (const side of ['top', 'bottom'] as const) {
+      root.toggleAttribute('data-toy-app', true);
+      for (const side of SIDES) {
         if (Number.isFinite(safeArea?.[side])) root.style.setProperty(`--toy-safe-${side}`, `${Math.max(0, safeArea[side])}px`);
       }
-      root.toggleAttribute('data-toy-capsule', safeArea?.top > 0);
     });
   } catch {
     // 让不开就照普通页面排
@@ -63,10 +63,11 @@ export async function toyShare(sdk: ToySdk | undefined): Promise<((roomCode: str
 export const randomNickname = () => `玩家${Math.floor(1000 + Math.random() * 9000)}`;
 
 // 玩家的 B站 昵称，收成合法昵称。SDK 不在（浏览器里直接打开）、不支持、玩家拒绝授权、昵称收不成，都是 null。
-// getUserProfile 要在玩家的点击里调，所以放在点「创建房间」「加入房间」的时候
-export async function toyNickname(sdk: ToySdk | undefined): Promise<string | null> {
+// 平台要求第一次取昵称由玩家的操作触发，所以在点「创建房间」「加入房间」的时候取；能不能取（supported）要在页面打开时
+// 就问好传进来：点击之后再去问一趟，等回来可能已经不算玩家的操作了
+export async function toyNickname(sdk: ToySdk | undefined, supported: Promise<boolean>): Promise<string | null> {
   try {
-    if (!sdk || !(await sdk.isSupport('getUserProfile'))) return null;
+    if (!sdk || !(await supported)) return null;
     return clampNickname((await sdk.getUserProfile()).nickname);
   } catch {
     return null;

@@ -55,8 +55,11 @@ const OUTDATED: TransientErrorState = { id: -1, error: { notice: TOY ? 'updating
 let pendingLinkRoom = LINK_ROOM;
 // 座位被其他标签页接管后，本标签页断线重连不再自动加入，直到用户在这里重新进房。
 let replaced = false;
-// Toy 版嵌在 B站 的页面里时，跟着平台让开状态栏和胶囊按钮；只挂一次，和页面同寿
-if (TOY && window.parent !== window) void followToySafeArea(window.toy);
+// Toy 版嵌在 B站 的页面里时（没被嵌进去就不问 SDK：它要等 10 秒握手超时才报错），跟着平台让开状态栏和胶囊按钮，只挂一次，和页面同寿；
+// 能不能取昵称也在这时问好，见 toyNickname
+const IN_TOY = TOY && window.parent !== window;
+if (IN_TOY) void followToySafeArea(window.toy);
+const TOY_PROFILE: Promise<boolean> = (IN_TOY && window.toy?.isSupport('getUserProfile').catch(() => false)) || Promise.resolve(false);
 // 整个页面一份背景音乐；放在模块里，开发模式下 StrictMode 重复挂载也不会建出第二份
 const music = createMusic();
 
@@ -349,8 +352,7 @@ export function App() {
 
   // 上桌用的名字。Toy 版（ADR 0019）在这时取 B站 昵称，取不到就用系统给的那个；之后重连、再进房都沿用
   async function tableName(): Promise<string> {
-    // 没被嵌进 B站 的页面（浏览器里直接打开包）就不问 SDK：它要等 10 秒握手超时才报错
-    const taken = (TOY && window.parent !== window && (await toyNickname(window.toy))) || name;
+    const taken = (IN_TOY && (await toyNickname(window.toy, TOY_PROFILE))) || name;
     setName(taken);
     nameRef.current = taken; // joined 回来时按它存身份，等不到下一次渲染
     return taken;
