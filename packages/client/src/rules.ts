@@ -72,7 +72,7 @@ const KEYBOARD: Record<Locale, RuleSection> = {
   'zh-CN': {
     id: 'keyboard',
     title: '键盘快捷键',
-    body: '用电脑键盘时，控制区里的按钮都能按键代替点击；对话框开着时不响应。行动的键也写在悬浮气泡里，不想用可以在设置里关掉。',
+    body: '在设置里打开后，控制区里的按钮都能用电脑键盘按键代替点击；对话框开着时不响应。行动的键也写在悬浮气泡里。',
     onlineOnly: true,
     items: [
       `选行动：${ACTIONS.map((a) => `${ACTION_NAMES['zh-CN'][a.type]} ${ACTION_KEYS[a.type]}`).join('、')}。`,
@@ -84,7 +84,7 @@ const KEYBOARD: Record<Locale, RuleSection> = {
   en: {
     id: 'keyboard',
     title: 'Keyboard shortcuts',
-    body: 'With a keyboard, every button in the Controls has a key that presses it. Keys do nothing while a dialog is open. Hover an Action to see its key, and turn shortcuts off in Settings if you prefer.',
+    body: 'Turn shortcuts on in Settings and every button in the Controls gets a key that presses it. Keys do nothing while a dialog is open. Hover an Action to see its key.',
     onlineOnly: true,
     items: [
       `Actions: ${ACTIONS.map((a) => `${ACTION_NAMES.en[a.type]} ${ACTION_KEYS[a.type]}`).join(', ')}.`,

@@ -19,16 +19,16 @@ export function shortcutOf(event: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaK
   return /^[a-z0-9]$/i.test(event.key) ? event.key.toUpperCase() : null;
 }
 
-// 设置里的开关，默认开。只有电脑上（能悬浮的精确指针）设置里才有这一项：手机和 B站 App 里没有键盘，给个开关也没用
+// 设置里的开关，默认关：没打开过的人不会因为误按一个字母就行动了。只有电脑上（能悬浮的精确指针）设置里才有这一项：手机和 B站 App 里没有键盘，给个开关也没用
 const SHORTCUTS_KEY = 'coup.shortcuts';
 
 export const hasKeyboard = () => matchMedia('(hover: hover) and (pointer: fine)').matches;
 
 export function loadShortcuts(storage: Pick<Storage, 'getItem'> | null): boolean {
   try {
-    return storage?.getItem(SHORTCUTS_KEY) !== 'off';
+    return storage?.getItem(SHORTCUTS_KEY) === 'on';
   } catch {
-    return true;
+    return false;
   }
 }
 

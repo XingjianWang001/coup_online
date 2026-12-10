@@ -1,5 +1,5 @@
 // ui-check 场景：键盘快捷键。机器人 Bot 建房，真人 Me（页面）加入，Me 先手。全程 Me 只按键，不点按钮。
-// 大厅里先看设置：「键盘」一栏的「快捷键」默认勾上；「在规则中查看快捷键」打开规则中心并滚到快捷键一节；然后关掉快捷键。
+// 大厅里先看设置：「键盘」一栏的「快捷键」默认不勾；旁边的问号打开规则中心并滚到快捷键一节。
 // 开局后 Me 按 I 没反应、气泡里没有键帽；回设置打开快捷键，接着：
 // Me：S 选偷窃、Esc 取消、再 S、1 偷 Bot；Bot 放过。Bot 诈称公爵征税，Me 按 C 质疑，Bot 翻出队长，质疑成功。
 // Me 收入（I）；Bot 偷 Me，Me 按 P 不质疑，再按 A 用大使阻挡。
@@ -31,9 +31,10 @@ export default async function keyboardScenario(ui) {
     await ui.key(key);
   };
 
-  const settingsShortcuts = (on) => ui.evaluate(`(() => {
+  // on 为 null 时只读不改
+  const settingsShortcuts = (on = null) => ui.evaluate(`(() => {
     const box = [...document.querySelectorAll('.settings-panel input[type=checkbox]')].find((i) => /^(快捷键|Shortcuts)$/.test(i.closest('label').textContent.trim()));
-    if (box && box.checked !== ${on}) box.click();
+    if (box && ${on} !== null && box.checked !== ${on}) box.click();
     return box ? box.checked : null;
   })()`);
   const openSettings = async () => {
@@ -48,13 +49,14 @@ export default async function keyboardScenario(ui) {
   const { roomCode } = await bot.next('joined');
   await ui.joinAs('Me', roomCode);
 
-  // 设置：快捷键默认开，入口直达规则中心的快捷键一节，然后关掉
+  // 设置：快捷键默认关，问号直达规则中心的快捷键一节
   await openSettings();
   await ui.evaluate(`document.querySelector('.settings-panel fieldset:last-of-type').scrollIntoView({ block: 'end' })`);
   await ui.shot('settings-keyboard');
-  const initially = await settingsShortcuts(true);
+  const initially = await settingsShortcuts();
   if (initially === null) return console.log('设置里没有快捷键（dev），只截设置那张');
-  await ui.click('^(在规则中查看快捷键|See the keys in the Rules)$', '.settings-panel');
+  assert(initially === false, '快捷键应默认关');
+  await ui.evaluate(`document.querySelector('.shortcut-options button').click()`);
   await ui.waitFor('.rules');
   await sleep(500);
   const inView = await ui.evaluate(`(() => { const body = document.querySelector('.rules-body').getBoundingClientRect(); const h = document.querySelector('#rule-keyboard').getBoundingClientRect(); return h.top >= body.top - 1 && h.bottom <= body.bottom; })()`);
@@ -62,7 +64,6 @@ export default async function keyboardScenario(ui) {
   await ui.shot('settings-to-rules');
   await closeRules();
   await until('规则中心关上', async () => !(await ui.evaluate(`!!document.querySelector('.rules')`)));
-  assert((await settingsShortcuts(false)) === false, '快捷键应能关掉');
   await closeSettings();
 
   bot.intent({ type: 'startGame' });

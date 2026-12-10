@@ -3,7 +3,7 @@ import { actionName, coinLegend, roleDescription, roleName, ROLES, rulesFor, typ
 import { useModalDialog } from './dialog.ts';
 import { CARD_STYLES, type CardStyle } from './cardStyle.ts';
 import { LANGUAGE_OPTIONS, translate, type Locale } from './localization.ts';
-import { CoinIcon, RoleIcon, SpeakerIcon } from './icons.tsx';
+import { CoinIcon, HelpIcon, RoleIcon, SpeakerIcon } from './icons.tsx';
 import { MUSIC_PIECES, PIECE_NAMES, slideVolume, type MusicSettings } from './music.ts';
 import { SERVER, TOY } from './edition.ts';
 
@@ -233,11 +233,15 @@ function SettingsOptions(props: SettingsProps) {
       {props.shortcuts !== undefined && (
         <fieldset className="language-settings">
           <legend>{translate(props.locale, 'keyboard')}</legend>
-          <label className="language-option">
-            <input type="checkbox" checked={props.shortcuts} onChange={(event) => props.onShortcutsChange(event.currentTarget.checked)} />
-            <span>{translate(props.locale, 'shortcuts')}</span>
-          </label>
-          <button type="button" className="settings-link" onClick={props.onShowShortcuts}>{translate(props.locale, 'shortcutsInRules')}</button>
+          <div className="shortcut-options">
+            <label className="language-option">
+              <input type="checkbox" checked={props.shortcuts} onChange={(event) => props.onShortcutsChange(event.currentTarget.checked)} />
+              <span>{translate(props.locale, 'shortcuts')}</span>
+            </label>
+            <button type="button" className="ghost icon-button" aria-label={translate(props.locale, 'shortcutsInRules')} title={translate(props.locale, 'shortcutsInRules')} onClick={props.onShowShortcuts}>
+              <HelpIcon />
+            </button>
+          </div>
         </fieldset>
       )}
     </>

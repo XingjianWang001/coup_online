@@ -1904,23 +1904,15 @@ button.reaction-toggle {
   width: min(440px, 100%);
 }
 
-/* 设置里通往规则中心的入口：退成一行文字按钮（同入口的 .entry-switch），不和开关争 */
-.settings-panel button.settings-link {
-  justify-self: start;
-  padding: 0;
-  min-height: 32px;
-  background: none;
-  border-color: transparent;
-  color: var(--text-2);
-  font-size: 14px;
+/* 快捷键开关占满一行，右边是去规则中心看键位的问号 */
+.shortcut-options {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
 }
 
-@media (hover: hover) {
-  .settings-panel button.settings-link:hover {
-    color: var(--text);
-    text-decoration: underline;
-    text-underline-offset: 3px;
-  }
+.shortcut-options .language-option {
+  flex: 1;
 }
 
 .panel-heading {

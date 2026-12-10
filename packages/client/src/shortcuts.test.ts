@@ -27,9 +27,9 @@ describe('键盘快捷键', () => {
 });
 
 describe('快捷键的设置', () => {
-  it('默认开，存了 off 才关；读不了存储也当开', () => {
-    expect(loadShortcuts(null)).toBe(true);
-    expect(loadShortcuts({ getItem: () => 'off' })).toBe(false);
-    expect(loadShortcuts({ getItem: () => { throw new Error('blocked'); } })).toBe(true);
+  it('默认关，存了 on 才开；读不了存储也当关', () => {
+    expect(loadShortcuts(null)).toBe(false);
+    expect(loadShortcuts({ getItem: () => 'on' })).toBe(true);
+    expect(loadShortcuts({ getItem: () => { throw new Error('blocked'); } })).toBe(false);
   });
 });
