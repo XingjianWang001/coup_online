@@ -740,13 +740,6 @@ input:focus-visible {
   margin: 0 0 var(--sp-6);
 }
 
-/* 公开房间的说明：跟在房间码（房主还有加入链接）后面，和它们一样是灰字的附注 */
-.quick-join-note {
-  margin: 0 0 var(--sp-4);
-  font-size: 14px;
-  color: var(--text-2);
-}
-
 .invite-label {
   font-size: 14px;
   color: var(--text-2);

@@ -204,8 +204,7 @@ export function parseServerError(value: unknown): ServerError {
 // 服务器 → 客户端 的消息
 export type ServerMessage =
   // solo：单人模式的房间（ADR 0017），客户端不显示房间码和加入链接
-  // quickJoin：公开房间（快速加入的人会进来），不是时不带
-  | { type: 'joined'; roomCode: string; playerId: string; secret: string; players: LobbyPlayer[]; hostId: string; tunnelUrl?: string; canStartTunnel: boolean; gameNumber: number; solo: boolean; quickJoin?: true }
+  | { type: 'joined'; roomCode: string; playerId: string; secret: string; players: LobbyPlayer[]; hostId: string; tunnelUrl?: string; canStartTunnel: boolean; gameNumber: number; solo: boolean }
   | { type: 'tunnelUrl'; url: string | null } // null：隧道已断开，之前的链接失效
   | { type: 'lobby'; players: LobbyPlayer[]; hostId: string }
   // gameNumber：房间里第几局（尚未开局为 0），重连时据此判断离线期间是否已换了一局

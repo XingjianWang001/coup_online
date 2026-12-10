@@ -625,7 +625,6 @@ export function App() {
         <RoomView
           roomCode={joined}
           solo={solo}
-          quickJoin={session.quickJoin}
           lesson={lesson}
           lessonInStage={lessonInStage(stages)}
           hostId={hostId}

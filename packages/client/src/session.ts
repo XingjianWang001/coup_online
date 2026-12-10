@@ -67,7 +67,6 @@ export interface Session {
   canStartTunnel: boolean;
   tunnelLoading: boolean;
   solo: boolean; // 单人模式（ADR 0017）：不显示房间码和加入链接；教程也是
-  quickJoin: boolean; // 公开房间：快速加入的人会进来
   tutorialStep: number | null; // 教程（ADR 0018）停在剧本第几步，教程外为 null；随手牌一起到
   // 「继续」已在这一步按过，等下一步到来（服务器不回执）。断线时按下的被 send 丢弃，所以每次（重新）进房都清掉
   continuedStep: number | null;
@@ -104,7 +103,6 @@ export const initialSession: Session = {
   canStartTunnel: false,
   tunnelLoading: false,
   solo: false,
-  quickJoin: false,
   tutorialStep: null,
   continuedStep: null,
   gameNumber: 0,
@@ -152,7 +150,6 @@ export function reduceSession(s: Session, msg: ServerMessage, now: number): Sess
         tunnelUrl: msg.tunnelUrl ?? null,
         canStartTunnel: msg.canStartTunnel,
         solo: msg.solo,
-        quickJoin: msg.quickJoin ?? false,
       };
     case 'lobby':
       // 服务器只在大厅阶段发送 lobby：再来一局后清掉上一局的牌桌。
