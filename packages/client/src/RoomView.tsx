@@ -12,6 +12,7 @@ import { localizeCoinCount, localizeNotice, translate, type Locale } from './loc
 import { DecisionTimer, type Clock } from './clock.tsx';
 import { AddComputerIcon, CoinIcon, ComputerBadge, CrownIcon, Glyph, OfflineBadge, RoleIcon, RoseIcon } from './icons.tsx';
 import { ReactionTray } from './ReactionTray.tsx';
+import { PosterDialog } from './poster.tsx';
 
 const CONTROLS_ARM_MS = 500; // 控制区换内容后多久才收输入，见 GameBoard 的 armedKey
 
@@ -185,6 +186,7 @@ export function RoomView(props: RoomViewProps) {
   return (
     <GameBoard
       state={publicState}
+      solo={props.solo}
       hand={props.hand}
       me={me}
       hostId={props.hostId}
@@ -468,6 +470,7 @@ const TARGETED_PHASES: ReadonlySet<PublicState['phase']> = new Set(['awaitingCha
 
 function GameBoard(props: {
   state: PublicState;
+  solo: boolean;
   hand: Card[];
   me: string | undefined;
   hostId: string;
@@ -519,6 +522,8 @@ function GameBoard(props: {
   // 赛后揭晓：获胜者点暗牌向所有人翻开。教程终局只有「返回菜单」
   const canPostGameReveal = !tutorial && state.phase === 'gameOver' && !!me && state.winnerId === me;
   const postGameRevealLeft = canPostGameReveal && (myView?.postGameRevealed.length ?? 0) < props.hand.length;
+  // 战绩图：和赛后揭晓一样只给获胜者，教程没有
+  const [posterOpen, setPosterOpen] = useState(false);
   const amExchanging = state.phase === 'choosingExchange' && pending?.actorId === me;
   // 牌局结束后，或真人玩家都已出局（只剩电脑在打）时，房主可以再来一局；旁观的其他真人照常旁观，不提示等房主
   const rematchOpen = state.phase === 'gameOver' || !state.players.some((p) => p.alive && !props.computers.has(p.id));
@@ -784,9 +789,17 @@ function GameBoard(props: {
           <div className="waiting">{translate(props.locale, 'waitingForRematch', { name: nameOf(state, props.hostId) })}</div>
         )}
 
+        {canPostGameReveal && (
+          <button className="ghost" onClick={() => setPosterOpen(true)}>{translate(props.locale, 'posterOpen')}</button>
+        )}
+
         {waiting && <div className="waiting decision-heading"><span>{waiting}</span>{timer}</div>}
       </div>
       </div>
+
+        {posterOpen && canPostGameReveal && (
+          <PosterDialog state={state} computers={props.computers} solo={props.solo} locale={props.locale} onClose={() => setPosterOpen(false)} />
+        )}
 
         {/* 教程不教表态，也不让电脑的表态被误读成规则信号 */}
         {!tutorial && <ReactionTray state={state} me={me} locale={props.locale} onReact={(reaction) => props.onIntent({ type: 'react', reaction })} />}

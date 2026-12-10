@@ -3,8 +3,8 @@ import type { Role, Strength } from '@coup/shared';
 import { roleName, ROLES } from './rules.ts';
 import { translate, type Locale } from './localization.ts';
 
-// 角色图标：24 格几何，.f 为实心块，.d 为镂空细节（见 Glyph）
-const ROLE_GLYPHS: Record<Role, ReactNode> = {
+// 角色图标：24 格几何，.f 为实心块，.d 为镂空细节（见 Glyph）。战绩图（poster.tsx）也画它
+export const ROLE_GLYPHS: Record<Role, ReactNode> = {
   // 权杖
   duke: (
     <>
@@ -214,17 +214,21 @@ export function AddComputerIcon() {
   );
 }
 
-// 皇冠：下移 1.5 使视觉居中
+// 皇冠：下移 1.5 使视觉居中。战绩图也画它
+export const CROWN_GLYPH = (
+  <g transform="translate(0 1.5)">
+    <path className="f" d="M4.5 18.5 L3 8 L8.5 12 L12 5 L15.5 12 L21 8 L19.5 18.5 Z" />
+    <circle className="f" cx="3" cy="7" r="1.6" />
+    <circle className="f" cx="12" cy="4" r="1.6" />
+    <circle className="f" cx="21" cy="7" r="1.6" />
+    <line className="d" x1="6.5" y1="15.5" x2="17.5" y2="15.5" />
+  </g>
+);
+
 export function CrownIcon() {
   return (
     <Glyph size={22} className="inline-icon">
-      <g transform="translate(0 1.5)">
-        <path className="f" d="M4.5 18.5 L3 8 L8.5 12 L12 5 L15.5 12 L21 8 L19.5 18.5 Z" />
-        <circle className="f" cx="3" cy="7" r="1.6" />
-        <circle className="f" cx="12" cy="4" r="1.6" />
-        <circle className="f" cx="21" cy="7" r="1.6" />
-        <line className="d" x1="6.5" y1="15.5" x2="17.5" y2="15.5" />
-      </g>
+      {CROWN_GLYPH}
     </Glyph>
   );
 }

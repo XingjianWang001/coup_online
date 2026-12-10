@@ -20,6 +20,9 @@ interface ToySdk {
   isSupport(ability: string): Promise<boolean>;
   getUserProfile(): Promise<{ nickname?: unknown }>;
   share(req: { path: string }): Promise<void>;
+  // 图片可以是 data:image/png;base64,… 整串。分享上限 2 MB，存相册 5 MB。可选只为测试的桩少写两个方法：真 SDK 都有，能不能用看 isSupport
+  sharePicture?(req: { base64Data: string }): Promise<void>;
+  saveImageToAlbum?(req: { base64Data: string; hintMsg?: string }): Promise<{ localPath: string }>;
   // 一挂上就先收到一次当前状态，之后变了才再收到
   onContainerChange(listener: (state: { safeArea: Record<(typeof SIDES)[number], number> }) => void): () => void;
 }
@@ -56,6 +59,21 @@ export async function toyShare(sdk: ToySdk | undefined): Promise<((roomCode: str
     return (roomCode) => void sdk.share({ path: `index.html?room=${roomCode}` }).catch(() => {});
   } catch {
     return null;
+  }
+}
+
+// 战绩图（CONTEXT.md）在 B站 App 里的去处：分享图片本身、存进相册。只有 App 里支持；浏览器里两样都没有，战绩图就只能下载
+export async function toyPicture(sdk: ToySdk | undefined): Promise<{ share?: (image: string) => Promise<void>; save?: (image: string) => Promise<void> }> {
+  try {
+    if (!sdk) return {};
+    const { sharePicture, saveImageToAlbum } = sdk;
+    const [share, save] = await Promise.all([sdk.isSupport('sharePicture'), sdk.isSupport('saveImageToAlbum')]);
+    return {
+      ...(share && sharePicture && { share: (image: string) => sharePicture.call(sdk, { base64Data: image }) }),
+      ...(save && saveImageToAlbum && { save: async (image: string) => void (await saveImageToAlbum.call(sdk, { base64Data: image, hintMsg: '保存战绩图需要相册权限' })) }),
+    };
+  } catch {
+    return {};
   }
 }
 

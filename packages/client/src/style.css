@@ -1879,6 +1879,44 @@ button.reaction-toggle {
   width: min(440px, 100%);
 }
 
+/* 战绩图：预览按面板宽度缩放，太高时按视口高度收；PNG 画好后叠在同一格里换下 SVG（长按能存） */
+.poster-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  width: min(480px, 100%);
+}
+
+.poster-frame {
+  display: grid;
+}
+
+.poster-frame > * {
+  grid-area: 1 / 1;
+  width: 100%;
+  height: auto;
+  max-height: 60dvh;
+  object-fit: contain;
+  border-radius: var(--r-md);
+}
+
+.poster-frame:has(img) > svg {
+  visibility: hidden;
+}
+
+.poster-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+.poster-status {
+  min-height: 1.4em;
+  margin: 0;
+  color: var(--text-2);
+  font-size: 14px;
+}
+
 .panel-heading {
   display: flex;
   align-items: center;
