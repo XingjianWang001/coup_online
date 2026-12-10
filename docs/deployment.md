@@ -136,7 +136,7 @@ toy create packages/client/dist-toy --title 政变前夜 --slug court-eve --cate
 
 不带 `--yes` 时，它先上传并给出预览链接，再问是否提交审核。网页发布台要上传 zip，`index.html` 要在 zip 的最外层。Windows PowerShell 5.1 的 `Compress-Archive` 用反斜杠写路径，解开后可能认不出 `assets` 文件夹。改用系统自带的 `tar`，在 `dist-toy` 里把顶层的文件和文件夹逐个列出：`tar -a -c -f ..\court-eve.zip index.html assets fonts beian-police.png`。slug 发布后不能改。
 
-**预览页测不了两样东西**：预览地址 `/toy/preview/...` 上，SDK 把「分享」判为不支持，所以大厅里没有「分享」按钮。昵称要凭 Toy 的编号向平台请求，还没建 Toy 时请求不了，所以座位上显示系统给的「玩家NNNN」。这两项要在「链接访问」版过审后，用 `https://www.bilibili.com/toy/court-eve/index.html` 在 B站 App 里测：建房时应先弹出昵称授权窗口，大厅里「复制」旁边有「分享」。都正常后再转公开：`toy update <id> --visibility public`，这一步也要审核。
+**预览页测不了三样东西**：预览地址 `/toy/preview/...` 上，SDK 把「分享」和二维码判为不支持，所以大厅里没有「分享」按钮，房间码旁边也没有二维码按钮。昵称要凭 Toy 的编号向平台请求，还没建 Toy 时请求不了，所以座位上显示系统给的「玩家NNNN」。这几项要在「链接访问」版过审后，用 `https://www.bilibili.com/toy/court-eve/index.html` 在 B站 App 里测：建房时应先弹出昵称授权窗口，大厅里「复制」旁边有「分享」，房间码旁边的二维码按钮打开的码用另一台手机的 B站 App 扫了能进这个房间。都正常后再转公开：`toy update <id> --visibility public`，这一步也要审核。
 
 **更新**：`toy mylist` 查 Toy 的 `id`，然后：
 

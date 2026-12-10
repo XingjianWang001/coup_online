@@ -82,6 +82,11 @@ const english = {
   copyFailed: 'Copy failed',
   copy: 'Copy',
   share: 'Share',
+  qrCode: 'QR code',
+  qrCodeTitle: 'Scan to join',
+  qrCodeLoading: 'Generating the QR code',
+  qrCodeFailed: 'The QR code could not be generated. Please try again later.',
+  qrCodeHint: 'Scan it with the Bilibili app to join Room {code}.',
   tunnelStarting: 'Starting tunnel',
   generateInviteLink: 'Generate invite link',
   playersCount: 'Players {count}/{maximum}',
@@ -286,6 +291,11 @@ const simplifiedChinese = {
   copyFailed: '复制失败',
   copy: '复制',
   share: '分享',
+  qrCode: '二维码',
+  qrCodeTitle: '扫码加入',
+  qrCodeLoading: '正在生成二维码',
+  qrCodeFailed: '二维码生成失败，请稍后重试。',
+  qrCodeHint: '用 B站 App 扫一扫，进入房间 {code}',
   tunnelStarting: '正在启动隧道',
   generateInviteLink: '生成加入链接',
   playersCount: '玩家 {count}/{maximum}',
@@ -431,6 +441,7 @@ interface MessageValues {
   musicLoading: { piece: string };
   musicLoadFailed: { piece: string };
   playersCount: { count: number; maximum: number };
+  qrCodeHint: { code: string };
   waitingForStart: { name: string };
   errorMinimumPlayers: { minimum: number };
   removeComputer: { name: string };
