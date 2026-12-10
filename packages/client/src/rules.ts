@@ -1,6 +1,7 @@
 import { ACTION_CLAIM, ACTION_TIMEOUT_MS, ASSASSINATE_COST, COUP_COST, DISCONNECT_GRACE_MS, needsTarget, ROLE_ORDER, STEAL_AMOUNT, WINDOW_TIMEOUT_MS } from '@coup/shared';
 import type { ActionType, Role, TutorialStepId } from '@coup/shared';
 import type { Locale } from './localization.ts';
+import { ACTION_KEYS, BLOCK_KEYS, CHALLENGE_KEY, PASS_KEY, REMATCH_KEY } from './shortcuts.ts';
 
 export const ROLES = ROLE_ORDER;
 
@@ -66,6 +67,34 @@ export interface RuleSection {
   onlineOnly?: boolean;
 }
 
+// 键盘快捷键（CONTEXT.md）：键从 shortcuts.ts 取，改键这里跟着变。简要和完整规则里是同一节
+const KEYBOARD: Record<Locale, RuleSection> = {
+  'zh-CN': {
+    id: 'keyboard',
+    title: '键盘快捷键',
+    body: '在设置里打开后，控制区里的按钮都能用电脑键盘按键代替点击；对话框开着时不响应。行动的键也写在悬浮气泡里。',
+    onlineOnly: true,
+    items: [
+      `选行动：${ACTIONS.map((a) => `${ACTION_NAMES['zh-CN'][a.type]} ${ACTION_KEYS[a.type]}`).join('、')}。`,
+      '选目标：按目标按钮的先后按 1 到 5；Esc 取消。',
+      `问询窗口：质疑 ${CHALLENGE_KEY}；用${(['duke', 'captain', 'ambassador', 'contessa'] as const).map((r) => `${ROLE_NAMES['zh-CN'][r]} ${BLOCK_KEYS[r]}`).join('、')} 阻挡；不质疑、不阻挡都是 ${PASS_KEY}。`,
+      `牌局结束后，房主按 ${REMATCH_KEY} 再来一局。`,
+    ],
+  },
+  en: {
+    id: 'keyboard',
+    title: 'Keyboard shortcuts',
+    body: 'Turn shortcuts on in Settings and every button in the Controls gets a key that presses it. Keys do nothing while a dialog is open. Hover an Action to see its key.',
+    onlineOnly: true,
+    items: [
+      `Actions: ${ACTIONS.map((a) => `${ACTION_NAMES.en[a.type]} ${ACTION_KEYS[a.type]}`).join(', ')}.`,
+      'Targets: 1 to 5 in the order the target buttons appear; Esc cancels.',
+      `Interrogation Windows: Challenge ${CHALLENGE_KEY}; block with ${(['duke', 'captain', 'ambassador', 'contessa'] as const).map((r) => `${ROLE_NAMES.en[r]} ${BLOCK_KEYS[r]}`).join(', ')}; ${PASS_KEY} declines to challenge or block.`,
+      `After a Game, the Host presses ${REMATCH_KEY} for a Rematch.`,
+    ],
+  },
+};
+
 const RULES: Record<Locale, Record<RuleLevel, readonly RuleSection[]>> = {
   'zh-CN': {
     quick: [
@@ -91,6 +120,7 @@ const RULES: Record<Locale, Record<RuleLevel, readonly RuleSection[]>> = {
       { id: 'blocks', title: '阻挡', body: '公爵阻挡外援；女伯爵阻挡对自己的暗杀；队长或大使阻挡对自己的偷窃。阻挡也是可被质疑的声称。' },
       { id: 'mandatory-coup', title: '十金币规则', body: '回合开始时若有 10 枚或更多金币，该回合必须发动政变。' },
       { id: 'online-play', title: '线上牌局', body: '行动与问询窗口有倒计时；超时会自动选择行动或放弃回应。短暂断线可凭本机身份重连，超过宽限时间或主动离开牌局会弃权。', onlineOnly: true },
+      KEYBOARD['zh-CN'],
     ],
     full: [
       { id: 'setup', title: '准备', body: '五种角色各有 3 张牌。洗牌后每人获得 2 张暗牌和 2 枚金币，其余牌组成牌堆。确定一名起始玩家；标准两人局中，起始玩家以 1 枚金币开局，另一位玩家仍以 2 枚金币开局。' },
@@ -142,6 +172,7 @@ const RULES: Record<Locale, Record<RuleLevel, readonly RuleSection[]>> = {
           '宽限期内未重连会自动弃权；牌局中主动离开也会立即弃权。弃权会公开全部剩余暗牌并淘汰该玩家；该玩家尚未结算的声称与行动作废，其他玩家已欠下的失去影响力照常结算。',
         ],
       },
+      KEYBOARD['zh-CN'],
     ],
   },
   en: {
@@ -168,6 +199,7 @@ const RULES: Record<Locale, Record<RuleLevel, readonly RuleSection[]>> = {
       { id: 'blocks', title: 'Blocks', body: 'Duke Blocks Foreign Aid; Contessa Blocks an Assassination against herself; Captain or Ambassador Blocks a Steal against themselves. A Block is a Claim and may be Challenged.' },
       { id: 'mandatory-coup', title: 'The ten-coin rule', body: 'If you start your turn with 10 or more coins, you must Coup that turn.' },
       { id: 'online-play', title: 'Online play', body: 'Actions and Interrogation Windows use timers; a timeout automatically chooses an Action or passes. A short disconnect can reconnect with the identity stored on that device. Leaving a Game or exceeding the grace period causes a Forfeit.', onlineOnly: true },
+      KEYBOARD.en,
     ],
     full: [
       { id: 'setup', title: 'Setup', body: 'The Deck, called the Court deck in the tabletop rulebook, holds 3 copies of each of the five Roles, the rulebook’s characters. Shuffle it, deal 2 face-down Hidden Cards and 2 coins to every player, and leave the rest as the Deck. Choose a starting player. In the standard two-player game, the starting player begins with 1 coin while the other player still begins with 2.' },
@@ -219,6 +251,7 @@ const RULES: Record<Locale, Record<RuleLevel, readonly RuleSection[]>> = {
           'Failing to reconnect within the grace period causes an automatic Forfeit. Leaving during a Game Forfeits immediately. A Forfeit reveals all remaining Hidden Cards and eliminates that Player; that Player\'s unresolved Claims and Actions are void, while Influence other Players already owe is still lost.',
         ],
       },
+      KEYBOARD.en,
     ],
   },
 };

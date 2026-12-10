@@ -6,6 +6,7 @@ import { awaitingMe, estimateServerOffset } from './narration.ts';
 import { scheduleAutoDismiss, TRANSIENT_MS } from './transient.ts';
 import { clockPlaces, initialSession, lessonInStage, lossFromCoup, noticeHeld, openStages, rejoinIntent, sessionReducer } from './session.ts';
 import { loadCardStyle, persistCardStyle, preloadCardStyle, type CardStyle } from './cardStyle.ts';
+import { hasKeyboard, loadShortcuts, persistShortcuts } from './shortcuts.ts';
 import { createMusic, finalDuel, loadMusicSettings, musicStateFor, persistMusicSettings, PIECE_NAMES, type MusicPiece, type MusicSettings } from './music.ts';
 import { loadLocale, localizeServerError, persistLocale, translate, type Locale } from './localization.ts';
 import type { Clock } from './clock.tsx';
@@ -137,6 +138,8 @@ export function App() {
   const errorIdRef = useRef(0);
   const dismissReaction = useCallback((playerId: string) => dispatchSession({ type: 'dismissReaction', playerId }), []);
   const [showRules, setShowRules] = useState(false);
+  // 从设置里的「在规则中查看快捷键」打开时，规则中心直接滚到这一节
+  const [rulesSection, setRulesSection] = useState<string | undefined>(undefined);
   const [showSettings, setShowSettings] = useState(false);
   const [showCredits, setShowCredits] = useState(false);
   const [entryView, setEntryView] = useState<EntryView>(pendingLinkRoom ? 'multiplayer' : 'menu');
@@ -182,6 +185,13 @@ export function App() {
   function changeCardStyle(nextStyle: CardStyle) {
     setCardStyle(nextStyle);
     persistCardStyle(browserStorage(), nextStyle);
+  }
+
+  // 键盘快捷键（CONTEXT.md）：没有键盘的设备上设置里没有这一项，也不响应按键
+  const [shortcuts, setShortcuts] = useState(() => hasKeyboard() && loadShortcuts(browserStorage()));
+  function changeShortcuts(on: boolean) {
+    setShortcuts(on);
+    persistShortcuts(browserStorage(), on);
   }
 
   const [musicSettings, setMusicSettings] = useState(() => loadMusicSettings(browserStorage()));
@@ -527,7 +537,7 @@ export function App() {
       <header className="header">
         <h1>{title}</h1>
         <div className="header-actions">
-          <button className="ghost" onClick={() => setShowRules((v) => !v)}>
+          <button className="ghost" onClick={() => { setRulesSection(undefined); setShowRules((v) => !v); }}>
             {translate(locale, showRules ? 'closeRules' : 'rules')}
           </button>
           {/* 入口的设置在菜单里 */}
@@ -544,7 +554,7 @@ export function App() {
         </div>
       </header>
 
-      {showRules && <RulesPanel locale={locale} onLocaleChange={changeLocale} onClose={closeRules} onTutorial={joined ? undefined : openTutorialIntro} />}
+      {showRules && <RulesPanel locale={locale} onLocaleChange={changeLocale} onClose={closeRules} onTutorial={joined ? undefined : openTutorialIntro} section={rulesSection} />}
 
       {showTutorialIntro && <TutorialIntro locale={locale} onStart={startTutorial} onClose={closeTutorialIntro} />}
 
@@ -556,6 +566,9 @@ export function App() {
           onCardStyleChange={changeCardStyle}
           music={musicSettings}
           onMusicChange={changeMusic}
+          shortcuts={hasKeyboard() ? shortcuts : undefined}
+          onShortcutsChange={changeShortcuts}
+          onShowShortcuts={() => { setRulesSection('keyboard'); setShowRules(true); }}
           notice={musicNoticeRegion}
           onClose={closeSettings}
         />
@@ -670,6 +683,7 @@ export function App() {
           players={players}
           open={session.open}
           publicState={tableState}
+          shortcuts={shortcuts}
           hand={hand}
           notice={notice}
           reactions={reactions}
