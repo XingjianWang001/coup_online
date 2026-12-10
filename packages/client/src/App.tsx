@@ -444,9 +444,9 @@ export function App() {
     send(socket, { type: 'leaveRoom' });
   }
 
-  // 牌局进行中离开需确认（视为弃权）；大厅阶段、牌局结束后或教程里直接离开。
+  // 牌局进行中离开需确认（视为弃权）；大厅阶段、牌局结束后、教程里或观战时直接离开。
   function requestLeave() {
-    if (!tutorial && publicState && publicState.phase !== 'gameOver') setConfirmLeave(true);
+    if (!tutorial && publicState && publicState.phase !== 'gameOver' && publicState.players.some((p) => p.id === me)) setConfirmLeave(true);
     else leaveRoom();
   }
 

@@ -10,11 +10,13 @@ export interface Pusher {
 function broadcast(io: Pusher, room: Room): void {
   const pub = room.getPublicState();
   if (pub) {
+    const { spectators } = room;
     io.to(room.code).emit('publicState', {
       state: pub,
       remainingMs: room.getDeadlineMs(),
       deadlineAt: room.getDeadlineAt(),
       hostId: room.hostId,
+      ...(spectators.length && { spectators }),
     });
     for (const p of room.players.values()) {
       const priv = room.getPrivateState(p.id);

@@ -144,6 +144,8 @@ const english = {
   lossTitle: 'Choose an influence to lose',
   rematch: 'Rematch',
   waitingForRematch: 'Host {name} has not started a rematch yet',
+  spectating: "You're watching this Game and will get a seat in the next one",
+  spectatorJoined: '{name} is watching',
   selfMarker: ' (you)',
   eliminatedMarker: 'Out',
   targetedMarker: ', targeted',
@@ -347,6 +349,8 @@ const simplifiedChinese = {
   lossTitle: '选择要失去的影响力',
   rematch: '再来一局',
   waitingForRematch: '房主 {name} 尚未发起再来一局',
+  spectating: '你在观战，下一局开始时入座',
+  spectatorJoined: '{name} 进来观战',
   selfMarker: '（你）',
   eliminatedMarker: '出局',
   targetedMarker: '，被针对',
@@ -446,6 +450,7 @@ interface MessageValues {
   showdownTitleByYou: { claimant: string };
   showdownRevealOther: { role: string };
   waitingForRematch: { name: string };
+  spectatorJoined: { name: string };
   coinCount: { count: number };
   coinCountOne: { count: number };
   influenceCount: { count: number };
@@ -559,9 +564,12 @@ export function localizeServerError(locale: Locale, value: unknown): string {
 // 失去影响力 / 被淘汰点名到人；丢的是哪个角色，座位上翻开的牌已经看得到
 export type NoticeDescriptor =
   | { key: 'gameStarted' | 'challengeFailed' | 'challengeSucceeded' }
-  | { key: 'playerEliminated' | 'influenceLostNotice'; playerId: string };
+  | { key: 'playerEliminated' | 'influenceLostNotice'; playerId: string }
+  // 观战的人不在牌局里，按 id 查不到名字，直接带名字
+  | { key: 'spectatorJoined'; name: string };
 
 export function localizeNotice(locale: Locale, notice: NoticeDescriptor, me: string | undefined, nameOf: (id: string) => string): string {
+  if (notice.key === 'spectatorJoined') return translate(locale, notice.key, { name: notice.name });
   if (!('playerId' in notice)) return translate(locale, notice.key);
   if (notice.playerId === me) return translate(locale, notice.key === 'playerEliminated' ? 'youEliminated' : 'youLostInfluence');
   return translate(locale, notice.key, { name: nameOf(notice.playerId) });

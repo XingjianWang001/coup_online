@@ -780,6 +780,9 @@ function GameBoard(props: {
           )
         )}
 
+        {/* 观战（CONTEXT.md）：不在这局牌局里，没有要作的决定 */}
+        {!myView && state.phase !== 'gameOver' && <div className="waiting">{translate(props.locale, 'spectating')}</div>}
+
         {state.phase === 'gameOver' && me !== props.hostId && (
           <div className="waiting">{translate(props.locale, 'waitingForRematch', { name: nameOf(state, props.hostId) })}</div>
         )}
@@ -789,7 +792,8 @@ function GameBoard(props: {
       </div>
 
         {/* 教程不教表态，也不让电脑的表态被误读成规则信号 */}
-        {!tutorial && <ReactionTray state={state} me={me} locale={props.locale} onReact={(reaction) => props.onIntent({ type: 'react', reaction })} />}
+        {/* 观战的人没有座位，表态没处显示 */}
+        {!tutorial && myView && <ReactionTray state={state} me={me} locale={props.locale} onReact={(reaction) => props.onIntent({ type: 'react', reaction })} />}
 
         {/* 别人的表态读给读屏用户；自己的不读 */}
         <div className="visually-hidden" aria-live="polite">
