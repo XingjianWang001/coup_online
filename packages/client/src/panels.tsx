@@ -5,7 +5,7 @@ import { CARD_STYLES, type CardStyle } from './cardStyle.ts';
 import { LANGUAGE_OPTIONS, translate, type Locale } from './localization.ts';
 import { CoinIcon, RoleIcon, SpeakerIcon } from './icons.tsx';
 import { MUSIC_PIECES, PIECE_NAMES, slideVolume, type MusicSettings } from './music.ts';
-import { SERVER, TOY } from './edition.ts';
+import { SERVER, TOY, type Leaderboard } from './edition.ts';
 
 interface SettingsProps {
   locale: Locale;
@@ -66,6 +66,68 @@ export function CreditsPanel({ locale, onClose }: { locale: Locale; onClose: () 
           </button>
         </div>
         <CreditsList key={locale} locale={locale} />
+      </div>
+    </dialog>
+  );
+}
+
+// 排行榜（CONTEXT.md）：Toy 版从入口打开，和制作人员共用一种面板。每次打开向平台读一次，不轮询
+export function LeaderboardPanel({ locale, load, onClose }: { locale: Locale; load: () => Promise<Leaderboard>; onClose: () => void }) {
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  useModalDialog(onClose, dialogRef, closeButtonRef);
+  const [board, setBoard] = useState<Leaderboard | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let open = true;
+    load().then(
+      (result) => open && setBoard(result),
+      () => open && setFailed(true),
+    );
+    return () => void (open = false);
+  }, [load]);
+
+  return (
+    <dialog
+      ref={dialogRef}
+      className="overlay settings-overlay"
+      aria-labelledby="leaderboard-title"
+      onClick={(event) => event.target === event.currentTarget && onClose()}
+    >
+      <div className="panel settings-panel">
+        <div className="panel-heading">
+          <h2 id="leaderboard-title">{translate(locale, 'leaderboardTitle')}</h2>
+          <button ref={closeButtonRef} className="ghost" onClick={onClose}>
+            {translate(locale, 'close')}
+          </button>
+        </div>
+        <p className="leaderboard-rule">{translate(locale, 'leaderboardRule')}</p>
+        {failed ? (
+          <p role="status">{translate(locale, 'leaderboardUnavailable')}</p>
+        ) : !board ? (
+          <p role="status">{translate(locale, 'leaderboardLoading')}</p>
+        ) : (
+          <>
+            <p className="leaderboard-mine">
+              {board.mine ? translate(locale, 'leaderboardMine', board.mine) : translate(locale, 'leaderboardUnranked')}
+            </p>
+            {board.top.length ? (
+              <ol className="leaderboard-list">
+                {board.top.map((row) => (
+                  <li key={row.rank}>
+                    <span className="leaderboard-rank">{row.rank}</span>
+                    {/* B站 的图床认来源页，不带来源才取得到 */}
+                    {row.avatar ? <img src={row.avatar} alt="" referrerPolicy="no-referrer" onError={(event) => (event.currentTarget.style.visibility = 'hidden')} /> : <span />}
+                    <span className="leaderboard-name">{row.nickname}</span>
+                    <span className="leaderboard-score">{translate(locale, 'leaderboardScore', { score: row.score })}</span>
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <p>{translate(locale, 'leaderboardEmpty')}</p>
+            )}
+          </>
+        )}
       </div>
     </dialog>
   );

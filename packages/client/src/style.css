@@ -1910,6 +1910,59 @@ button.reaction-toggle {
   flex-shrink: 0;
 }
 
+/* 排行榜：一行是名次、头像、昵称、胜场；昵称太长省略，胜场靠右对齐成一列 */
+.leaderboard-rule,
+.leaderboard-mine {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.leaderboard-rule {
+  color: var(--text-2);
+}
+
+.leaderboard-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.leaderboard-list li {
+  display: grid;
+  grid-template-columns: 2em 28px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-2) 0;
+  border-bottom: 1px solid var(--line-2);
+}
+
+.leaderboard-list li:last-child {
+  border-bottom: 0;
+}
+
+.leaderboard-list img {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.leaderboard-rank {
+  color: var(--text-3);
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.leaderboard-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.leaderboard-score {
+  font-variant-numeric: tabular-nums;
+}
+
 .rules-heading-actions {
   display: flex;
   align-items: center;

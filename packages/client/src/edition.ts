@@ -1,4 +1,5 @@
-import { clampNickname } from '@coup/shared';
+import { clampNickname, type GameEvent } from '@coup/shared';
+import type { Session } from './session.ts';
 import { TOY_TITLE } from './toyTitle.ts';
 
 // Toy 版（CONTEXT.md、ADR 0019）是同一个客户端的另一种构建：`pnpm build:toy`，即 vite 的 toy 模式
@@ -26,7 +27,7 @@ interface ToySdk {
 const SIDES = ['top', 'right', 'bottom', 'left'] as const;
 declare global {
   interface Window {
-    toy?: ToySdk;
+    toy?: ToySdk & ToyRank;
   }
 }
 
@@ -73,3 +74,63 @@ export async function toyNickname(sdk: ToySdk | undefined, supported: Promise<bo
     return null;
   }
 }
+
+// 排行榜（CONTEXT.md）用到的平台排行榜。平台按「Toy + 榜位 + 周期」分开存，每人每个榜位只留交过的最高分
+interface ToyRank {
+  submitScore(req: { board: number; score: number }): Promise<{ score: number }>;
+  // 没上榜时 ranked 为 false，rank 和 score 都是 0
+  getMyRank(req: { board: number; period: 'all' }): Promise<{ ranked: boolean; rank: number; score: number }>;
+  getRankList(req: { board: number; period: 'all'; limit: number }): Promise<unknown>;
+}
+const STRONG_WINS = 1; // 榜位 1：进阶胜场
+const LEADERBOARD_SIZE = 50;
+
+export interface RankRow {
+  rank: number;
+  score: number;
+  nickname: string;
+  avatar: string;
+}
+export interface Leaderboard {
+  top: RankRow[];
+  mine: { rank: number; score: number } | null; // 没上榜或没登录读不到
+}
+
+// 记进阶胜场的一局：单人模式（教程不算），全桌电脑都是进阶，这批事件里牌局以自己获胜结束。
+// 牌局结束的事件只在当时推一次，重连不补发，所以同一局不会记两次
+export function strongSoloWin(s: Pick<Session, 'solo' | 'tutorialStep' | 'playerId' | 'players'>, events: GameEvent[]): boolean {
+  return (
+    s.solo &&
+    s.tutorialStep === null &&
+    s.players.every((p) => p.id === s.playerId || p.strength === 'strong') &&
+    events.some((e) => e.type === 'gameOver' && e.winnerId === s.playerId)
+  );
+}
+
+// 平台只留最高分，所以交的是累计数：读出自己总榜上的分，加 1 再交。第一次交时平台先弹数据授权。
+// 平台不支持（预览页、没被嵌进 B站）、没登录、玩家拒绝授权或网络失败，这一局就不记（有意的简化：不排队重试）
+export async function toyRecordStrongWin(sdk: (Pick<ToySdk, 'isSupport'> & Pick<ToyRank, 'getMyRank' | 'submitScore'>) | undefined): Promise<void> {
+  try {
+    if (!sdk || !(await sdk.isSupport('submitScore'))) return;
+    const { score } = await sdk.getMyRank({ board: STRONG_WINS, period: 'all' });
+    await sdk.submitScore({ board: STRONG_WINS, score: score + 1 });
+  } catch {
+    // 见上
+  }
+}
+
+// 打开排行榜时读一次：前 50 名和自己的名次。榜单来自平台，形状不对的行丢掉
+export async function toyLeaderboard(sdk: Pick<ToyRank, 'getMyRank' | 'getRankList'> | undefined): Promise<Leaderboard> {
+  if (!sdk) throw new Error('no Toy SDK');
+  const [list, mine] = await Promise.all([
+    sdk.getRankList({ board: STRONG_WINS, period: 'all', limit: LEADERBOARD_SIZE }),
+    sdk.getMyRank({ board: STRONG_WINS, period: 'all' }).catch(() => null),
+  ]);
+  if (!Array.isArray(list)) throw new Error('leaderboard is not a list');
+  const top = list.flatMap((row: Partial<Record<keyof RankRow, unknown>> | null) => {
+    const { rank, score, nickname, avatar } = row ?? {};
+    return finite(rank) && finite(score) && typeof nickname === 'string' ? [{ rank, score, nickname, avatar: typeof avatar === 'string' ? avatar : '' }] : [];
+  });
+  return { top, mine: mine?.ranked ? { rank: mine.rank, score: mine.score } : null };
+}
+const finite = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
