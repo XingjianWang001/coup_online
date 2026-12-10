@@ -606,6 +606,38 @@ describe('Room 牌局结束后', () => {
     expect(crowned(room)).toEqual(['Alice']);
   });
 
+  const wins = (room: Room) => Object.fromEntries(room.playerList.map((p) => [p.name, p.wins]));
+
+  it('胜场逐局记给获胜者，赛后揭晓不重复记', () => {
+    const { room, alice, bob, carol } = finishedRoom();
+    for (const card of room.game!.players.find((p) => p.id === bob.id)!.hand) {
+      room.dispatch(bob.id, 'sock2', { type: 'revealPostGameCard', cardId: card.id });
+    }
+    expect(wins(room)).toEqual({ Alice: 0, Bob: 1, Carol: 0 });
+    room.rematch(alice.id, 'sock1');
+    room.startGame(alice.id, 'sock1');
+    room.apply((g) => forfeit(g, alice.id));
+    room.apply((g) => forfeit(g, carol.id));
+    expect(wins(room)).toEqual({ Alice: 0, Bob: 2, Carol: 0 });
+  });
+
+  it('胜场：断线重连保留，离开房间清零', () => {
+    vi.useFakeTimers();
+    const { room, alice, bob, carol } = finishedRoom();
+    room.markDisconnected(bob.id, 'sock2');
+    room.addPlayer('Bob', 'sock2b', { id: bob.id, secret: bob.secret });
+    expect(wins(room).Bob).toBe(1);
+    room.rematch(alice.id, 'sock1');
+    room.startGame(alice.id, 'sock1');
+    room.apply((g) => forfeit(g, alice.id));
+    room.leavePlayer(carol.id, 'sock3'); // 只剩 Bob：Carol 离开也让牌局结束，Bob 赢下第二局
+    expect(wins(room)).toEqual({ Alice: 0, Bob: 2 });
+    room.rematch(alice.id, 'sock1');
+    room.leavePlayer(bob.id, 'sock2b');
+    room.addPlayer('Bob', 'sock2c', { id: bob.id, secret: bob.secret });
+    expect(wins(room)).toEqual({ Alice: 0, Bob: 0 });
+  });
+
   it('牌局进行中不能再来一局', () => {
     const { room } = makeRoom({ startingPlayerRandom: () => 0 });
     const alice = room.addPlayer('Alice', 'sock1');
@@ -829,6 +861,7 @@ describe('Room 电脑玩家', () => {
     room.apply((g) => forfeit(g, alice.id));
     room.rematch(alice.id, 'sock1');
     expect(room.playerList.filter((p) => p.isPreviousWinner)).toEqual([]);
+    expect(room.playerList.map((p) => p.wins)).toEqual([1, 0, 0]); // 中途结束的那局不算谁赢
   });
 
   it('真人玩家都已出局时房主离线，下一位在线的真人立即成为房主并能再来一局', () => {

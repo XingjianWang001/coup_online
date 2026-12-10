@@ -85,6 +85,8 @@ const english = {
   generateInviteLink: 'Generate invite link',
   playersCount: 'Players {count}/{maximum}',
   previousWinner: 'Previous winner',
+  winsCount: '{count} wins',
+  winsCountOne: '{count} win',
   offline: 'Offline',
   startGame: 'Start game',
   notEnoughPlayers: 'Too few players',
@@ -288,6 +290,8 @@ const simplifiedChinese = {
   generateInviteLink: '生成加入链接',
   playersCount: '玩家 {count}/{maximum}',
   previousWinner: '上局获胜者',
+  winsCount: '{count} 胜',
+  winsCountOne: '{count} 胜',
   offline: '离线',
   startGame: '开始游戏',
   notEnoughPlayers: '人数不足',
@@ -448,6 +452,8 @@ interface MessageValues {
   waitingForRematch: { name: string };
   coinCount: { count: number };
   coinCountOne: { count: number };
+  winsCount: { count: number };
+  winsCountOne: { count: number };
   influenceCount: { count: number };
   blockWith: { role: string };
   reactionPickTarget: { action: string };

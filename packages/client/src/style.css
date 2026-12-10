@@ -779,6 +779,18 @@ input:focus-visible {
   color: var(--text-3);
 }
 
+/* 胜场：名字后面一小段淡色字，没赢过的不标；离线时跟着名字一起退色 */
+.playerlist .wins {
+  margin-left: var(--sp-2);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-2);
+}
+
+.playerlist .offline .wins {
+  color: inherit;
+}
+
 /* 两段文字叠在同一格，按钮宽度取较宽的一段；藏起的那段只占位 */
 .start-game {
   display: inline-grid;

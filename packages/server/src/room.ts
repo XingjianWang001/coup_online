@@ -100,6 +100,7 @@ export interface RoomPlayer {
   // 电脑玩家没有连接：connected 恒为 false，所以它不算在场、不能当房主、任何连接都冒充不了它
   isComputer: boolean;
   strength?: Strength; // 只有电脑玩家有
+  wins: number; // 在这个房间赢下的牌局数：记在座位上，离开房间（座位移除）即清零
 }
 
 export interface RoomEvents {
@@ -201,6 +202,7 @@ export class Room {
       isHost: p.id === this.hostId,
       connected: p.connected || p.isComputer, // 名单上的 connected 只用来标离线，电脑玩家从不离线
       isPreviousWinner: p.id === this.previousWinnerId,
+      wins: p.wins,
       isComputer: p.isComputer,
       ...(p.strength && { strength: p.strength }),
     }));
@@ -219,7 +221,7 @@ export class Room {
   private seatComputer(strength: Strength): void {
     const taken = new Set([...this.players.values()].map((p) => p.name));
     const name = COMPUTER_NAMES.find((n) => !taken.has(n))!;
-    const p: RoomPlayer = { id: genId(), secret: genSecret(), name, socketId: '', connected: false, isComputer: true, strength };
+    const p: RoomPlayer = { id: genId(), secret: genSecret(), name, socketId: '', connected: false, isComputer: true, strength, wins: 0 };
     this.players.set(p.id, p);
   }
 
@@ -294,7 +296,7 @@ export class Room {
     if (this.players.size >= MAX_PLAYERS) {
       throw new ClientError({ code: 'roomFull', params: { maximum: MAX_PLAYERS } });
     }
-    const p: RoomPlayer = { id: genId(), secret: genSecret(), name, socketId, connected: true, isComputer: false };
+    const p: RoomPlayer = { id: genId(), secret: genSecret(), name, socketId, connected: true, isComputer: false, wins: 0 };
     this.players.set(p.id, p);
     // 房主已离开或离线（含最后一人离开后空房被重新加入）：由在线的玩家接任。
     this.handOffOfflineHost();
@@ -484,6 +486,9 @@ export class Room {
       this.previousWinnerId = this.game.winnerId;
       this.writeSummary(this.game.winnerId);
     }
+    // 胜场只在决出胜负的那一批事件里记：之后的赛后揭晓也走这里
+    const winner = events.some((e) => e.type === 'gameOver') ? this.players.get(this.game.winnerId!) : undefined;
+    if (winner) winner.wins += 1;
     this.handOffOfflineHost();
     // 教程（ADR 0018）：没有时限，电脑玩家只按剧本出招，不表态
     if (this.tutorialStep !== null) return;

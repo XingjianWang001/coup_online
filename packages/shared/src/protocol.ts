@@ -151,6 +151,8 @@ export interface LobbyPlayer {
   isHost: boolean;
   connected: boolean;
   isPreviousWinner: boolean;
+  // 胜场：在这个房间赢下的牌局数，离开房间清零。比它早的服务器不发（客户端按 0 处理）
+  wins?: number;
   isComputer: boolean;
   strength?: Strength; // 只有电脑玩家有
 }

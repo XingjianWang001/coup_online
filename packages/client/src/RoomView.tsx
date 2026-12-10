@@ -137,6 +137,7 @@ export function RoomView(props: RoomViewProps) {
                 )}
                 {p.strength && <ComputerBadge strength={p.strength} locale={props.locale} />}
                 {p.name}
+                {!!p.wins && <span className="wins">{translate(props.locale, p.wins === 1 ? 'winsCountOne' : 'winsCount', { count: p.wins })}</span>}
                 {!p.connected && <> <OfflineBadge locale={props.locale} /></>}
               </span>
               {p.strength && me === props.hostId && (
