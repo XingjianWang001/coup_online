@@ -45,6 +45,9 @@ export default async function posterScenario(ui) {
   await ui.shot('game-over');
   const open = await ui.evaluate(`[...document.querySelectorAll('.controls-body button')].some((b) => /^(Share your win|分享战绩)$/.test(b.textContent.trim()))`);
   if (!open) return console.log('没有「分享战绩」（dev），只截牌局结束那张');
+  // 再来一局和分享战绩同一行，中间留缝
+  const gap = await ui.evaluate(`(() => { const [a, b] = [...document.querySelectorAll('.controls-body button')].map((x) => x.getBoundingClientRect()); return b.left - a.right; })()`);
+  if (gap < 8) throw new Error(`再来一局和分享战绩之间应有空隙，实际 ${gap}px`);
 
   await ui.click('^(Share your win|分享战绩)$', '.controls-body');
   await ui.waitFor('.poster-frame img');
