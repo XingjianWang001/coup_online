@@ -51,12 +51,25 @@ export default async function keyboardScenario(ui) {
 
   // 设置：快捷键默认关，问号直达规则中心的快捷键一节
   await openSettings();
-  await ui.evaluate(`document.querySelector('.settings-panel fieldset:last-of-type').scrollIntoView({ block: 'end' })`);
+  await ui.evaluate(`(() => { const p = document.querySelector('.settings-panel'); p.scrollTop = p.scrollHeight; })()`);
   await ui.shot('settings-keyboard');
   const initially = await settingsShortcuts();
   if (initially === null) return console.log('设置里没有快捷键（dev），只截设置那张');
   assert(initially === false, '快捷键应默认关');
-  await ui.evaluate(`document.querySelector('.shortcut-options button').click()`);
+  // 问号在框里：快捷键这一框和设置里别的选项一样宽，问号整个落在框内
+  const fit = await ui.evaluate(`(() => {
+    const box = document.querySelector('.shortcut-option .language-option').getBoundingClientRect();
+    const other = document.querySelector('.settings-panel .language-option').getBoundingClientRect();
+    const help = document.querySelector('.shortcut-option button').getBoundingClientRect();
+    return { box: box.width, other: other.width, inside: help.left > box.left && help.right < box.right && help.top > box.top && help.bottom < box.bottom };
+  })()`);
+  assert(Math.abs(fit.box - fit.other) < 1 && fit.inside, `问号应在框里、框和别的选项同宽：${JSON.stringify(fit)}`);
+  // 从开关按 Tab 到问号，看焦点框
+  await ui.evaluate(`document.querySelector('.shortcut-option input').focus()`);
+  for (const type of ['rawKeyDown', 'keyUp']) await ui.cdp('Input.dispatchKeyEvent', { type, key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+  assert(await ui.evaluate(`document.activeElement === document.querySelector('.shortcut-option button')`), 'Tab 应从开关走到问号');
+  await ui.shot('settings-help-focus');
+  await ui.evaluate(`document.querySelector('.shortcut-option button').click()`);
   await ui.waitFor('.rules');
   await sleep(500);
   const inView = await ui.evaluate(`(() => { const body = document.querySelector('.rules-body').getBoundingClientRect(); const h = document.querySelector('#rule-keyboard').getBoundingClientRect(); return h.top >= body.top - 1 && h.bottom <= body.bottom; })()`);

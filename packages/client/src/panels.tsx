@@ -233,12 +233,13 @@ function SettingsOptions(props: SettingsProps) {
       {props.shortcuts !== undefined && (
         <fieldset className="language-settings">
           <legend>{translate(props.locale, 'keyboard')}</legend>
-          <div className="shortcut-options">
+          {/* 问号是框里的另一个按钮，不能放进 label：label 里不许有第二个可交互元素 */}
+          <div className="shortcut-option">
             <label className="language-option">
               <input type="checkbox" checked={props.shortcuts} onChange={(event) => props.onShortcutsChange(event.currentTarget.checked)} />
               <span>{translate(props.locale, 'shortcuts')}</span>
             </label>
-            <button type="button" className="ghost icon-button" aria-label={translate(props.locale, 'shortcutsInRules')} title={translate(props.locale, 'shortcutsInRules')} onClick={props.onShowShortcuts}>
+            <button type="button" aria-label={translate(props.locale, 'shortcutsInRules')} title={translate(props.locale, 'shortcutsInRules')} onClick={props.onShowShortcuts}>
               <HelpIcon />
             </button>
           </div>

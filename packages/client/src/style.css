@@ -1904,15 +1904,40 @@ button.reaction-toggle {
   width: min(440px, 100%);
 }
 
-/* 快捷键开关占满一行，右边是去规则中心看键位的问号 */
-.shortcut-options {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-3);
+/* 快捷键这一项和别的选项一样宽；去规则中心看键位的问号做在框里右端，不另起边框（框里再套框是噪音）。
+   问号离右边框的距离和勾选框离左边框一样 */
+.shortcut-option {
+  position: relative;
 }
 
-.shortcut-options .language-option {
-  flex: 1;
+.shortcut-option .language-option {
+  padding-inline-end: calc(var(--sp-1) + 44px + var(--sp-2));
+}
+
+.shortcut-option button {
+  position: absolute;
+  inset-block: var(--sp-1);
+  inset-inline-end: var(--sp-1);
+  display: grid;
+  place-items: center;
+  width: 44px;
+  min-height: 0;
+  padding: 0;
+  background: none;
+  border-color: transparent;
+  color: var(--text-2);
+}
+
+.shortcut-option button:focus-visible {
+  outline-offset: -2px;
+}
+
+@media (hover: hover) {
+  .shortcut-option button:hover:not(:disabled) {
+    background: none;
+    border-color: transparent;
+    color: var(--text);
+  }
 }
 
 .panel-heading {
