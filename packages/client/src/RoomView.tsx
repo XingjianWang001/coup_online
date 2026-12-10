@@ -12,6 +12,7 @@ import { localizeCoinCount, localizeNotice, translate, type Locale } from './loc
 import { DecisionTimer, type Clock } from './clock.tsx';
 import { AddComputerIcon, CoinIcon, ComputerBadge, CrownIcon, Glyph, OfflineBadge, RoleIcon, RoseIcon } from './icons.tsx';
 import { ReactionTray } from './ReactionTray.tsx';
+import { ACTION_KEYS, BLOCK_KEYS, CANCEL_KEY, CHALLENGE_KEY, PASS_KEY, REMATCH_KEY, shortcutOf, targetKey } from './shortcuts.ts';
 
 const CONTROLS_ARM_MS = 500; // 控制区换内容后多久才收输入，见 GameBoard 的 armedKey
 
@@ -669,6 +670,22 @@ function GameBoard(props: {
   }, [controlKey]);
   // 讲解在控制区时，焦点等控制区解除 inert 后再落到金色按钮上
   const armed = armedKey === controlKey;
+  // 键盘快捷键：按下的键对应控制区里哪个按钮，就点哪个。控制区换内容后 inert 的那一会儿、对话框（舞台、规则、设置）开着时都不响应
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return; // 表态面板开着时 Esc 是收起它
+      const typing = event.target instanceof Element && !!event.target.closest('input, textarea, select, [contenteditable]');
+      const key = shortcutOf(event, typing || !!document.querySelector('dialog[open]'));
+      const body = controlsRef.current?.querySelector<HTMLElement>('.controls-body');
+      if (!key || !body || body.inert) return;
+      const button = body.querySelector<HTMLButtonElement>(`button[aria-keyshortcuts="${key}"]:not(:disabled)`);
+      if (!button) return;
+      event.preventDefault();
+      button.click();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   useLessonFocus(controlsRef, props.lessonInStage || !armed ? null : props.lesson, [armed, controlKey, props.selectedAction, props.lessonInStage]);
 
   const groups = groupLog(props.log, state, props.locale).reverse();
@@ -737,10 +754,10 @@ function GameBoard(props: {
           <div className="row" role="group" aria-labelledby="challenge-heading">
             <p id="challenge-heading" className="decision-heading">{translate(props.locale, 'challengePrompt')} {timer}</p>
             {withTip(translate(props.locale, 'challengeTip'), (
-              <button {...goldIfScripted(scripted?.type === 'challenge')} onClick={() => props.onIntent({ type: 'challenge' })}>{translate(props.locale, 'challenge')}</button>
+              <button {...goldIfScripted(scripted?.type === 'challenge')} aria-keyshortcuts={CHALLENGE_KEY} onClick={() => props.onIntent({ type: 'challenge' })}>{translate(props.locale, 'challenge')}</button>
             ))}
             {withTip(translate(props.locale, 'passChallengeTip'), (
-              <button {...goldIfScripted(scripted?.type === 'passChallenge', 'ghost')} onClick={() => props.onIntent({ type: 'passChallenge' })}>
+              <button {...goldIfScripted(scripted?.type === 'passChallenge', 'ghost')} aria-keyshortcuts={PASS_KEY} onClick={() => props.onIntent({ type: 'passChallenge' })}>
                 {translate(props.locale, 'passChallenge')}
               </button>
             ))}
@@ -753,14 +770,14 @@ function GameBoard(props: {
             {canBlockRoles.map((r) => (
               <Fragment key={r}>
                 {withTip(<span className={`role--${r}`}><RoleIcon role={r} /></span>, (
-                  <button {...goldIfScripted(scripted?.type === 'block' && scripted.role === r, `role-btn role--${r}`)} onClick={() => props.onIntent({ type: 'block', role: r })}>
+                  <button {...goldIfScripted(scripted?.type === 'block' && scripted.role === r, `role-btn role--${r}`)} aria-keyshortcuts={BLOCK_KEYS[r]} onClick={() => props.onIntent({ type: 'block', role: r })}>
                     {translate(props.locale, 'blockWith', { role: roleName(props.locale, r) })}
                   </button>
                 ))}
               </Fragment>
             ))}
             {withTip(translate(props.locale, 'passBlockTip'), (
-              <button {...goldIfScripted(scripted?.type === 'passBlock', 'ghost')} onClick={() => props.onIntent({ type: 'passBlock' })}>
+              <button {...goldIfScripted(scripted?.type === 'passBlock', 'ghost')} aria-keyshortcuts={PASS_KEY} onClick={() => props.onIntent({ type: 'passBlock' })}>
                 {translate(props.locale, 'passBlock')}
               </button>
             ))}
@@ -774,7 +791,7 @@ function GameBoard(props: {
           tutorial ? (
             <button className="primary" onClick={props.onLeave}>{translate(props.locale, 'backToMenu')}</button>
           ) : (
-            <button className="primary" onClick={() => props.onIntent({ type: 'rematch' })}>
+            <button className="primary" aria-keyshortcuts={REMATCH_KEY} onClick={() => props.onIntent({ type: 'rematch' })}>
               {translate(props.locale, 'rematch')}
             </button>
           )
@@ -878,12 +895,12 @@ function Actions(props: {
         {props.targets.map((t, i) => {
           const allowed = !tutorial || props.only?.targetId === t.id;
           return (
-            <button key={t.id} autoFocus={!tutorial && i === 0} className={tutorial && allowed ? 'primary' : undefined} disabled={!allowed} onClick={() => props.onAction(sel.type, t.id)}>
+            <button key={t.id} autoFocus={!tutorial && i === 0} className={tutorial && allowed ? 'primary' : undefined} disabled={!allowed} aria-keyshortcuts={targetKey(i)} onClick={() => props.onAction(sel.type, t.id)}>
               {t.name}
             </button>
           );
         })}
-        <button className="ghost" disabled={tutorial} onClick={() => props.onSelect(null)}>
+        <button className="ghost" disabled={tutorial} aria-keyshortcuts={CANCEL_KEY} onClick={() => props.onSelect(null)}>
           {translate(props.locale, 'cancel')}
         </button>
       </div>
@@ -908,12 +925,14 @@ function Actions(props: {
               {a.coins && <span className="action-tip-coins"><CoinIcon />{a.coins}</span>}
               {a.claim && <span className={`role--${a.claim}`}><RoleIcon role={a.claim} /></span>}
               {a.type === 'coup' && <RoseIcon />}
+              <kbd className="action-tip-key">{ACTION_KEYS[a.type]}</kbd>
             </>}
           >
             <button
               className={allowed ? 'primary' : undefined}
               disabled={disabled || (tutorial && !allowed)}
               aria-label={label(a.type)}
+              aria-keyshortcuts={ACTION_KEYS[a.type]}
               onClick={() => {
                 if (a.needsTarget) props.onSelect(a.type);
                 else props.onAction(a.type);

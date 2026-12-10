@@ -277,6 +277,10 @@ _Avoid_: 提示条、提示、引导气泡
 自己座位下方、放自己眼下要作的决定的区域：行动与目标按钮、质疑与阻挡按钮、等待提示和决策倒计时；牌局结束后或真人玩家都已出局时，房主在这里再来一局。出局后不再有等待提示和倒计时，没有要放的东西时不显示。
 _Avoid_: 操作区、行动栏
 
+**键盘快捷键 Keyboard Shortcut**
+有电脑键盘时，控制区里每个按钮都有一个键，按下就等于点它：行动按英文名首字母（收入 I、外援 F、政变 C、征税 T、暗杀 A、偷窃 S、交换 E），目标按按钮的先后按 1 到 5，Esc 取消选目标；质疑 C，阻挡按角色英文名首字母（公爵 D、队长 C、大使 A、女伯爵 C），不质疑、不阻挡 P；牌局结束后房主按 R 再来一局。按钮按不了（禁用、教程里没放开、控制区刚换内容）时按键也不算；对话框开着、按着修饰键或按住连发时不响应。行动的键写在行动的悬浮气泡里（触屏长按时不出现），全部列在规则中心。舞台里的选牌不在其列。
+_Avoid_: 热键
+
 **决策倒计时 Decision Clock**
 眼下这个决定还剩的时间：平时钉在控制区当前一行的右端，发牌展示、对质和私下选牌时在放大展示里。
 
@@ -326,11 +330,11 @@ _Avoid_: 雨爱模式
 | 铭牌 | `.nameplate`（亮起时 `.nameplate.speaking`） | reaction、announce、speech、reply、after-game、table |
 | 叙述 | `.narration` | table、decision-clock |
 | 提示条 | `.notice` | table |
-| 控制区 | `.controls`（行动与目标按钮在 `.actions`） | block-switch、decision-clock、table、motion、coup、spectate-rematch、tutorial |
+| 控制区 | `.controls`（行动与目标按钮在 `.actions`；按钮的快捷键是 `aria-keyshortcuts`，行动气泡里的键帽是 `.action-tip-key`） | block-switch、decision-clock、table、motion、coup、spectate-rematch、tutorial、keyboard |
 | 讲解 | `.lesson`（文字 `.lesson-text`；控制区里包在 `.lesson-region` 中，舞台开着时收起） | tutorial、tutorial-offline |
 | 决策倒计时 | `[role="timer"]` | decision-clock、table、tutorial |
 | 对质舞台 | `.stage-overlay:has(.stage-spot)` | showdown-hesitation、dialog、tutorial、card-light |
 | 表态面板 | `.reaction` | reaction、reply、tutorial |
 | 记录 | `.log`（每组的标题行 `.log-header`） | announce、computer |
-| 规则中心 | `.rules`（未进房间时的教程入口 `.rules-tutorial`） | dialog、tutorial |
+| 规则中心 | `.rules`（未进房间时的教程入口 `.rules-tutorial`） | dialog、tutorial、keyboard |
 | 设置 | `.settings-panel`（点 `.settings-overlay` 关闭；背景音乐在 `.music-options`，曲目单选是 `input[name="musicPiece"]`，加载提示在 `.music-notice`，致谢里的音乐素材在 `.music-credits`） | dialog、music |
