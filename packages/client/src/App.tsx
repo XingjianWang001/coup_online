@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'r
 import { flushSync } from 'react-dom';
 import { COUP_GHOST_MS, parseServerError, TUTORIAL_STEPS, VERSION_MISMATCH, type ActionType, type ServerError } from '@coup/shared';
 import { clearIdentity, clearRoomCode, connect, forgetStaleRoomCode, loadIdentity, loadRoomCode, onMessage, saveIdentity, saveRoomCode, send, type ServerMessage } from './socket.ts';
-import { estimateServerOffset } from './narration.ts';
+import { awaitingMe, estimateServerOffset } from './narration.ts';
 import { scheduleAutoDismiss, TRANSIENT_MS } from './transient.ts';
 import { clockPlaces, initialSession, lessonInStage, lossFromCoup, noticeHeld, openStages, rejoinIntent, sessionReducer } from './session.ts';
 import { loadCardStyle, persistCardStyle, preloadCardStyle, type CardStyle } from './cardStyle.ts';
@@ -23,6 +23,8 @@ const REACTION_MS = 3000; // 与 style.css 里 .nameplate-text 的淡出时刻�
 const NOTICE_GAP_MS = 300;
 // 换了曲目或取消静音后，它这么久还没响起才弹加载提示：已在缓存里的那首不闪一下
 const MUSIC_WAIT_MS = 400;
+// 后台标签页的计时器至多每秒跑一次，再快也闪不起来
+const TITLE_BLINK_MS = 1000;
 
 interface TransientErrorState {
   id: number;
@@ -452,9 +454,26 @@ export function App() {
 
   const title = TITLE ?? translate(locale, 'appTitle');
   useEffect(() => {
-    document.title = title;
     document.documentElement.lang = locale;
-  }, [locale, title]);
+  }, [locale]);
+  // 页面在后台时等你作决定：标签页标题在「轮到你了」和原标题之间每秒换一次，切回页面或这个决定过去就恢复。
+  // 后台的背景音乐是停的（music.ts），没有别的东西能叫你回来
+  const turnAlert = me && publicState && awaitingMe(publicState, me) ? `${translate(locale, 'yourTurn')} · ${title}` : null;
+  useEffect(() => {
+    let alerting = false;
+    const blink = () => {
+      alerting = document.hidden && !alerting;
+      document.title = alerting && turnAlert ? turnAlert : title;
+    };
+    blink();
+    if (!turnAlert) return;
+    const interval = setInterval(blink, TITLE_BLINK_MS);
+    document.addEventListener('visibilitychange', blink);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', blink);
+    };
+  }, [turnAlert, title]);
 
   // 大牌的画风全在 style.css 里按这个属性切换，组件不用知道风格
   useEffect(() => {

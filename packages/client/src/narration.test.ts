@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { GameEvent, PublicState } from '@coup/shared';
 import * as narration from './narration.ts';
-import { describeCountdown, describeWaiting, estimateServerOffset, remainingSinceReceipt, segmentsText, type LogEntry, type Segment } from './narration.ts';
+import { awaitingMe, describeCountdown, describeWaiting, estimateServerOffset, remainingSinceReceipt, segmentsText, type LogEntry, type Segment } from './narration.ts';
 
 // 叙述与记录返回带角色标记的分段；文案断言比对拼起来的文字，上色另有一条断言
 const text = (segments: Segment[] | null) => (segments ? segmentsText(segments) : null);
@@ -273,6 +273,35 @@ describe('groupLog', () => {
       ]),
     );
     expect(events).toEqual(snapshot);
+  });
+});
+
+describe('awaitingMe', () => {
+  const tax = { action: 'tax' as const, actorId: 'a', claimedRole: 'duke' as const };
+  const assassinate = { action: 'assassinate' as const, actorId: 'a', targetId: 'b', claimedRole: 'assassin' as const };
+  const foreignAid = { action: 'foreignAid' as const, actorId: 'a' };
+
+  it('轮到自己选行动、质疑、阻挡、翻牌、失去影响力或交换', () => {
+    expect(awaitingMe(state({}), 'a')).toBe(true);
+    expect(awaitingMe(state({ phase: 'awaitingChallenge', challengeSubject: 'action', pending: tax }), 'b')).toBe(true);
+    expect(awaitingMe(state({ phase: 'awaitingChallenge', challengeSubject: 'block', pending: { ...assassinate, blockById: 'b', blockRole: 'contessa' } }), 'a')).toBe(true);
+    expect(awaitingMe(state({ phase: 'awaitingBlock', pending: assassinate }), 'b')).toBe(true);
+    expect(awaitingMe(state({ phase: 'awaitingBlock', pending: foreignAid }), 'b')).toBe(true);
+    expect(awaitingMe(state({ phase: 'showdown', showdown: { challengerId: 'b', claimantId: 'a', role: 'duke' } }), 'a')).toBe(true);
+    expect(awaitingMe(state({ phase: 'choosingLoss', lossPlayerId: 'b' }), 'b')).toBe(true);
+    expect(awaitingMe(state({ phase: 'choosingExchange', pending: { action: 'exchange', actorId: 'a', claimedRole: 'ambassador' } }), 'a')).toBe(true);
+  });
+
+  it('等的是别人、自己已放弃、已出局或牌局结束时不算', () => {
+    const out = state({}).players.map((p) => (p.id === 'b' ? { ...p, alive: false, handCount: 0 } : p));
+    expect(awaitingMe(state({}), 'b')).toBe(false);
+    expect(awaitingMe(state({ phase: 'awaitingChallenge', challengeSubject: 'action', pending: tax }), 'a')).toBe(false);
+    expect(awaitingMe(state({ phase: 'awaitingChallenge', challengeSubject: 'action', pending: tax, passed: ['b'] }), 'b')).toBe(false);
+    expect(awaitingMe(state({ phase: 'awaitingBlock', pending: assassinate }), 'a')).toBe(false);
+    expect(awaitingMe(state({ phase: 'awaitingBlock', pending: foreignAid }), 'a')).toBe(false);
+    expect(awaitingMe(state({ phase: 'showdown', showdown: { challengerId: 'b', claimantId: 'a', role: 'duke' } }), 'b')).toBe(false);
+    expect(awaitingMe(state({ players: out, phase: 'awaitingBlock', pending: foreignAid }), 'b')).toBe(false);
+    expect(awaitingMe(state({ phase: 'gameOver', currentPlayerId: null, winnerId: 'a' }), 'a')).toBe(false);
   });
 });
 
