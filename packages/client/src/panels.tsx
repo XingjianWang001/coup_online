@@ -14,6 +14,9 @@ interface SettingsProps {
   onCardStyleChange: (style: CardStyle) => void;
   music: MusicSettings;
   onMusicChange: (settings: MusicSettings) => void;
+  // 震动提醒：浏览器不支持震动时不给（undefined），设置里就没有这一项
+  vibrate?: boolean;
+  onVibrateChange: (on: boolean) => void;
   // 加载提示：面板是模态浮层，页面里的提示条被它盖住，开着时放进浮层里
   notice?: ReactNode;
   onClose: () => void;
@@ -226,6 +229,15 @@ function SettingsOptions(props: SettingsProps) {
         </fieldset>
       )}
       <MusicOptions locale={props.locale} music={props.music} onMusicChange={props.onMusicChange} />
+      {props.vibrate !== undefined && (
+        <fieldset className="language-settings">
+          <legend>{translate(props.locale, 'alerts')}</legend>
+          <label className="language-option">
+            <input type="checkbox" checked={props.vibrate} onChange={(event) => props.onVibrateChange(event.currentTarget.checked)} />
+            <span>{translate(props.locale, 'vibrate')}</span>
+          </label>
+        </fieldset>
+      )}
     </>
   );
 }
