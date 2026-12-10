@@ -447,10 +447,29 @@ export function App() {
   }
 
   // 牌局进行中离开需确认（视为弃权）；大厅阶段、牌局结束后或教程里直接离开。
+  const leaveNeedsConfirmation = !tutorial && !!publicState && publicState.phase !== 'gameOver';
   function requestLeave() {
-    if (!tutorial && publicState && publicState.phase !== 'gameOver') setConfirmLeave(true);
+    if (leaveNeedsConfirmation) setConfirmLeave(true);
     else leaveRoom();
   }
+
+  // 手机上的返回键、侧滑返回（B站 App 里的 Toy 版也是）会直接离开页面，掉线到宽限期满就弃权。
+  // 需要确认离开的这段时间里多垫一条同地址的历史记录：返回先退到它，弹离开确认，再垫回去；用不着了就退掉它。
+  // 刷新后顶上已经是垫的那条，不再多垫
+  useEffect(() => {
+    if (!leaveNeedsConfirmation) return;
+    const guard = { coupGuard: true };
+    if (!window.history.state?.coupGuard) window.history.pushState(guard, '');
+    const onBack = () => {
+      window.history.pushState(guard, '');
+      setConfirmLeave(true);
+    };
+    window.addEventListener('popstate', onBack);
+    return () => {
+      window.removeEventListener('popstate', onBack);
+      if (window.history.state?.coupGuard) window.history.back();
+    };
+  }, [leaveNeedsConfirmation]);
 
   const title = TITLE ?? translate(locale, 'appTitle');
   useEffect(() => {
