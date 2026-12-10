@@ -195,25 +195,28 @@ export function RoomView(props: RoomViewProps) {
                 {p.name}
                 {!p.connected && <> <OfflineBadge locale={props.locale} /></>}
               </span>
-              {p.strength && me === props.hostId && (
-                <span className="computer-controls">
-                  <span className="segmented" role="group" aria-label={translate(props.locale, 'computerStrength', { name: p.name })}>
-                    {STRENGTHS.map((strength) => (
-                      <button
-                        key={strength}
-                        className={p.strength === strength ? 'selected' : ''}
-                        aria-pressed={p.strength === strength}
-                        onClick={() => p.strength !== strength && send(props.socket, { type: 'setComputerStrength', playerId: p.id, strength })}
-                      >
-                        {translate(props.locale, strength === 'strong' ? 'strongStrength' : 'standardStrength')}
-                      </button>
-                    ))}
-                  </span>
+              {/* 房主管别人的座位：电脑改强度、移除；真人移出房间 */}
+              {me === props.hostId && p.id !== me && (
+                <span className="roster-controls">
+                  {p.strength && (
+                    <span className="segmented" role="group" aria-label={translate(props.locale, 'computerStrength', { name: p.name })}>
+                      {STRENGTHS.map((strength) => (
+                        <button
+                          key={strength}
+                          className={p.strength === strength ? 'selected' : ''}
+                          aria-pressed={p.strength === strength}
+                          onClick={() => p.strength !== strength && send(props.socket, { type: 'setComputerStrength', playerId: p.id, strength })}
+                        >
+                          {translate(props.locale, strength === 'strong' ? 'strongStrength' : 'standardStrength')}
+                        </button>
+                      ))}
+                    </span>
+                  )}
                   <button
                     className="ghost icon-button"
-                    aria-label={translate(props.locale, 'removeComputer', { name: p.name })}
-                    title={translate(props.locale, 'removeComputer', { name: p.name })}
-                    onClick={() => send(props.socket, { type: 'removeComputer', playerId: p.id })}
+                    aria-label={translate(props.locale, p.isComputer ? 'removeComputer' : 'kickPlayer', { name: p.name })}
+                    title={translate(props.locale, p.isComputer ? 'removeComputer' : 'kickPlayer', { name: p.name })}
+                    onClick={() => send(props.socket, { type: p.isComputer ? 'removeComputer' : 'kickPlayer', playerId: p.id })}
                   >
                     <Glyph size={18}>
                       <line x1="6" y1="6" x2="18" y2="18" />

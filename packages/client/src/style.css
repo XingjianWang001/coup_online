@@ -832,7 +832,7 @@ input:focus-visible {
   padding: 0;
 }
 
-.computer-controls {
+.roster-controls {
   display: flex;
   align-items: center;
   gap: var(--sp-2);

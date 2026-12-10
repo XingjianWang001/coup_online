@@ -253,7 +253,7 @@ function handleIntent(socket: Socket, raw: ClientIntent): void {
     // 快速加入（CONTEXT.md）：进一个正在等人的公开房间；没有就开一个公开房间，自己当房主等别人来
     case 'quickJoin': {
       if (socket.data.roomCode) throw new ClientError({ code: 'illegalIntent' });
-      const waiting = pickQuickJoinRoom(rooms.values());
+      const waiting = pickQuickJoinRoom(rooms.values(), socket.data.kickedFrom);
       if (waiting) {
         emitJoined(socket, waiting, waiting.addPlayer(raw.name, socket.id));
         visit(socket.handshake, { event: 'joinRoom', via: 'quick' });
@@ -344,6 +344,21 @@ function handleIntent(socket: Socket, raw: ClientIntent): void {
       const room = rooms.get(socket.data.roomCode);
       if (!room) throw new ClientError({ code: 'roomNotFound' });
       room.removeComputer(socket.data.playerId, socket.id, raw.playerId);
+      break;
+    }
+    case 'kickPlayer': {
+      const room = rooms.get(socket.data.roomCode);
+      if (!room) throw new ClientError({ code: 'roomNotFound' });
+      const kicked = room.kickPlayer(socket.data.playerId, socket.id, raw.playerId);
+      // 他还连着就让这条连接退出房间、回到入口；快速加入不再把它分回这个房间（刷新页面后就不记得了，有意的简化）
+      const target = io.sockets.sockets.get(kicked.socketId);
+      if (target?.data.roomCode === room.code && target.data.playerId === kicked.id) {
+        target.leave(room.code);
+        target.data.roomCode = undefined;
+        target.data.playerId = undefined;
+        target.data.kickedFrom = new Set([...(target.data.kickedFrom ?? []), room.code]);
+        target.emit('left', { reason: 'kicked' });
+      }
       break;
     }
     case 'setComputerStrength': {

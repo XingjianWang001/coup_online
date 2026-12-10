@@ -51,6 +51,8 @@ export type ClientIntent =
   // 大厅阶段房主添加电脑玩家（一律普通）/ 按玩家 ID 移除或改强度
   | { type: 'addComputer' }
   | { type: 'removeComputer'; playerId: string }
+  // 大厅阶段房主把别的真人玩家移出房间
+  | { type: 'kickPlayer'; playerId: string }
   | { type: 'setComputerStrength'; playerId: string; strength: Strength }
   | { type: 'chooseAction'; action: ActionType; targetId?: string }
   | { type: 'challenge' }
@@ -123,6 +125,8 @@ export function parseClientIntent(raw: unknown): ClientIntent | null {
     }
     case 'removeComputer':
       return isString(r.playerId) ? { type: 'removeComputer', playerId: r.playerId } : null;
+    case 'kickPlayer':
+      return isString(r.playerId) ? { type: 'kickPlayer', playerId: r.playerId } : null;
     case 'setComputerStrength':
       return isString(r.playerId) && isStrength(r.strength) ? { type: 'setComputerStrength', playerId: r.playerId, strength: r.strength } : null;
     case 'chooseAction':
@@ -217,7 +221,8 @@ export type ServerMessage =
   | { type: 'reaction'; playerId: string; reaction: Reaction }
   // inRoom：这条连接此刻是否还在房间里。不在（房间已释放、重连时座位已不在……）则会话结束，客户端不必按错误码猜
   | ({ type: 'error'; inRoom: boolean } & ServerError)
-  | { type: 'left'; reason: 'left' | 'replaced' };
+  // kicked：房主在大厅阶段把你移出了房间
+  | { type: 'left'; reason: 'left' | 'replaced' | 'kicked' };
 
 // fixtures/message-flows.json 的形状：每条流程按步骤记每位玩家（a、b、c）的连接收到的消息。
 // server/src/message-flows.test.ts 按它录制、client/src/session.test.ts 按它重放，流程名或形状一变两边都过不了类型检查

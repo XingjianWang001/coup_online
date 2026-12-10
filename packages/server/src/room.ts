@@ -247,6 +247,16 @@ export class Room {
     this.events.onBroadcast(this, []);
   }
 
+  // 房主在大厅阶段把别的真人玩家移出房间（离线的也行）。返回被移出的玩家，由调用方通知他的连接
+  kickPlayer(playerId: string, socketId: string, targetId: string): RoomPlayer {
+    this.requireLobbyHost(playerId, socketId);
+    const target = this.players.get(targetId);
+    if (!target || target.isComputer || target.id === playerId) throw new ClientError({ code: 'illegalIntent' });
+    this.removePlayer(target.id);
+    this.events.onBroadcast(this, []);
+    return target;
+  }
+
   setComputerStrength(playerId: string, socketId: string, computerId: string, strength: Strength): void {
     this.requireLobbyHost(playerId, socketId);
     const computer = this.requireComputer(computerId);
@@ -982,13 +992,13 @@ export class Room {
   }
 }
 
-// 快速加入挑哪个房间：公开、还在大厅阶段、有在线的真人在等、真人没坐满（电脑会让座）。
+// 快速加入挑哪个房间：公开、还在大厅阶段、有在线的真人在等、真人没坐满（电脑会让座）、没把这条连接移出过（skip）。
 // 真人多的优先，凑齐一桌更快；一样多时挑先开的（rooms 按建房顺序排）
-export function pickQuickJoinRoom(rooms: Iterable<Room>): Room | undefined {
+export function pickQuickJoinRoom(rooms: Iterable<Room>, skip: ReadonlySet<string> = new Set()): Room | undefined {
   let best: Room | undefined;
   let bestHumans = 0;
   for (const room of rooms) {
-    if (!room.quickJoin || room.game) continue;
+    if (!room.quickJoin || room.game || skip.has(room.code)) continue;
     const humans = [...room.players.values()].filter((p) => !p.isComputer);
     if (humans.length >= MAX_PLAYERS || !humans.some((p) => p.connected) || humans.length <= bestHumans) continue;
     best = room;

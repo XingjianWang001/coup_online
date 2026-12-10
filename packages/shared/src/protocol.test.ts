@@ -53,6 +53,11 @@ describe('client intent protocol', () => {
     expect(parseClientIntent({ type: 'quickJoin', name: 7 })).toBeNull();
   });
 
+  it('reads a kick as the player to remove', () => {
+    expect(parseClientIntent({ type: 'kickPlayer', playerId: 'p2', reason: 'afk' })).toEqual({ type: 'kickPlayer', playerId: 'p2' });
+    expect(parseClientIntent({ type: 'kickPlayer' })).toBeNull();
+  });
+
   it.each([
     null,
     'createRoom',

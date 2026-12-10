@@ -1762,4 +1762,43 @@ describe('快速加入挑房间', () => {
     expect(pickQuickJoinRoom([first])).toBe(first);
     expect(pickQuickJoinRoom([])).toBeUndefined();
   });
+
+  it('不把人分回移出过他的房间', () => {
+    const first = open('A');
+    const second = open('B', 'C');
+    second.code = 'DEF456';
+    expect(pickQuickJoinRoom([first, second], new Set(['DEF456']))).toBe(first);
+  });
+});
+
+describe('房主移出玩家', () => {
+  it('大厅阶段房主能把别的真人移出房间，离线的也行；房间随即推一次大厅', () => {
+    const { room, events } = makeRoom();
+    const host = room.addPlayer('Alice', 's1');
+    const bob = room.addPlayer('Bob', 's2');
+    const cal = room.addPlayer('Cal', 's3');
+    room.markDisconnected(cal.id, 's3');
+    events.onBroadcast.mockClear();
+    expect(room.kickPlayer(host.id, 's1', bob.id)).toBe(bob);
+    expect(room.kickPlayer(host.id, 's1', cal.id)).toBe(cal);
+    expect([...room.players.keys()]).toEqual([host.id]);
+    expect(events.onBroadcast).toHaveBeenCalledTimes(2);
+    // 被移出的人可以再进来，是新的座位
+    expect(room.addPlayer('Bob', 's4').id).not.toBe(bob.id);
+  });
+
+  it('只有房主、只在大厅阶段、只能移出别的真人', () => {
+    const { room } = makeRoom();
+    const host = room.addPlayer('Alice', 's1');
+    const bob = room.addPlayer('Bob', 's2');
+    room.addComputer(host.id, 's1');
+    const computer = [...room.players.values()].find((p) => p.isComputer)!;
+    expect(() => room.kickPlayer(bob.id, 's2', host.id)).toThrow('hostOnly');
+    expect(() => room.kickPlayer(host.id, 's1', host.id)).toThrow('illegalIntent');
+    expect(() => room.kickPlayer(host.id, 's1', computer.id)).toThrow('illegalIntent');
+    expect(() => room.kickPlayer(host.id, 's1', 'nobody')).toThrow('illegalIntent');
+    room.startGame(host.id, 's1');
+    expect(() => room.kickPlayer(host.id, 's1', bob.id)).toThrow('illegalIntent');
+    expect(room.players.has(bob.id)).toBe(true);
+  });
 });
