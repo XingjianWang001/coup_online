@@ -175,6 +175,7 @@ export function EntryForm(props: {
   roomCode: string;
   setRoomCode: (v: string) => void;
   onCreate: () => void;
+  onQuickJoin: () => void;
   onJoin: () => void;
   locale: Locale;
   /** 加入链接带来的房间码：入口只给「加入这个房间」一条路，外加一个回菜单的文字按钮。
@@ -242,6 +243,10 @@ export function EntryForm(props: {
       {nickname}
       <button className={joining ? 'ghost' : 'primary'} onClick={props.onCreate} disabled={!canCreate}>
         {translate(props.locale, 'createRoom')}
+      </button>
+      {/* 没约朋友：进一个正在等人的公开房间，没有就开一个 */}
+      <button className="ghost" onClick={props.onQuickJoin} disabled={!canCreate}>
+        {translate(props.locale, 'quickJoin')}
       </button>
       <div className="divider">{translate(props.locale, 'or')}</div>
       <label>

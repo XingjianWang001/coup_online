@@ -58,6 +58,7 @@ const english = {
   nickname: 'Nickname',
   nicknamePlaceholder: 'Your nickname',
   createRoom: 'Create room',
+  quickJoin: 'Quick join',
   or: 'or',
   roomCode: 'Room code',
   roomCodePlaceholder: '6-character room code',
@@ -101,11 +102,16 @@ const english = {
   standardStrength: 'Standard',
   strongStrength: 'Advanced',
   removeComputer: 'Remove {name}',
+  kickPlayer: 'Remove {name} from the room',
+  roomVisibility: 'Room visibility',
+  privateRoom: 'Private',
+  openRoom: 'Open',
   leftRoomNotice: 'You left the room.',
   refreshNotice: 'The game has been updated. Refresh the page to keep playing.',
   updatingNotice: 'The game is being updated. Please come back later.',
   leftGameNotice: 'You left the game.',
   replacedRoomNotice: 'Your seat was taken over by another tab or device.',
+  kickedRoomNotice: 'The host removed you from the room.',
   errorRoomNotFound: 'Room not found. Please check the room code.',
   errorGameAlreadyStarted: 'The game has already started.',
   errorHostOnly: 'Only the host can do that.',
@@ -266,6 +272,7 @@ const simplifiedChinese = {
   nickname: '昵称',
   nicknamePlaceholder: '你的昵称',
   createRoom: '创建房间',
+  quickJoin: '快速加入',
   or: '或',
   roomCode: '房间码',
   roomCodePlaceholder: '6 位房间码',
@@ -309,11 +316,16 @@ const simplifiedChinese = {
   standardStrength: '普通',
   strongStrength: '进阶',
   removeComputer: '移除 {name}',
+  kickPlayer: '把 {name} 移出房间',
+  roomVisibility: '房间可见度',
+  privateRoom: '私密',
+  openRoom: '公开',
   leftRoomNotice: '你已离开房间。',
   refreshNotice: '游戏已更新，请刷新页面。',
   updatingNotice: '游戏正在更新，请稍后再来。',
   leftGameNotice: '你已离开牌局。',
   replacedRoomNotice: '你的座位已由其他标签页或设备接管。',
+  kickedRoomNotice: '房主把你移出了房间。',
   errorRoomNotFound: '找不到这个房间，请检查房间码。',
   errorGameAlreadyStarted: '牌局已经开始。',
   errorHostOnly: '只有房主可以这样做。',
@@ -443,6 +455,7 @@ interface MessageValues {
   waitingForStart: { name: string };
   errorMinimumPlayers: { minimum: number };
   removeComputer: { name: string };
+  kickPlayer: { name: string };
   computerStrength: { name: string };
   winner: { name: string };
   playerEliminated: { name: string };

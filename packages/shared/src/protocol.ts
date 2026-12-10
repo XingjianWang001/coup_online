@@ -35,6 +35,8 @@ export type Reaction =
 // 客户端 → 服务器 的意图
 export type ClientIntent =
   | { type: 'createRoom'; name: string }
+  // 快速加入（CONTEXT.md）：进一个正在等人的公开房间，没有就开一个
+  | { type: 'quickJoin'; name: string }
   // via：经加入链接还是手输房间码进房，只用于记访问（ADR 0015）。缺省或不认识时按房间码算，旧客户端照常进房
   | { type: 'joinRoom'; roomCode: string; name: string; playerId?: string; secret?: string; via?: 'link' | 'code' }
   // 单人模式一步开局（ADR 0017）：seats 含自己，全桌电脑玩家同一强度
@@ -49,6 +51,10 @@ export type ClientIntent =
   // 大厅阶段房主添加电脑玩家（一律普通）/ 按玩家 ID 移除或改强度
   | { type: 'addComputer' }
   | { type: 'removeComputer'; playerId: string }
+  // 大厅阶段房主把别的真人玩家移出房间
+  | { type: 'kickPlayer'; playerId: string }
+  // 大厅阶段房主改房间的可见度：公开房间（CONTEXT.md）快速加入的人可能被分进来
+  | { type: 'setRoomOpen'; open: boolean }
   | { type: 'setComputerStrength'; playerId: string; strength: Strength }
   | { type: 'chooseAction'; action: ActionType; targetId?: string }
   | { type: 'challenge' }
@@ -107,6 +113,8 @@ export function parseClientIntent(raw: unknown): ClientIntent | null {
       return { type: r.type };
     case 'createRoom':
       return isString(r.name) ? { type: 'createRoom', name: r.name } : null;
+    case 'quickJoin':
+      return isString(r.name) ? { type: 'quickJoin', name: r.name } : null;
     case 'joinRoom':
       return isString(r.roomCode) && isString(r.name) && isOptionalString(r.playerId) && isOptionalString(r.secret)
         ? { type: 'joinRoom', roomCode: r.roomCode, name: r.name, playerId: r.playerId, secret: r.secret, via: r.via === 'link' ? 'link' : 'code' }
@@ -119,6 +127,10 @@ export function parseClientIntent(raw: unknown): ClientIntent | null {
     }
     case 'removeComputer':
       return isString(r.playerId) ? { type: 'removeComputer', playerId: r.playerId } : null;
+    case 'kickPlayer':
+      return isString(r.playerId) ? { type: 'kickPlayer', playerId: r.playerId } : null;
+    case 'setRoomOpen':
+      return typeof r.open === 'boolean' ? { type: 'setRoomOpen', open: r.open } : null;
     case 'setComputerStrength':
       return isString(r.playerId) && isStrength(r.strength) ? { type: 'setComputerStrength', playerId: r.playerId, strength: r.strength } : null;
     case 'chooseAction':
@@ -202,7 +214,8 @@ export type ServerMessage =
   // solo：单人模式的房间（ADR 0017），客户端不显示房间码和加入链接
   | { type: 'joined'; roomCode: string; playerId: string; secret: string; players: LobbyPlayer[]; hostId: string; tunnelUrl?: string; canStartTunnel: boolean; gameNumber: number; solo: boolean }
   | { type: 'tunnelUrl'; url: string | null } // null：隧道已断开，之前的链接失效
-  | { type: 'lobby'; players: LobbyPlayer[]; hostId: string }
+  // open：是不是公开房间（CONTEXT.md）
+  | { type: 'lobby'; players: LobbyPlayer[]; hostId: string; open: boolean }
   // gameNumber：房间里第几局（尚未开局为 0），重连时据此判断离线期间是否已换了一局
   | { type: 'gameStarted'; turnOrder: string[]; gameNumber: number }
   | { type: 'publicState'; state: PublicState; remainingMs: number | null; deadlineAt: number | null; hostId: string }
@@ -213,7 +226,8 @@ export type ServerMessage =
   | { type: 'reaction'; playerId: string; reaction: Reaction }
   // inRoom：这条连接此刻是否还在房间里。不在（房间已释放、重连时座位已不在……）则会话结束，客户端不必按错误码猜
   | ({ type: 'error'; inRoom: boolean } & ServerError)
-  | { type: 'left'; reason: 'left' | 'replaced' };
+  // kicked：房主在大厅阶段把你移出了房间
+  | { type: 'left'; reason: 'left' | 'replaced' | 'kicked' };
 
 // fixtures/message-flows.json 的形状：每条流程按步骤记每位玩家（a、b、c）的连接收到的消息。
 // server/src/message-flows.test.ts 按它录制、client/src/session.test.ts 按它重放，流程名或形状一变两边都过不了类型检查

@@ -29,7 +29,7 @@ const TITLE_BLINK_MS = 1000;
 interface TransientErrorState {
   id: number;
   // 离开房间/座位被接管不是服务器错误，但与错误共用同一条红色提示。
-  error: ServerError | { notice: 'leftRoomNotice' | 'leftGameNotice' | 'replacedRoomNotice' | 'refreshNotice' | 'updatingNotice' };
+  error: ServerError | { notice: 'leftRoomNotice' | 'leftGameNotice' | 'replacedRoomNotice' | 'kickedRoomNotice' | 'refreshNotice' | 'updatingNotice' };
 }
 
 // 曲目的加载提示（CONTEXT.md「提示条」）：加载中的那条留到曲目响起；加载失败的那条是红色的，到点自己收起
@@ -264,12 +264,12 @@ export function App() {
           setError(null);
           break;
         case 'left':
-          showError({ notice: msg.reason === 'replaced' ? 'replacedRoomNotice' : soloRef.current ? 'leftGameNotice' : 'leftRoomNotice' });
+          showError({ notice: msg.reason === 'replaced' ? 'replacedRoomNotice' : msg.reason === 'kicked' ? 'kickedRoomNotice' : soloRef.current ? 'leftGameNotice' : 'leftRoomNotice' });
           // 离开房间后回到进房前的那一页：单人模式回菜单，多人模式回创建/加入表单
           if (soloRef.current) setEntryView('menu');
           replaced = msg.reason === 'replaced';
-          // 被其他标签页接管时，localStorage 里的身份属于新标签页，不能清掉。
-          if (msg.reason === 'left') {
+          // 被其他标签页接管时，localStorage 里的身份属于新标签页，不能清掉。被房主移出时座位已经没了，和自己离开一样清掉
+          if (msg.reason !== 'replaced') {
             clearRoomCode();
             clearIdentity();
           }
@@ -384,6 +384,11 @@ export function App() {
   async function createRoom() {
     setError(null);
     send(socket, { type: 'createRoom', name: await tableName() });
+  }
+
+  async function quickJoin() {
+    setError(null);
+    send(socket, { type: 'quickJoin', name: await tableName() });
   }
 
   // 单人模式的名字按开局时的界面语言取，之后换语言不改（CONTEXT.md「单人模式」）
@@ -643,6 +648,7 @@ export function App() {
                 roomCode={roomCode}
                 setRoomCode={setRoomCode}
                 onCreate={createRoom}
+                onQuickJoin={quickJoin}
                 onJoin={joinRoom}
                 locale={locale}
                 invite={pendingLinkRoom}
@@ -662,6 +668,7 @@ export function App() {
           hostId={hostId}
           me={me}
           players={players}
+          open={session.open}
           publicState={tableState}
           hand={hand}
           notice={notice}
