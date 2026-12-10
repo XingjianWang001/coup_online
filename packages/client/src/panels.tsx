@@ -380,10 +380,11 @@ function RuleSectionBody({ section }: { section: RuleSection }) {
 }
 
 // 教程开场的剧情铺垫：「开始」才进教程；「返回」、Esc、点遮罩都退回原处
-// 教程分两课（CONTEXT.md「教程」）：第一夜教规则，第二夜教读声称。各有一段开场白，选哪一夜就开哪一课
+// 教程分两课（CONTEXT.md「教程」），各有一段开场白，选哪一夜就开哪一课。
+// 选夜按钮就是标题，下面直接是故事；界面上不说这一夜要学什么，留在剧情里
 const NIGHTS = [
-  { label: 'tutorialNightOne', title: 'tutorialIntroTitle', story: 'tutorialIntro' },
-  { label: 'tutorialNightTwo', title: 'tutorialIntroTitleTwo', story: 'tutorialIntroTwo' },
+  { label: 'tutorialNightOne', story: 'tutorialIntro' },
+  { label: 'tutorialNightTwo', story: 'tutorialIntroTwo' },
 ] as const;
 
 export function TutorialIntro({ locale, onStart, onClose }: { locale: Locale; onStart: (lesson: TutorialLesson) => void; onClose: () => void }) {
@@ -397,7 +398,7 @@ export function TutorialIntro({ locale, onStart, onClose }: { locale: Locale; on
     <dialog
       ref={dialogRef}
       className="overlay"
-      aria-labelledby="tutorial-intro-title"
+      aria-label={translate(locale, night.label)}
       onClick={(event) => event.target === event.currentTarget && onClose()}
     >
       <div className="panel tutorial-dialog">
@@ -408,7 +409,6 @@ export function TutorialIntro({ locale, onStart, onClose }: { locale: Locale; on
             </button>
           ))}
         </span>
-        <h2 id="tutorial-intro-title">{translate(locale, night.title)}</h2>
         <div className="tutorial-story">
           {translate(locale, night.story).split('\n').map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
         </div>

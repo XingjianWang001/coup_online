@@ -4,7 +4,7 @@
 // 离开不弹确认。页面自己走完剧本：每一步等焦点落到唯一可按的金色按钮上，按 Enter 触发它（继续或剧本上的那个选择）。
 // 每一步断言讲解（#131）：舞台或发牌展示开着时在里面，否则在控制区顶部；只有一个可按的金色按钮；
 // 手机布局下讲解随底部行动栏、不超过 3 行。
-// NIGHT=2 走第二夜（读声称）：剧情铺垫里先选「第二夜」，这一课没有规则说明；走到你获胜就结束，不再测切语言和中途离开。
+// NIGHT=2 走第二夜：剧情铺垫里先选「第二夜」，这一课没有规则说明；走到你获胜就结束，不再测切语言和中途离开。
 // 用法：pnpm ui-check scripts/ui-check-tutorial.mjs [截图目录]；手机布局加 MOBILE=1 W=390 H=844；第二夜加 NIGHT=2。不要给 LOCALE
 import { TUTORIAL_LESSONS, TUTORIAL_STEPS } from '../packages/shared/src/tutorial.ts';
 
@@ -77,7 +77,7 @@ export default async function tutorialScenario(ui) {
   check(await ui.evaluate(`!!document.querySelector('.rules-overlay') && document.activeElement.textContent.trim() === '开始'`), '剧情铺垫叠在规则中心上，焦点在「开始」');
   if (NIGHT === 2) {
     await ui.click('^第二夜', '.tutorial-dialog');
-    check(await ui.evaluate(`document.querySelector('.tutorial-dialog h2').textContent === '第二夜'`), '选了第二夜，标题和开场白跟着换');
+    check(await ui.evaluate(`(() => { const d = document.querySelector('dialog[open]:has(.tutorial-nights)'); return d.getAttribute('aria-label') === '第二夜' && d.querySelector('.tutorial-story p').textContent.startsWith('你拿下了宫廷'); })()`), '选了第二夜，对话框名字和开场白跟着换');
     await sleep(300); // 分段按钮的选中态过渡
   }
   await ui.shot('tutorial-intro');
