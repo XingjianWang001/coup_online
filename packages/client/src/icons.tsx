@@ -226,6 +226,17 @@ export function QrCodeIcon() {
   );
 }
 
+// 圈中问号：设置里一项旁边的说明入口，打开规则中心对应的一节。下面的点同二维码，是零长线段
+export function HelpIcon() {
+  return (
+    <Glyph size={22}>
+      <circle cx="12" cy="12" r="9.5" />
+      <path d="M9.2 9.5a2.8 2.8 0 1 1 4 2.5c-.8.4-1.2 1-1.2 1.9v.4" />
+      <path strokeWidth={3} d="M12 17.5h0" />
+    </Glyph>
+  );
+}
+
 // 皇冠：下移 1.5 使视觉居中。战绩图也画它
 export const CROWN_GLYPH = (
   <g transform="translate(0 1.5)">

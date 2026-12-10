@@ -826,13 +826,18 @@ input:focus-visible {
   margin: 0;
 }
 
+/* 房主的可见度开关和添加按钮挤在右侧 */
+.roster-head .segmented {
+  margin-inline-start: auto;
+}
+
 .icon-button {
   display: inline-grid;
   place-items: center;
   padding: 0;
 }
 
-.computer-controls {
+.roster-controls {
   display: flex;
   align-items: center;
   gap: var(--sp-2);
@@ -1518,6 +1523,25 @@ input:focus-visible {
 }
 .action-tip .rose { color: var(--gold); }
 
+/* 行动的快捷键（CONTEXT.md「键盘快捷键」）：键帽样式，排在气泡最右。触屏长按看气泡时不出现：没有键盘，这一格只是噪音 */
+.action-tip-key {
+  min-width: 1.7em;
+  padding: 1px 5px;
+  border: 1px solid var(--line);
+  border-bottom-width: 2px;
+  border-radius: var(--r-sm);
+  color: var(--text-2);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  text-align: center;
+}
+
+@media (hover: none) {
+  .action-tip-key { display: none; }
+}
+
 .row {
   display: flex;
   flex-wrap: wrap;
@@ -1921,6 +1945,42 @@ button.reaction-toggle {
   margin: 0;
   color: var(--text-2);
   font-size: 14px;
+}
+
+/* 快捷键这一项和别的选项一样宽；去规则中心看键位的问号做在框里右端，不另起边框（框里再套框是噪音）。
+   问号离右边框的距离和勾选框离左边框一样 */
+.shortcut-option {
+  position: relative;
+}
+
+.shortcut-option .language-option {
+  padding-inline-end: calc(var(--sp-1) + 44px + var(--sp-2));
+}
+
+.shortcut-option button {
+  position: absolute;
+  inset-block: var(--sp-1);
+  inset-inline-end: var(--sp-1);
+  display: grid;
+  place-items: center;
+  width: 44px;
+  min-height: 0;
+  padding: 0;
+  background: none;
+  border-color: transparent;
+  color: var(--text-2);
+}
+
+.shortcut-option button:focus-visible {
+  outline-offset: -2px;
+}
+
+@media (hover: hover) {
+  .shortcut-option button:hover:not(:disabled) {
+    background: none;
+    border-color: transparent;
+    color: var(--text);
+  }
 }
 
 .panel-heading {

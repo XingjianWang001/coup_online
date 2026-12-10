@@ -47,6 +47,23 @@ describe('client intent protocol', () => {
     expect(parseClientIntent({ type: 'joinRoom', roomCode: 'ABC123', name: 'Alice', via: 'qr' })).toMatchObject({ via: 'code' });
   });
 
+  it('reads a quick join as a nickname and nothing else', () => {
+    expect(parseClientIntent({ type: 'quickJoin', name: 'Alice', roomCode: 'ABC123' })).toEqual({ type: 'quickJoin', name: 'Alice' });
+    expect(parseClientIntent({ type: 'quickJoin' })).toBeNull();
+    expect(parseClientIntent({ type: 'quickJoin', name: 7 })).toBeNull();
+  });
+
+  it('reads a kick as the player to remove', () => {
+    expect(parseClientIntent({ type: 'kickPlayer', playerId: 'p2', reason: 'afk' })).toEqual({ type: 'kickPlayer', playerId: 'p2' });
+    expect(parseClientIntent({ type: 'kickPlayer' })).toBeNull();
+  });
+
+  it('reads a visibility change only as a boolean', () => {
+    expect(parseClientIntent({ type: 'setRoomOpen', open: true })).toEqual({ type: 'setRoomOpen', open: true });
+    expect(parseClientIntent({ type: 'setRoomOpen', open: 'yes' })).toBeNull();
+    expect(parseClientIntent({ type: 'setRoomOpen' })).toBeNull();
+  });
+
   it.each([
     null,
     'createRoom',
