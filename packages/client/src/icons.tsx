@@ -214,6 +214,18 @@ export function AddComputerIcon() {
   );
 }
 
+// 房间二维码：三个定位角，右下一组散点。点是零长线段，靠圆头画成圆点
+export function QrCodeIcon() {
+  return (
+    <Glyph size={22}>
+      <rect x="3" y="3" width="7" height="7" rx="1" />
+      <rect x="14" y="3" width="7" height="7" rx="1" />
+      <rect x="3" y="14" width="7" height="7" rx="1" />
+      <path strokeWidth={3} d="M6.5 6.5h0M17.5 6.5h0M6.5 17.5h0M14.5 14.5h0M20.5 14.5h0M17.5 17.5h0M14.5 20.5h0M20.5 20.5h0" />
+    </Glyph>
+  );
+}
+
 // 皇冠：下移 1.5 使视觉居中。战绩图也画它
 export const CROWN_GLYPH = (
   <g transform="translate(0 1.5)">

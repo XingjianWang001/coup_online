@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { followToySafeArea, inviteLink, toyNickname, toyPicture, toyShare } from './edition.ts';
+import { followToySafeArea, inviteLink, toyNickname, toyPicture, toyQrCode, toyShare } from './edition.ts';
 import { normalizeRoomCode } from './Entry.tsx';
 
 it('加入链接：网站版是给的地址，Toy 版是 B站 上套着这个包的那个页面，都把房间码跟在 ?room= 后面', () => {
@@ -26,9 +26,6 @@ it('战绩图在 B站 App 里交给平台分享、存相册，只给支持的那
   const calls: string[] = [];
   const sdk = (supported: string[]) => ({
     isSupport: async (ability: string) => supported.includes(ability),
-    getUserProfile: async () => ({}),
-    share: async () => {},
-    onContainerChange: () => () => {},
     sharePicture: async ({ base64Data }: { base64Data: string }) => void calls.push(`share ${base64Data}`),
     saveImageToAlbum: async ({ base64Data }: { base64Data: string }) => (calls.push(`save ${base64Data}`), { localPath: '/x.png' }),
   });
@@ -42,6 +39,21 @@ it('战绩图在 B站 App 里交给平台分享、存相册，只给支持的那
   expect(await toyPicture({ ...sdk([]), isSupport: () => Promise.reject(new Error('[ToySDK] boom')) })).toEqual({});
 });
 
+it('房间二维码向平台要的是和分享同一个路径的图；不支持或要不到时大厅没有这个按钮', async () => {
+  const asked: { path: string; size: number }[] = [];
+  const sdk = (supported: boolean, base64: string) => ({
+    isSupport: async (ability: string) => supported && ability === 'getQrCode',
+    getQrCode: async (req: { path: string; size: number }) => (asked.push(req), { base64 }),
+  });
+  expect(await (await toyQrCode(sdk(true, 'data:image/png;base64,AAAA')))?.('AB12CD')).toBe('data:image/png;base64,AAAA');
+  expect(asked).toEqual([{ path: 'index.html?room=AB12CD', size: 480 }]);
+  // 只给了编码本身也能当 img.src
+  expect(await (await toyQrCode(sdk(true, 'AAAA')))?.('AB12CD')).toBe('data:image/png;base64,AAAA');
+  expect(await toyQrCode(sdk(false, ''))).toBeNull();
+  expect(await toyQrCode(undefined)).toBeNull();
+  expect(await toyQrCode({ isSupport: () => Promise.reject(new Error('unsupported')), getQrCode: async () => ({ base64: '' }) })).toBeNull();
+});
+
 it('Toy 版的昵称取 B站 昵称并收成合法昵称；SDK 不在、不支持、玩家拒绝或昵称是空的都取不到', async () => {
   const yes = Promise.resolve(true);
   // 能不能取是页面打开时问好的，这里直接给结果：点击里不再问
@@ -51,7 +63,7 @@ it('Toy 版的昵称取 B站 昵称并收成合法昵称；SDK 不在、不支�
   expect(await toyNickname(undefined, yes)).toBeNull();
   expect(await toyNickname(sdk('某人'), Promise.resolve(false))).toBeNull();
   expect(await toyNickname(sdk('   '), yes)).toBeNull();
-  expect(await toyNickname({ isSupport: async () => true, getUserProfile: () => Promise.reject(new Error('denied')), share: async () => {}, onContainerChange: () => () => {} }, yes)).toBeNull();
+  expect(await toyNickname({ getUserProfile: () => Promise.reject(new Error('denied')) }, yes)).toBeNull();
 });
 
 it('B站 App 里跟着平台给的安全区留白，平台再通知就跟着改；不支持的地方什么都不动', async () => {

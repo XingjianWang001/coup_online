@@ -710,9 +710,15 @@ input:focus-visible {
   margin: 0 0 var(--sp-6);
 }
 
+/* Toy 版码旁边是二维码按钮，和徽框竖向居中 */
+.roomcode-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+}
+
 /* 大厅唯一的暗黄铜点缀：请柬式徽框，单线 + 内凹圆角（不支持 corner-shape 的浏览器退回普通圆角） */
 .roomcode b {
-  align-self: flex-start;
   padding: var(--sp-1) var(--sp-5) 6px;
   border: 1px solid var(--gold-dim);
   border-radius: 12px;
@@ -1936,6 +1942,35 @@ button.reaction-toggle {
 
 .credits-list strong {
   color: var(--text);
+}
+
+/* 房间二维码：纯白底留出静区，和平台图里的白底接成一块；没出图时同一块位置放加载和失败的字，出图不跳 */
+.qr-tile {
+  display: grid;
+  place-items: center;
+  align-self: center;
+  width: min(240px, 100%);
+  aspect-ratio: 1;
+  padding: var(--sp-2);
+  border-radius: var(--r-lg);
+  background: #fff;
+  color: var(--canvas);
+  text-align: center;
+}
+
+.qr-tile img {
+  width: 100%;
+  height: 100%;
+}
+
+.qr-tile p,
+.qr-hint {
+  margin: 0;
+}
+
+.qr-hint {
+  color: var(--text-2);
+  text-align: center;
 }
 
 .panel-heading h2 {

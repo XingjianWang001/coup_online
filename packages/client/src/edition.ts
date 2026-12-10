@@ -20,9 +20,11 @@ interface ToySdk {
   isSupport(ability: string): Promise<boolean>;
   getUserProfile(): Promise<{ nickname?: unknown }>;
   share(req: { path: string }): Promise<void>;
-  // 图片可以是 data:image/png;base64,… 整串。分享上限 2 MB，存相册 5 MB。可选只为测试的桩少写两个方法：真 SDK 都有，能不能用看 isSupport
-  sharePicture?(req: { base64Data: string }): Promise<void>;
-  saveImageToAlbum?(req: { base64Data: string; hintMsg?: string }): Promise<{ localPath: string }>;
+  // base64 是可以直接当 img.src 的 PNG
+  getQrCode(req: { path: string; size: number }): Promise<{ base64: string }>;
+  // 图片可以是 data:image/png;base64,… 整串。分享上限 2 MB，存相册 5 MB
+  sharePicture(req: { base64Data: string }): Promise<void>;
+  saveImageToAlbum(req: { base64Data: string; hintMsg?: string }): Promise<{ localPath: string }>;
   // 一挂上就先收到一次当前状态，之后变了才再收到
   onContainerChange(listener: (state: { safeArea: Record<(typeof SIDES)[number], number> }) => void): () => void;
 }
@@ -36,7 +38,7 @@ declare global {
 // B站 App 里 Toy 铺满全屏，状态栏、右上角的胶囊按钮和底部的条压在页面上。四边各要让开多少听平台的（胶囊已经算在 top 里），
 // 写成 style.css 里的 --toy-safe-*；旋转、切沉浸时平台会再通知。平台说 App 里不要拿 env(safe-area-inset-*) 估，
 // 所以同时标上 data-toy-app，样式据此把 env 那一份归零。只有 App 里支持，别处什么都不做
-export async function followToySafeArea(sdk: ToySdk | undefined, root: Pick<HTMLElement, 'style' | 'toggleAttribute'> = document.documentElement): Promise<void> {
+export async function followToySafeArea(sdk: Pick<ToySdk, 'isSupport' | 'onContainerChange'> | undefined, root: Pick<HTMLElement, 'style' | 'toggleAttribute'> = document.documentElement): Promise<void> {
   try {
     if (!sdk || !(await sdk.isSupport('onContainerChange'))) return;
     sdk.onContainerChange(({ safeArea }) => {
@@ -50,27 +52,46 @@ export async function followToySafeArea(sdk: ToySdk | undefined, root: Pick<HTML
   }
 }
 
-// B站 App 里的原生分享面板：只给相对这个 Toy 的路径，完整链接由平台生成（和 inviteLink 拼出来的是同一个地址）。
-// 只有 App 里支持；浏览器里、没被嵌进 B站 的页面里都是 null，大厅就只有「复制」
-export async function toyShare(sdk: ToySdk | undefined): Promise<((roomCode: string) => void) | null> {
+// 分享和二维码给平台的都是相对这个 Toy 的路径，完整链接由平台生成（和 inviteLink 拼出来的是同一个地址）
+const roomPath = (roomCode: string) => `index.html?room=${roomCode}`;
+
+// B站 App 里的原生分享面板。只有 App 里支持；浏览器里、没被嵌进 B站 的页面里都是 null，大厅就只有「复制」
+export async function toyShare(sdk: Pick<ToySdk, 'isSupport' | 'share'> | undefined): Promise<((roomCode: string) => void) | null> {
   try {
     if (!sdk || !(await sdk.isSupport('share'))) return null;
     // 玩家关掉面板也算 reject，不用管
-    return (roomCode) => void sdk.share({ path: `index.html?room=${roomCode}` }).catch(() => {});
+    return (roomCode) => void sdk.share({ path: roomPath(roomCode) }).catch(() => {});
+  } catch {
+    return null;
+  }
+}
+
+// 二维码显示成 240px 见方，按 2 倍屏要图；平台限 80–1024
+const QR_SIZE = 480;
+
+// 房间二维码：平台生成编码加入链接的二维码，同桌的朋友用 B站 App 扫一下就进这个房间。
+// App 里和浏览器里都支持；预览页上平台判为不支持，没被嵌进 B站 的页面也是 null，大厅就没有「二维码」
+export async function toyQrCode(sdk: Pick<ToySdk, 'isSupport' | 'getQrCode'> | undefined): Promise<((roomCode: string) => Promise<string>) | null> {
+  try {
+    if (!sdk || !(await sdk.isSupport('getQrCode'))) return null;
+    return async (roomCode) => {
+      const { base64 } = await sdk.getQrCode({ path: roomPath(roomCode), size: QR_SIZE });
+      // 文档说给的就能当 img.src；万一只给了编码本身，补上前缀
+      return base64.startsWith('data:') ? base64 : `data:image/png;base64,${base64}`;
+    };
   } catch {
     return null;
   }
 }
 
 // 战绩图（CONTEXT.md）在 B站 App 里的去处：分享图片本身、存进相册。只有 App 里支持；浏览器里两样都没有，战绩图就只能下载
-export async function toyPicture(sdk: ToySdk | undefined): Promise<{ share?: (image: string) => Promise<void>; save?: (image: string) => Promise<void> }> {
+export async function toyPicture(sdk: Pick<ToySdk, 'isSupport' | 'sharePicture' | 'saveImageToAlbum'> | undefined): Promise<{ share?: (image: string) => Promise<void>; save?: (image: string) => Promise<void> }> {
   try {
     if (!sdk) return {};
-    const { sharePicture, saveImageToAlbum } = sdk;
     const [share, save] = await Promise.all([sdk.isSupport('sharePicture'), sdk.isSupport('saveImageToAlbum')]);
     return {
-      ...(share && sharePicture && { share: (image: string) => sharePicture.call(sdk, { base64Data: image }) }),
-      ...(save && saveImageToAlbum && { save: async (image: string) => void (await saveImageToAlbum.call(sdk, { base64Data: image, hintMsg: '保存战绩图需要相册权限' })) }),
+      ...(share && { share: (image: string) => sdk.sharePicture({ base64Data: image }) }),
+      ...(save && { save: async (image: string) => void (await sdk.saveImageToAlbum({ base64Data: image, hintMsg: '保存战绩图需要相册权限' })) }),
     };
   } catch {
     return {};
@@ -83,7 +104,7 @@ export const randomNickname = () => `玩家${Math.floor(1000 + Math.random() * 9
 // 玩家的 B站 昵称，收成合法昵称。SDK 不在（浏览器里直接打开）、不支持、玩家拒绝授权、昵称收不成，都是 null。
 // 平台要求第一次取昵称由玩家的操作触发，所以在点「创建房间」「加入房间」的时候取；能不能取（supported）要在页面打开时
 // 就问好传进来：点击之后再去问一趟，等回来可能已经不算玩家的操作了
-export async function toyNickname(sdk: ToySdk | undefined, supported: Promise<boolean>): Promise<string | null> {
+export async function toyNickname(sdk: Pick<ToySdk, 'getUserProfile'> | undefined, supported: Promise<boolean>): Promise<string | null> {
   try {
     if (!sdk || !(await supported)) return null;
     return clampNickname((await sdk.getUserProfile()).nickname);
