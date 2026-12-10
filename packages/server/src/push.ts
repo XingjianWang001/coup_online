@@ -48,6 +48,7 @@ export function pushJoined(io: Pusher, room: Room, player: RoomPlayer, canStartT
     canStartTunnel,
     gameNumber: room.gameNumber,
     solo: room.solo,
+    quickJoin: room.quickJoin || undefined,
   });
   publish(io, room, []);
 }

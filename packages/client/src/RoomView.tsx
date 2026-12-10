@@ -62,6 +62,7 @@ function InviteLink(props: {
 interface RoomViewProps {
   roomCode: string;
   solo: boolean;
+  quickJoin: boolean;
   lesson: Lesson | null;
   lessonInStage: boolean;
   hostId: string;
@@ -111,6 +112,7 @@ export function RoomView(props: RoomViewProps) {
             locale={props.locale}
           />
         )}
+        {props.quickJoin && <p className="quick-join-note">{translate(props.locale, 'quickJoinRoom')}</p>}
         {/* 添加按钮钉在标题行右侧：人数变了它也不挪位置 */}
         <div className="roster-head">
           <h3>{translate(props.locale, 'playersCount', { count: props.players.length, maximum: MAX_PLAYERS })}</h3>

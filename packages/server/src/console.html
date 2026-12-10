@@ -110,7 +110,7 @@ async function loadStats(all) {
     const s = await (await fetch(`/api/stats${all ? '?games=all' : ''}`, { cache: 'no-store' })).json();
     const f = s.funnel;
     const t = s.toyFunnel;
-    const steps = [['打开首页', f.home, t.home], ['建房', f.createRoom, t.createRoom], ['进房 · 加入链接', f.joinLink, t.joinLink], ['进房 · 房间码', f.joinCode, t.joinCode], ['开局', f.startGame, t.startGame], ['开教程', f.tutorial, t.tutorial]];
+    const steps = [['打开首页', f.home, t.home], ['建房', f.createRoom, t.createRoom], ['进房 · 加入链接', f.joinLink, t.joinLink], ['进房 · 房间码', f.joinCode, t.joinCode], ['进房 · 快速加入', f.joinQuick, t.joinQuick], ['开局', f.startGame, t.startGame], ['开教程', f.tutorial, t.tutorial]];
     const w = s.winRate;
     const regionMax = Math.max(0, ...s.regions.map((r) => r[1]));
     el.innerHTML = `

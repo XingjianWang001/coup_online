@@ -1,6 +1,6 @@
 // packages/server/src/room.test.ts
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Room, type RoomOptions } from './room.ts';
+import { pickQuickJoinRoom, Room, type RoomOptions } from './room.ts';
 import { challenge, chooseAction, forfeit, type GameEvent, type GameState, type Role } from '@coup/engine';
 import type { GameRepository } from './repository.ts';
 import { COUP_GHOST_MS, COUP_SEAL_MS, type Reaction } from '@coup/shared';
@@ -1716,5 +1716,50 @@ describe('Room 电脑赛后', () => {
       spoke ||= honest.length > 0;
     }
     expect(spoke).toBe(true);
+  });
+});
+
+describe('快速加入挑房间', () => {
+  // 公开房间，按给的名字坐进真人，第一位是房主
+  const open = (...names: string[]) => {
+    const { room } = makeRoom();
+    room.quickJoin = true;
+    names.forEach((name, i) => room.addPlayer(name, `${name}-sock${i}`));
+    return room;
+  };
+
+  it('只挑公开、还在大厅阶段、有在线真人在等、真人没坐满的房间', () => {
+    const { room: closed } = makeRoom();
+    closed.addPlayer('Alice', 's1');
+    expect(pickQuickJoinRoom([closed])).toBeUndefined();
+
+    const started = open('Alice', 'Bob');
+    started.startGame([...started.players.keys()][0], 'Alice-sock0');
+    expect(pickQuickJoinRoom([started])).toBeUndefined();
+
+    const offline = open('Alice');
+    offline.markDisconnected([...offline.players.keys()][0], 'Alice-sock0');
+    expect(pickQuickJoinRoom([offline])).toBeUndefined();
+
+    const full = open('A', 'B', 'C', 'D', 'E', 'F');
+    expect(pickQuickJoinRoom([full])).toBeUndefined();
+
+    // 电脑会给真人让座，不算占满
+    const withComputers = open('Alice');
+    const host = [...withComputers.players.keys()][0];
+    for (let i = 0; i < 5; i++) withComputers.addComputer(host, 'Alice-sock0');
+    expect(withComputers.players.size).toBe(6);
+    expect(pickQuickJoinRoom([closed, started, offline, full, withComputers])).toBe(withComputers);
+    withComputers.addPlayer('Bob', 'Bob-sock');
+    expect([...withComputers.players.values()].filter((p) => p.isComputer)).toHaveLength(4);
+  });
+
+  it('真人多的优先，一样多时挑先开的', () => {
+    const first = open('A');
+    const second = open('B', 'C');
+    const third = open('D', 'E');
+    expect(pickQuickJoinRoom([first, second, third])).toBe(second);
+    expect(pickQuickJoinRoom([first])).toBe(first);
+    expect(pickQuickJoinRoom([])).toBeUndefined();
   });
 });

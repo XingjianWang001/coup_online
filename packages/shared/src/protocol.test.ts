@@ -47,6 +47,12 @@ describe('client intent protocol', () => {
     expect(parseClientIntent({ type: 'joinRoom', roomCode: 'ABC123', name: 'Alice', via: 'qr' })).toMatchObject({ via: 'code' });
   });
 
+  it('reads a quick join as a nickname and nothing else', () => {
+    expect(parseClientIntent({ type: 'quickJoin', name: 'Alice', roomCode: 'ABC123' })).toEqual({ type: 'quickJoin', name: 'Alice' });
+    expect(parseClientIntent({ type: 'quickJoin' })).toBeNull();
+    expect(parseClientIntent({ type: 'quickJoin', name: 7 })).toBeNull();
+  });
+
   it.each([
     null,
     'createRoom',

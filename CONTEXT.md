@@ -55,6 +55,13 @@ _Avoid_: 新手模式、引导、训练、练习模式
 **多人模式 Multiplayer Mode**
 创建或加入一个对外的房间，经大厅阶段开局；房主可以添加电脑玩家补位。
 
+**快速加入 Quick Join**
+多人模式里不凭房间码进房：服务器挑一个正在等人的公开房间把你分进去；没有可进的，就替你开一个公开房间，你当房主等别人来。挑房间时真人多的优先，一样多时挑先开的；牌局已开始、真人已坐满（电脑会让座）或没有在线真人的房间不分人进去。
+
+**公开房间 Open Room**
+经快速加入开出的房间，快速加入的人可能被分进来；大厅里写明这一点。房间一直是公开的，不能改；房间码和加入链接照常可用。经「创建房间」开的房间不公开。
+_Avoid_: 匹配房、大厅（大厅阶段另有所指）
+
 **大厅阶段 Lobby Phase**
 房间内牌局开始前的等待阶段：玩家陆续加入，房主决定何时开局。
 _Avoid_: 用「大厅」指代房间本身，或指创建/加入房间之前的入口
@@ -100,7 +107,7 @@ _Avoid_: 后台、管理面板
 一局牌局开局后留下的一条概况：起止时间、真人和电脑各几位（电脑的强度）、获胜者是真人还是电脑。中途结束的牌局也留一条，标为中途结束、没有获胜者。不记昵称。
 
 **访问 Visit**
-一次打开首页、建房、进房（经加入链接或房间码）或开局，记下发生在哪个小时、来自哪个地区（国内到市，国外到国家）、来自网站版还是 Toy 版。不记 IP、昵称和房间码；同一天里能认出是不是同一个访客，隔天认不出。保留 90 天。
+一次打开首页、建房、进房（经加入链接、房间码或快速加入）或开局，记下发生在哪个小时、来自哪个地区（国内到市，国外到国家）、来自网站版还是 Toy 版。不记 IP、昵称和房间码；同一天里能认出是不是同一个访客，隔天认不出。保留 90 天。
 _Avoid_: 访问记录、访问日志（「记录」专指牌局事件流）
 
 **独立访客 Unique Visitor**
@@ -316,10 +323,11 @@ _Avoid_: 雨爱模式
 
 | 区域 | 主选择器 | 覆盖它的场景 |
 | --- | --- | --- |
-| 房间码 | `.roomcode` | — |
+| 房间码 | `.roomcode` | quick-join |
 | 加入链接 | `.invite` | — |
 | 名单 | `.playerlist`（添加电脑的按钮在 `.roster-head`） | computer、announce、speech、reply、showdown-hesitation |
 | 发牌展示 | `.showcase`（点 `.showcase-overlay` 关闭） | 默认，以及其余开局的场景；dialog、tutorial、card-light |
+| 公开房间说明 | `.quick-join-note` | quick-join |
 | 牌桌 | `.table` | table、decision-clock |
 | 座位 | `.seat`（`.seat.self`、`.seat.opponent`；获胜者 `.seat.winner`；按玩家找用 `[data-seat="<玩家 ID>"]`） | table、motion、coup、reaction、decision-clock、spectate-rematch、tutorial |
 | 牌列 | `.seat .cards-row` | decision-clock、motion、after-game |

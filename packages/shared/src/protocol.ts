@@ -35,6 +35,8 @@ export type Reaction =
 // 客户端 → 服务器 的意图
 export type ClientIntent =
   | { type: 'createRoom'; name: string }
+  // 快速加入（CONTEXT.md）：进一个正在等人的公开房间，没有就开一个
+  | { type: 'quickJoin'; name: string }
   // via：经加入链接还是手输房间码进房，只用于记访问（ADR 0015）。缺省或不认识时按房间码算，旧客户端照常进房
   | { type: 'joinRoom'; roomCode: string; name: string; playerId?: string; secret?: string; via?: 'link' | 'code' }
   // 单人模式一步开局（ADR 0017）：seats 含自己，全桌电脑玩家同一强度
@@ -107,6 +109,8 @@ export function parseClientIntent(raw: unknown): ClientIntent | null {
       return { type: r.type };
     case 'createRoom':
       return isString(r.name) ? { type: 'createRoom', name: r.name } : null;
+    case 'quickJoin':
+      return isString(r.name) ? { type: 'quickJoin', name: r.name } : null;
     case 'joinRoom':
       return isString(r.roomCode) && isString(r.name) && isOptionalString(r.playerId) && isOptionalString(r.secret)
         ? { type: 'joinRoom', roomCode: r.roomCode, name: r.name, playerId: r.playerId, secret: r.secret, via: r.via === 'link' ? 'link' : 'code' }
@@ -200,7 +204,8 @@ export function parseServerError(value: unknown): ServerError {
 // 服务器 → 客户端 的消息
 export type ServerMessage =
   // solo：单人模式的房间（ADR 0017），客户端不显示房间码和加入链接
-  | { type: 'joined'; roomCode: string; playerId: string; secret: string; players: LobbyPlayer[]; hostId: string; tunnelUrl?: string; canStartTunnel: boolean; gameNumber: number; solo: boolean }
+  // quickJoin：公开房间（快速加入的人会进来），不是时不带
+  | { type: 'joined'; roomCode: string; playerId: string; secret: string; players: LobbyPlayer[]; hostId: string; tunnelUrl?: string; canStartTunnel: boolean; gameNumber: number; solo: boolean; quickJoin?: true }
   | { type: 'tunnelUrl'; url: string | null } // null：隧道已断开，之前的链接失效
   | { type: 'lobby'; players: LobbyPlayer[]; hostId: string }
   // gameNumber：房间里第几局（尚未开局为 0），重连时据此判断离线期间是否已换了一局

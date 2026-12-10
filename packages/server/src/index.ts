@@ -5,7 +5,7 @@ import { join, extname, normalize, relative, isAbsolute, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Server, type Socket } from 'socket.io';
 import { InMemoryGameRepository } from './repository.ts';
-import { Room, type RoomOptions, type RoomPlayer } from './room.ts';
+import { pickQuickJoinRoom, Room, type RoomOptions, type RoomPlayer } from './room.ts';
 import { canStartTunnel, isLoopbackHost, startTunnel, stopTunnel } from './tunnel.ts';
 import { parseClientIntent, PROTOCOL_VERSION, VERSION_MISMATCH, type ClientIntent, type ServerError } from '@coup/shared';
 import { ClientError, toServerError } from './errors.ts';
@@ -247,6 +247,20 @@ function handleIntent(socket: Socket, raw: ClientIntent): void {
   switch (raw.type) {
     case 'createRoom': {
       const room = newRoom(socket);
+      openRoom(socket, room, room.addPlayer(raw.name, socket.id));
+      break;
+    }
+    // 快速加入（CONTEXT.md）：进一个正在等人的公开房间；没有就开一个公开房间，自己当房主等别人来
+    case 'quickJoin': {
+      if (socket.data.roomCode) throw new ClientError({ code: 'illegalIntent' });
+      const waiting = pickQuickJoinRoom(rooms.values());
+      if (waiting) {
+        emitJoined(socket, waiting, waiting.addPlayer(raw.name, socket.id));
+        visit(socket.handshake, { event: 'joinRoom', via: 'quick' });
+        break;
+      }
+      const room = newRoom(socket);
+      room.quickJoin = true;
       openRoom(socket, room, room.addPlayer(raw.name, socket.id));
       break;
     }

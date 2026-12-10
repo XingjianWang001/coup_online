@@ -384,6 +384,11 @@ export function App() {
     send(socket, { type: 'createRoom', name: await tableName() });
   }
 
+  async function quickJoin() {
+    setError(null);
+    send(socket, { type: 'quickJoin', name: await tableName() });
+  }
+
   // 单人模式的名字按开局时的界面语言取，之后换语言不改（CONTEXT.md「单人模式」）
   function startSolo(choice: SoloChoice) {
     setError(null);
@@ -605,6 +610,7 @@ export function App() {
                 roomCode={roomCode}
                 setRoomCode={setRoomCode}
                 onCreate={createRoom}
+                onQuickJoin={quickJoin}
                 onJoin={joinRoom}
                 locale={locale}
                 invite={pendingLinkRoom}
@@ -619,6 +625,7 @@ export function App() {
         <RoomView
           roomCode={joined}
           solo={solo}
+          quickJoin={session.quickJoin}
           lesson={lesson}
           lessonInStage={lessonInStage(stages)}
           hostId={hostId}
