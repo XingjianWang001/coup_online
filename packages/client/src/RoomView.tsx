@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type DependencyList, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
-import { ACTION_CLAIM, ASSASSINATE_COST, BLOCK_ROLES, COUP_COST, COUP_GHOST_MS, FORCED_COUP_COINS, influenceOf, MAX_PLAYERS, STRENGTHS, type ActionType, type Card, type LobbyPlayer, type PublicState, type Reaction, type Role, type Strength, type TUTORIAL_STEPS, type TutorialMove } from '@coup/shared';
+import { ACTION_CLAIM, ASSASSINATE_COST, BLOCK_ROLES, COUP_COST, COUP_GHOST_MS, FORCED_COUP_COINS, influenceOf, MAX_PLAYERS, STRENGTHS, type ActionType, type Card, type LobbyPlayer, type PublicState, type Reaction, type RecapLine, type Role, type Strength, type TUTORIAL_STEPS, type TutorialMove } from '@coup/shared';
 import { connect, send } from './socket.ts';
 import { actionName, ACTIONS, roleName, roleShortName, type RuleTip } from './rules.ts';
 import { describeLesson, describePending, describeReaction, describeWaiting, groupLog, nameOf, segmentsText, type LogEntry, type Segment } from './narration.ts';
@@ -68,6 +68,7 @@ interface RoomViewProps {
   me: string | undefined;
   players: LobbyPlayer[];
   publicState: PublicState | null;
+  recap: RecapLine[] | null;
   hand: Card[];
   notice: TransientNoticeState | null;
   reactions: Record<string, ReactionBubble>;
@@ -185,6 +186,7 @@ export function RoomView(props: RoomViewProps) {
   return (
     <GameBoard
       state={publicState}
+      recap={props.recap}
       hand={props.hand}
       me={me}
       hostId={props.hostId}
@@ -468,6 +470,7 @@ const TARGETED_PHASES: ReadonlySet<PublicState['phase']> = new Set(['awaitingCha
 
 function GameBoard(props: {
   state: PublicState;
+  recap: RecapLine[] | null;
   hand: Card[];
   me: string | undefined;
   hostId: string;
@@ -673,6 +676,7 @@ function GameBoard(props: {
 
   const groups = groupLog(props.log, state, props.locale).reverse();
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
+  const [recapOpen, setRecapOpen] = useState(true);
 
   const toggleGroup = (id: number) => {
     setExpanded((prev) => {
@@ -800,11 +804,25 @@ function GameBoard(props: {
           )}
         </div>
 
-        {groups.length > 0 && (
+        {(groups.length > 0 || props.recap) && (
           <div className="log">
+            {/* 本局战报：牌局结束后排在记录最上面，默认展开 */}
+            {props.recap && (
+              <div className="log-group">
+                <button className="log-header" onClick={() => setRecapOpen((open) => !open)} aria-expanded={recapOpen}>
+                  <span className={`log-chevron${recapOpen ? ' open' : ''}`}>▸</span>
+                  <span>{translate(props.locale, 'recapTitle')}</span>
+                </button>
+                <div className={`collapse${recapOpen ? ' open' : ''}`} {...{ inert: recapOpen ? undefined : '' }}>
+                  <div>
+                    <Recap lines={props.recap} state={state} me={me} locale={props.locale} />
+                  </div>
+                </div>
+              </div>
+            )}
             {groups.map((g, i) => (
               <Fragment key={g.id}>
-                {i > 0 && <div className="log-sep" aria-hidden="true" />}
+                {(i > 0 || props.recap) && <div className="log-sep" aria-hidden="true" />}
                 <div className="log-group">
                   <button
                     className="log-header"
@@ -839,6 +857,31 @@ function GameBoard(props: {
         )}
       </div>
     </div>
+  );
+}
+
+// 战报表：名次和名字，后两列是「被抓到诈唬 / 声称」「质疑成功 / 质疑」。一次都没有的写成短横，退到三级文字色
+function Recap({ lines, state, me, locale }: { lines: RecapLine[]; state: PublicState; me: string | undefined; locale: Locale }) {
+  const columns = [['caughtBluffing', 'claims', 'recapClaims'], ['challengesWon', 'challenges', 'recapChallenges']] as const;
+  return (
+    <table className="recap">
+      <thead>
+        <tr>
+          <th scope="col"><span className="visually-hidden">{translate(locale, 'recapPlayer')}</span></th>
+          {columns.map(([, total, label]) => <th key={total} scope="col">{translate(locale, label)}</th>)}
+        </tr>
+      </thead>
+      <tbody>
+        {lines.map((line, i) => (
+          <tr key={line.playerId} className={line.playerId === me ? 'self' : undefined}>
+            <th scope="row"><span className="recap-rank">{i + 1}</span><span className="recap-name">{nameOf(state, line.playerId)}</span></th>
+            {columns.map(([part, total]) => (
+              <td key={total} className={line[total] ? undefined : 'zero'}>{line[total] ? `${line[part]}/${line[total]}` : '–'}</td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }
 

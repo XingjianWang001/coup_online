@@ -155,6 +155,15 @@ export interface LobbyPlayer {
   strength?: Strength; // 只有电脑玩家有
 }
 
+// 本局战报的一行（CONTEXT.md）：一位玩家在本局里的公开战绩，全从记录里的事件数出来
+export interface RecapLine {
+  playerId: string;
+  claims: number; // 声称：行动和阻挡的声称都算
+  caughtBluffing: number; // 其中被质疑、被抓到诈唬的
+  challenges: number; // 质疑
+  challengesWon: number; // 其中质疑成功的
+}
+
 const SIMPLE_SERVER_ERROR_CODES = [
   'roomNotFound',
   'gameAlreadyStarted',
@@ -205,7 +214,8 @@ export type ServerMessage =
   | { type: 'lobby'; players: LobbyPlayer[]; hostId: string }
   // gameNumber：房间里第几局（尚未开局为 0），重连时据此判断离线期间是否已换了一局
   | { type: 'gameStarted'; turnOrder: string[]; gameNumber: number }
-  | { type: 'publicState'; state: PublicState; remainingMs: number | null; deadlineAt: number | null; hostId: string }
+  // recap：本局战报，只在牌局结束后带（教程不带）。可选字段：旧客户端不认识就不显示
+  | { type: 'publicState'; state: PublicState; remainingMs: number | null; deadlineAt: number | null; hostId: string; recap?: RecapLine[] }
   // tutorialStep：教程停在剧本第几步（TUTORIAL_STEPS 的下标，讲解文字由客户端按它取），教程外为 null
   | { type: 'privateState'; hand: Card[]; tutorialStep: number | null }
   | { type: 'events'; events: GameEvent[] }

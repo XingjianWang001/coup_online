@@ -1,4 +1,4 @@
-import type { ActionType, Card, ClientIntent, GameEvent, LobbyPlayer, PublicState, Reaction, Role, ServerMessage } from '@coup/shared';
+import type { ActionType, Card, ClientIntent, GameEvent, LobbyPlayer, PublicState, Reaction, RecapLine, Role, ServerMessage } from '@coup/shared';
 import type { NoticeDescriptor } from './localization.ts';
 import type { LogEntry } from './narration.ts';
 import type { Identity } from './socket.ts';
@@ -59,6 +59,7 @@ export interface Session {
   hostId: string;
   players: LobbyPlayer[];
   publicState: PublicState | null;
+  recap: RecapLine[] | null; // 本局战报：随牌局结束后的 publicState 到
   hand: Card[];
   log: LogEntry[];
   nextLogId: number;
@@ -95,6 +96,7 @@ export const initialSession: Session = {
   hostId: '',
   players: [],
   publicState: null,
+  recap: null,
   hand: [],
   log: [],
   nextLogId: 0,
@@ -135,6 +137,7 @@ export function reduceSession(s: Session, msg: ServerMessage, now: number): Sess
       return {
         ...restarted(s),
         publicState: s.publicState,
+        recap: s.recap,
         hand: s.hand,
         tutorialStep: s.tutorialStep,
         // 离线期间再来一局并已开局（错过了 lobby 与 gameStarted）：上一局的记录不能带进这一局
@@ -158,6 +161,7 @@ export function reduceSession(s: Session, msg: ServerMessage, now: number): Sess
         hostId: msg.hostId,
         players: msg.players,
         publicState: null,
+        recap: null,
         countdown: null,
         hand: [],
         log: [],
@@ -191,6 +195,7 @@ export function reduceSession(s: Session, msg: ServerMessage, now: number): Sess
         ...s,
         hostId: msg.hostId,
         publicState: msg.state,
+        recap: msg.recap ?? null,
         showcase: out ? null : s.showcase,
         showdown: showdownFor(s, msg.state),
         // 默认行动等情况换了回合：收起没提交的目标选择，免得下回合还停在旧的选择上

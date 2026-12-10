@@ -18,8 +18,9 @@ import {
   resolveShowdownTimeout,
 } from '@coup/engine';
 import type { GameRepository } from './repository.ts';
-import { ACTION_TIMEOUT_MS, COUP_GHOST_MS, COUP_SEAL_MS, DISCONNECT_GRACE_MS, isValidNickname, REACTION_MIN_INTERVAL_MS, REVEAL_MS, TUTORIAL_DECK, TUTORIAL_HANDS, TUTORIAL_STEPS, WINDOW_TIMEOUT_MS, type TutorialMove, type TutorialStep, type LobbyPlayer, type Reaction, type Strength } from '@coup/shared';
+import { ACTION_TIMEOUT_MS, COUP_GHOST_MS, COUP_SEAL_MS, DISCONNECT_GRACE_MS, isValidNickname, REACTION_MIN_INTERVAL_MS, REVEAL_MS, TUTORIAL_DECK, TUTORIAL_HANDS, TUTORIAL_STEPS, WINDOW_TIMEOUT_MS, type TutorialMove, type TutorialStep, type LobbyPlayer, type Reaction, type RecapLine, type Strength } from '@coup/shared';
 import { ClientError } from './errors.ts';
+import { gameRecap } from './recap.ts';
 import { TUNINGS, applyIntent, decideForSeat, drawTemperament, moveForSeat, type ComputerIntent, type GameIntent, type Returned, type Temperament } from './computer.ts';
 import { AFTER_GAME_MS, afterGame, afterOwnClaim, afterResult, offTurn, onOwnTurn, probe, replyTo, speak, stagger, targeted, temper, type Heard, type Moment, type Said } from './speech.ts';
 
@@ -912,6 +913,13 @@ export class Room {
 
   getPublicState() {
     return this.game ? publicState(this.game) : null;
+  }
+
+  // 本局战报：牌局结束后才有。教程照剧本打，没有战报
+  getRecap(): RecapLine[] | null {
+    const g = this.game;
+    if (!g?.winnerId || this.tutorialStep !== null) return null;
+    return gameRecap(g.players.map((p) => p.id), this.gameEvents, g.winnerId);
   }
 
   getPrivateState(playerId: string) {

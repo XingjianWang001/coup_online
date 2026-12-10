@@ -13,6 +13,7 @@ export type {
   Reaction,
   Strength,
   MessageFlows,
+  RecapLine,
 } from './protocol.ts';
 
 export {

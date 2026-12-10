@@ -56,7 +56,7 @@ describe('房间会话', () => {
     // 牌局结束后 b 还选着政变，房主 b 随即再来一局
     const ended = { ...run(received('duel', 'b', 'a 再次断线', 'b 加入'), seated), selectedAction: 'coup' as const };
     const s = run(received('duel', 'b', 'b 再来一局', 'a 再次断线'), ended);
-    expect(s).toMatchObject({ roomCode: 'ABC123', tunnelUrl: 'https://t', publicState: null, countdown: null, hand: [], log: [], selectedAction: null, showcase: null });
+    expect(s).toMatchObject({ roomCode: 'ABC123', tunnelUrl: 'https://t', publicState: null, recap: null, countdown: null, hand: [], log: [], selectedAction: null, showcase: null });
   });
 
   it('离开后回到初始会话', () => {
@@ -106,6 +106,13 @@ describe('房间会话', () => {
     expect(sameGame.log).toEqual(ended.log);
     // 再次断线后房主 b 再来一局并开局，a 错过 lobby 与 gameStarted
     expect(run(received('duel', 'a', 'a 在新一局重连', 'a 赛后重连'), sameGame).log).toEqual([]);
+  });
+
+  it('牌局结束后才有本局战报，获胜者排第一；赛后重连保留', () => {
+    expect(run(received('duel', 'a', 'a 质疑')).recap).toBeNull();
+    const ended = run(received('duel', 'a', 'b 翻开女伯爵，出局'));
+    expect(ended.recap?.map((line) => line.playerId)).toEqual(['a', 'b']);
+    expect(run(received('duel', 'a', 'a 赛后重连', 'b 翻开女伯爵，出局'), ended).recap).toEqual(ended.recap);
   });
 
   it('牌局结束或自己被淘汰时，收起仍开着的发牌展示', () => {

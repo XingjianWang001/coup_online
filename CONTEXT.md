@@ -288,8 +288,12 @@ _Avoid_: 操作区、行动栏
 _Avoid_: 表情栏、聊天框
 
 **记录 Log**
-牌局事件的文字流：按行动分组、最新的在上，每组可展开看结算细节。
+牌局事件的文字流：按行动分组、最新的在上，每组可展开看结算细节。牌局结束后最上面是本局战报。
 _Avoid_: 日志
+
+**本局战报 Game Recap**
+牌局结束后排在记录最上面、默认展开的一张小表：每位玩家一行，按名次排（获胜者第一，越晚出局越靠前），写他在本局里被抓到诈唬几次 / 声称了几次（行动和阻挡的声称都算），质疑成功几次 / 质疑了几次。只数全场都看得见的事：没被质疑的诈唬不算，也就看不出来。电脑玩家照样列出；教程没有战报；中途结束的牌局没有获胜者，也没有战报。再来一局时清掉。
+_Avoid_: 战绩、统计（容易被当成跨局的累计）
 
 **规则中心 Rules Center**
 从页头随时打开的规则说明，含角色、行动与角色图标的对照，可切换详细程度；还没进房间时，从这里也能进入教程。
@@ -332,5 +336,6 @@ _Avoid_: 雨爱模式
 | 对质舞台 | `.stage-overlay:has(.stage-spot)` | showdown-hesitation、dialog、tutorial、card-light |
 | 表态面板 | `.reaction` | reaction、reply、tutorial |
 | 记录 | `.log`（每组的标题行 `.log-header`） | announce、computer |
+| 本局战报 | `.log .recap`（自己那行 `tr.self`） | recap |
 | 规则中心 | `.rules`（未进房间时的教程入口 `.rules-tutorial`） | dialog、tutorial |
 | 设置 | `.settings-panel`（点 `.settings-overlay` 关闭；背景音乐在 `.music-options`，曲目单选是 `input[name="musicPiece"]`，加载提示在 `.music-notice`，致谢里的音乐素材在 `.music-credits`） | dialog、music |

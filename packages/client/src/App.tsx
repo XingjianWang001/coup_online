@@ -625,6 +625,7 @@ export function App() {
           me={me}
           players={players}
           publicState={tableState}
+          recap={session.recap}
           hand={hand}
           notice={notice}
           reactions={reactions}
