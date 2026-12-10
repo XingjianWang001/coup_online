@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { COUP_GHOST_MS, parseServerError, TUTORIAL_STEPS, VERSION_MISMATCH, type ActionType, type ServerError } from '@coup/shared';
+import { COUP_GHOST_MS, parseServerError, TUTORIAL_STEPS, VERSION_MISMATCH, type ActionType, type PublicState, type ServerError } from '@coup/shared';
 import { clearIdentity, clearRoomCode, connect, forgetStaleRoomCode, loadIdentity, loadRoomCode, onMessage, saveIdentity, saveRoomCode, send, type ServerMessage } from './socket.ts';
 import { estimateServerOffset } from './narration.ts';
 import { scheduleAutoDismiss, TRANSIENT_MS } from './transient.ts';
 import { clockPlaces, initialSession, lessonInStage, lossFromCoup, noticeHeld, openStages, rejoinIntent, sessionReducer } from './session.ts';
 import { loadCardStyle, persistCardStyle, preloadCardStyle, type CardStyle } from './cardStyle.ts';
+import { buzzFor, canVibrate, loadVibrate, persistVibrate } from './vibrate.ts';
 import { createMusic, finalDuel, loadMusicSettings, musicStateFor, persistMusicSettings, PIECE_NAMES, type MusicPiece, type MusicSettings } from './music.ts';
 import { loadLocale, localizeServerError, persistLocale, translate, type Locale } from './localization.ts';
 import type { Clock } from './clock.tsx';
@@ -180,6 +181,13 @@ export function App() {
   function changeCardStyle(nextStyle: CardStyle) {
     setCardStyle(nextStyle);
     persistCardStyle(browserStorage(), nextStyle);
+  }
+
+  // 震动提醒：浏览器不支持震动时（iOS 的浏览器）设置里没有这一项，也不震
+  const [vibrate, setVibrate] = useState(() => canVibrate() && loadVibrate(browserStorage()));
+  function changeVibrate(on: boolean) {
+    setVibrate(on);
+    persistVibrate(browserStorage(), on);
   }
 
   const [musicSettings, setMusicSettings] = useState(() => loadMusicSettings(browserStorage()));
@@ -363,6 +371,16 @@ export function App() {
   const me = identity?.playerId;
   const clocks = clockPlaces(session, stages);
 
+  // 震动提醒：每份新的牌局状态都和上一份比，非你不可的决定刚落到你头上就震。教程没有时限，不震
+  const lastTable = useRef<PublicState | null>(null);
+  useEffect(() => {
+    const prev = lastTable.current;
+    lastTable.current = publicState;
+    if (!publicState || !me || tutorial || !vibrate) return;
+    const pattern = buzzFor(prev, publicState, me);
+    if (pattern) navigator.vibrate(pattern);
+  }, [publicState, me, tutorial, vibrate]);
+
   // 教程不带昵称，服务器给你的名字固定是「你」：座位、叙述和记录里按当前界面语言显示，换语言跟着换
   const tableState = useMemo(
     () => publicState && tutorial
@@ -513,6 +531,8 @@ export function App() {
           onCardStyleChange={changeCardStyle}
           music={musicSettings}
           onMusicChange={changeMusic}
+          vibrate={canVibrate() ? vibrate : undefined}
+          onVibrateChange={changeVibrate}
           notice={musicNoticeRegion}
           onClose={closeSettings}
         />
