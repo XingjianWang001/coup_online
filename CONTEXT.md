@@ -299,7 +299,7 @@ _Avoid_: 规则面板
 从入口或房间页头打开的个人偏好：界面语言、牌面风格、背景音乐和震动提醒，只对自己生效。
 
 **震动提醒 Vibration Alert**
-非你不可的决定刚落到你头上时手机震动：轮到你行动时短震一下；你被指定为针对性行动的目标（含被政变）、你的声称被质疑要在对质里翻牌时震三下。人人都能回应的问询窗口不震；同一件事不震第二次（放弃质疑、阻挡，再选失去哪张都不再震）；出局后、牌局结束后和教程里不震。默认开，在设置里关掉；只有触屏设备上支持震动的浏览器设置里才有这一项（iOS 的浏览器都不支持）。Toy 版用的是 B站 App 里网页自带的震动，SDK 没有震动的接口。
+非你不可的决定刚落到你头上时手机轻震一下：轮到你行动、你被指定为针对性行动的目标（含被政变）、你的声称被质疑要在对质里翻牌。只是提醒你看一眼，哪种情况都一样轻。人人都能回应的问询窗口不震；同一件事不震第二次（放弃质疑、阻挡，再选失去哪张都不再震）；出局后、牌局结束后和教程里不震。默认开，在设置「提醒」一栏的「震动」关掉；只有触屏设备上支持震动的浏览器设置里才有这一栏（iOS 的浏览器都不支持）。Toy 版用的是 B站 App 里网页自带的震动，SDK 没有震动的接口。
 _Avoid_: 振动、通知
 
 **背景音乐 Background Music**
@@ -337,4 +337,4 @@ _Avoid_: 雨爱模式
 | 表态面板 | `.reaction` | reaction、reply、tutorial |
 | 记录 | `.log`（每组的标题行 `.log-header`） | announce、computer |
 | 规则中心 | `.rules`（未进房间时的教程入口 `.rules-tutorial`） | dialog、tutorial |
-| 设置 | `.settings-panel`（点 `.settings-overlay` 关闭；背景音乐在 `.music-options`，曲目单选是 `input[name="musicPiece"]`，加载提示在 `.music-notice`，致谢里的音乐素材在 `.music-credits`；震动提醒是图例为「震动」的那一栏） | dialog、music、vibrate |
+| 设置 | `.settings-panel`（点 `.settings-overlay` 关闭；背景音乐在 `.music-options`，曲目单选是 `input[name="musicPiece"]`，加载提示在 `.music-notice`，致谢里的音乐素材在 `.music-credits`；震动提醒是图例为「提醒」的那一栏） | dialog、music、vibrate |

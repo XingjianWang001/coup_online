@@ -1,11 +1,10 @@
 import type { PublicState } from '@coup/shared';
 import type { LocaleStorage } from './localization.ts';
 
-// 震动提醒（CONTEXT.md）：非你不可的决定刚落到你头上时，手机短震一下。轮到你行动短震一下；
-// 你被指定为目标、你的声称被质疑要翻牌，震三下。人人都能回应的问询窗口不震，不然每次有人声称全桌都在震；
+// 震动提醒（CONTEXT.md）：非你不可的决定刚落到你头上时，手机轻震一下：轮到你行动、你被指定为目标、你的声称被质疑要翻牌。
+// 只是提醒你看一眼，哪种情况都一样轻。人人都能回应的问询窗口不震，不然每次有人声称全桌都在震；
 // 失去影响力之前总是你刚被针对过或刚亲手质疑过，也不另震
-export const TURN_BUZZ = [50];
-export const ALERT_BUZZ = [70, 50, 70];
+export const BUZZ_MS = 30;
 
 const myTurn = (s: PublicState | null, me: string) => s?.phase === 'choosingAction' && s.currentPlayerId === me;
 // 待结算的行动以你为目标：从声称起，经问询、阻挡，到你选失去哪张，都是同一件事。
@@ -15,11 +14,9 @@ const targetsMe = (s: PublicState | null, me: string) =>
 const challengesMe = (s: PublicState | null, me: string) => s?.phase === 'showdown' && s.showdown?.claimantId === me;
 
 // 两份相邻的牌局状态之间该不该震：只看刚成立的，同一件事不震第二次。prev 为 null 是刚进房（开局、重连）
-export function buzzFor(prev: PublicState | null, next: PublicState, me: string): number[] | null {
-  if (!next.players.find((p) => p.id === me)?.alive) return null;
-  if ((targetsMe(next, me) && !targetsMe(prev, me)) || (challengesMe(next, me) && !challengesMe(prev, me))) return ALERT_BUZZ;
-  if (myTurn(next, me) && !myTurn(prev, me)) return TURN_BUZZ;
-  return null;
+export function buzzFor(prev: PublicState | null, next: PublicState, me: string): boolean {
+  if (!next.players.find((p) => p.id === me)?.alive) return false;
+  return [myTurn, targetsMe, challengesMe].some((now) => now(next, me) && !now(prev, me));
 }
 
 // 设置里的开关，默认开。只有触屏设备上的浏览器支持震动时设置里才有这一项：iOS 的浏览器都不支持；

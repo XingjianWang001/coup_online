@@ -6,7 +6,7 @@ import { estimateServerOffset } from './narration.ts';
 import { scheduleAutoDismiss, TRANSIENT_MS } from './transient.ts';
 import { clockPlaces, initialSession, lessonInStage, lossFromCoup, noticeHeld, openStages, rejoinIntent, sessionReducer } from './session.ts';
 import { loadCardStyle, persistCardStyle, preloadCardStyle, type CardStyle } from './cardStyle.ts';
-import { buzzFor, canVibrate, loadVibrate, persistVibrate } from './vibrate.ts';
+import { BUZZ_MS, buzzFor, canVibrate, loadVibrate, persistVibrate } from './vibrate.ts';
 import { createMusic, finalDuel, loadMusicSettings, musicStateFor, persistMusicSettings, PIECE_NAMES, type MusicPiece, type MusicSettings } from './music.ts';
 import { loadLocale, localizeServerError, persistLocale, translate, type Locale } from './localization.ts';
 import type { Clock } from './clock.tsx';
@@ -377,8 +377,7 @@ export function App() {
     const prev = lastTable.current;
     lastTable.current = publicState;
     if (!publicState || !me || tutorial || !vibrate) return;
-    const pattern = buzzFor(prev, publicState, me);
-    if (pattern) navigator.vibrate(pattern);
+    if (buzzFor(prev, publicState, me)) navigator.vibrate(BUZZ_MS);
   }, [publicState, me, tutorial, vibrate]);
 
   // 教程不带昵称，服务器给你的名字固定是「你」：座位、叙述和记录里按当前界面语言显示，换语言跟着换

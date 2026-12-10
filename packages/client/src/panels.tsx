@@ -231,10 +231,10 @@ function SettingsOptions(props: SettingsProps) {
       <MusicOptions locale={props.locale} music={props.music} onMusicChange={props.onMusicChange} />
       {props.vibrate !== undefined && (
         <fieldset className="language-settings">
-          <legend>{translate(props.locale, 'vibrate')}</legend>
+          <legend>{translate(props.locale, 'alerts')}</legend>
           <label className="language-option">
             <input type="checkbox" checked={props.vibrate} onChange={(event) => props.onVibrateChange(event.currentTarget.checked)} />
-            <span>{translate(props.locale, 'vibrateOption')}</span>
+            <span>{translate(props.locale, 'vibrate')}</span>
           </label>
         </fieldset>
       )}
