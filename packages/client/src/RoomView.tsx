@@ -13,6 +13,7 @@ import { localizeCoinCount, localizeNotice, translate, type Locale } from './loc
 import { DecisionTimer, type Clock } from './clock.tsx';
 import { AddComputerIcon, CoinIcon, ComputerBadge, CrownIcon, Glyph, OfflineBadge, QrCodeIcon, RoleIcon, RoseIcon } from './icons.tsx';
 import { ReactionTray } from './ReactionTray.tsx';
+import { ACTION_KEYS, BLOCK_KEYS, CANCEL_KEY, CHALLENGE_KEY, PASS_KEY, REMATCH_KEY, shortcutOf, targetKey } from './shortcuts.ts';
 
 const CONTROLS_ARM_MS = 500; // 控制区换内容后多久才收输入，见 GameBoard 的 armedKey
 
@@ -125,7 +126,9 @@ interface RoomViewProps {
   hostId: string;
   me: string | undefined;
   players: LobbyPlayer[];
+  open: boolean;
   publicState: PublicState | null;
+  shortcuts: boolean;
   hand: Card[];
   notice: TransientNoticeState | null;
   reactions: Record<string, ReactionBubble>;
@@ -167,19 +170,33 @@ export function RoomView(props: RoomViewProps) {
             locale={props.locale}
           />
         )}
-        {/* 添加按钮钉在标题行右侧：人数变了它也不挪位置 */}
+        {/* 可见度和添加按钮钉在标题行右侧：人数变了它们也不挪位置 */}
         <div className="roster-head">
           <h3>{translate(props.locale, 'playersCount', { count: props.players.length, maximum: MAX_PLAYERS })}</h3>
           {me === props.hostId && (
-            <button
-              className="ghost icon-button"
-              aria-label={translate(props.locale, 'addComputer')}
-              title={translate(props.locale, 'addComputer')}
-              onClick={() => send(props.socket, { type: 'addComputer' })}
-              disabled={props.players.length >= MAX_PLAYERS}
-            >
-              <AddComputerIcon />
-            </button>
+            <>
+              <span className="segmented" role="group" aria-label={translate(props.locale, 'roomVisibility')}>
+                {[false, true].map((open) => (
+                  <button
+                    key={String(open)}
+                    className={props.open === open ? 'selected' : ''}
+                    aria-pressed={props.open === open}
+                    onClick={() => props.open !== open && send(props.socket, { type: 'setRoomOpen', open })}
+                  >
+                    {translate(props.locale, open ? 'openRoom' : 'privateRoom')}
+                  </button>
+                ))}
+              </span>
+              <button
+                className="ghost icon-button"
+                aria-label={translate(props.locale, 'addComputer')}
+                title={translate(props.locale, 'addComputer')}
+                onClick={() => send(props.socket, { type: 'addComputer' })}
+                disabled={props.players.length >= MAX_PLAYERS}
+              >
+                <AddComputerIcon />
+              </button>
+            </>
           )}
         </div>
         <ul className="playerlist">
@@ -195,25 +212,28 @@ export function RoomView(props: RoomViewProps) {
                 {p.name}
                 {!p.connected && <> <OfflineBadge locale={props.locale} /></>}
               </span>
-              {p.strength && me === props.hostId && (
-                <span className="computer-controls">
-                  <span className="segmented" role="group" aria-label={translate(props.locale, 'computerStrength', { name: p.name })}>
-                    {STRENGTHS.map((strength) => (
-                      <button
-                        key={strength}
-                        className={p.strength === strength ? 'selected' : ''}
-                        aria-pressed={p.strength === strength}
-                        onClick={() => p.strength !== strength && send(props.socket, { type: 'setComputerStrength', playerId: p.id, strength })}
-                      >
-                        {translate(props.locale, strength === 'strong' ? 'strongStrength' : 'standardStrength')}
-                      </button>
-                    ))}
-                  </span>
+              {/* 房主管别人的座位：电脑改强度、移除；真人移出房间 */}
+              {me === props.hostId && p.id !== me && (
+                <span className="roster-controls">
+                  {p.strength && (
+                    <span className="segmented" role="group" aria-label={translate(props.locale, 'computerStrength', { name: p.name })}>
+                      {STRENGTHS.map((strength) => (
+                        <button
+                          key={strength}
+                          className={p.strength === strength ? 'selected' : ''}
+                          aria-pressed={p.strength === strength}
+                          onClick={() => p.strength !== strength && send(props.socket, { type: 'setComputerStrength', playerId: p.id, strength })}
+                        >
+                          {translate(props.locale, strength === 'strong' ? 'strongStrength' : 'standardStrength')}
+                        </button>
+                      ))}
+                    </span>
+                  )}
                   <button
                     className="ghost icon-button"
-                    aria-label={translate(props.locale, 'removeComputer', { name: p.name })}
-                    title={translate(props.locale, 'removeComputer', { name: p.name })}
-                    onClick={() => send(props.socket, { type: 'removeComputer', playerId: p.id })}
+                    aria-label={translate(props.locale, p.isComputer ? 'removeComputer' : 'kickPlayer', { name: p.name })}
+                    title={translate(props.locale, p.isComputer ? 'removeComputer' : 'kickPlayer', { name: p.name })}
+                    onClick={() => send(props.socket, { type: p.isComputer ? 'removeComputer' : 'kickPlayer', playerId: p.id })}
                   >
                     <Glyph size={18}>
                       <line x1="6" y1="6" x2="18" y2="18" />
@@ -241,6 +261,7 @@ export function RoomView(props: RoomViewProps) {
   return (
     <GameBoard
       state={publicState}
+      shortcuts={props.shortcuts}
       hand={props.hand}
       me={me}
       hostId={props.hostId}
@@ -524,6 +545,7 @@ const TARGETED_PHASES: ReadonlySet<PublicState['phase']> = new Set(['awaitingCha
 
 function GameBoard(props: {
   state: PublicState;
+  shortcuts: boolean;
   hand: Card[];
   me: string | undefined;
   hostId: string;
@@ -725,6 +747,25 @@ function GameBoard(props: {
   }, [controlKey]);
   // 讲解在控制区时，焦点等控制区解除 inert 后再落到金色按钮上
   const armed = armedKey === controlKey;
+  // 键盘快捷键：按下的键对应控制区里哪个按钮，就点哪个。控制区换内容后 inert 的那一会儿、对话框（舞台、规则、设置）开着时都不响应
+  useEffect(() => {
+    if (!props.shortcuts) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return; // 表态面板开着时 Esc 是收起它
+      const typing = event.target instanceof Element && !!event.target.closest('input, textarea, select, [contenteditable]');
+      const key = shortcutOf(event, typing || !!document.querySelector('dialog[open]'));
+      const body = controlsRef.current?.querySelector<HTMLElement>('.controls-body');
+      if (!key || !body || body.inert) return;
+      const button = body.querySelector<HTMLButtonElement>(`button[aria-keyshortcuts="${key}"]:not(:disabled)`);
+      if (!button) return;
+      event.preventDefault();
+      button.click();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [props.shortcuts]);
+  // 快捷键关掉时按钮也不标自己的键：读屏不该念出按了没用的键
+  const key = (k: string) => (props.shortcuts ? k : undefined);
   useLessonFocus(controlsRef, props.lessonInStage || !armed ? null : props.lesson, [armed, controlKey, props.selectedAction, props.lessonInStage]);
 
   const groups = groupLog(props.log, state, props.locale).reverse();
@@ -781,6 +822,7 @@ function GameBoard(props: {
             timer={timer}
             coins={myView?.coins ?? 0}
             selectedAction={props.selectedAction}
+            shortcuts={props.shortcuts}
             onSelect={props.setSelectedAction}
             targets={aliveOthers}
             onAction={props.onAction}
@@ -793,10 +835,10 @@ function GameBoard(props: {
           <div className="row" role="group" aria-labelledby="challenge-heading">
             <p id="challenge-heading" className="decision-heading">{translate(props.locale, 'challengePrompt')} {timer}</p>
             {withTip(translate(props.locale, 'challengeTip'), (
-              <button {...goldIfScripted(scripted?.type === 'challenge')} onClick={() => props.onIntent({ type: 'challenge' })}>{translate(props.locale, 'challenge')}</button>
+              <button {...goldIfScripted(scripted?.type === 'challenge')} aria-keyshortcuts={key(CHALLENGE_KEY)} onClick={() => props.onIntent({ type: 'challenge' })}>{translate(props.locale, 'challenge')}</button>
             ))}
             {withTip(translate(props.locale, 'passChallengeTip'), (
-              <button {...goldIfScripted(scripted?.type === 'passChallenge', 'ghost')} onClick={() => props.onIntent({ type: 'passChallenge' })}>
+              <button {...goldIfScripted(scripted?.type === 'passChallenge', 'ghost')} aria-keyshortcuts={key(PASS_KEY)} onClick={() => props.onIntent({ type: 'passChallenge' })}>
                 {translate(props.locale, 'passChallenge')}
               </button>
             ))}
@@ -809,14 +851,14 @@ function GameBoard(props: {
             {canBlockRoles.map((r) => (
               <Fragment key={r}>
                 {withTip(<span className={`role--${r}`}><RoleIcon role={r} /></span>, (
-                  <button {...goldIfScripted(scripted?.type === 'block' && scripted.role === r, `role-btn role--${r}`)} onClick={() => props.onIntent({ type: 'block', role: r })}>
+                  <button {...goldIfScripted(scripted?.type === 'block' && scripted.role === r, `role-btn role--${r}`)} aria-keyshortcuts={key(BLOCK_KEYS[r])} onClick={() => props.onIntent({ type: 'block', role: r })}>
                     {translate(props.locale, 'blockWith', { role: roleName(props.locale, r) })}
                   </button>
                 ))}
               </Fragment>
             ))}
             {withTip(translate(props.locale, 'passBlockTip'), (
-              <button {...goldIfScripted(scripted?.type === 'passBlock', 'ghost')} onClick={() => props.onIntent({ type: 'passBlock' })}>
+              <button {...goldIfScripted(scripted?.type === 'passBlock', 'ghost')} aria-keyshortcuts={key(PASS_KEY)} onClick={() => props.onIntent({ type: 'passBlock' })}>
                 {translate(props.locale, 'passBlock')}
               </button>
             ))}
@@ -830,7 +872,7 @@ function GameBoard(props: {
           tutorial ? (
             <button className="primary" onClick={props.onLeave}>{translate(props.locale, 'backToMenu')}</button>
           ) : (
-            <button className="primary" onClick={() => props.onIntent({ type: 'rematch' })}>
+            <button className="primary" aria-keyshortcuts={key(REMATCH_KEY)} onClick={() => props.onIntent({ type: 'rematch' })}>
               {translate(props.locale, 'rematch')}
             </button>
           )
@@ -906,6 +948,7 @@ function Actions(props: {
   timer: ReactNode;
   coins: number;
   selectedAction: ActionType | null;
+  shortcuts: boolean;
   onSelect: (a: ActionType | null) => void;
   targets: { id: string; name: string }[];
   onAction: (a: ActionType, targetId?: string) => void;
@@ -914,6 +957,7 @@ function Actions(props: {
   locale: Locale;
 }) {
   const sel = ACTIONS.find((a) => a.type === props.selectedAction);
+  const key = (k: string) => (props.shortcuts ? k : undefined);
   const tutorial = props.only !== undefined;
   const mustCoup = props.coins >= FORCED_COUP_COINS;
   const label = (action: ActionType): string => {
@@ -938,12 +982,12 @@ function Actions(props: {
         {props.targets.map((t, i) => {
           const allowed = !tutorial || props.only?.targetId === t.id;
           return (
-            <button key={t.id} autoFocus={!tutorial && i === 0} className={tutorial && allowed ? 'primary' : undefined} disabled={!allowed} onClick={() => props.onAction(sel.type, t.id)}>
+            <button key={t.id} autoFocus={!tutorial && i === 0} className={tutorial && allowed ? 'primary' : undefined} disabled={!allowed} aria-keyshortcuts={key(targetKey(i))} onClick={() => props.onAction(sel.type, t.id)}>
               {t.name}
             </button>
           );
         })}
-        <button className="ghost" disabled={tutorial} onClick={() => props.onSelect(null)}>
+        <button className="ghost" disabled={tutorial} aria-keyshortcuts={key(CANCEL_KEY)} onClick={() => props.onSelect(null)}>
           {translate(props.locale, 'cancel')}
         </button>
       </div>
@@ -968,12 +1012,14 @@ function Actions(props: {
               {a.coins && <span className="action-tip-coins"><CoinIcon />{a.coins}</span>}
               {a.claim && <span className={`role--${a.claim}`}><RoleIcon role={a.claim} /></span>}
               {a.type === 'coup' && <RoseIcon />}
+              {props.shortcuts && <kbd className="action-tip-key">{ACTION_KEYS[a.type]}</kbd>}
             </>}
           >
             <button
               className={allowed ? 'primary' : undefined}
               disabled={disabled || (tutorial && !allowed)}
               aria-label={label(a.type)}
+              aria-keyshortcuts={key(ACTION_KEYS[a.type])}
               onClick={() => {
                 if (a.needsTarget) props.onSelect(a.type);
                 else props.onAction(a.type);

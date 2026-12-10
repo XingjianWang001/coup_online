@@ -127,7 +127,7 @@ export function ReactionTray(props: {
   };
 
   return (
-    <section className={`reaction${open ? ' open' : ''}`} onKeyDown={(e) => { if (e.key === 'Escape' && open) close(); }}>
+    <section className={`reaction${open ? ' open' : ''}`} onKeyDown={(e) => { if (e.key === 'Escape' && open) { e.preventDefault(); close(); } }}>
       <button
         ref={toggleRef}
         className="reaction-toggle"

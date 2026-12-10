@@ -26,7 +26,7 @@ function broadcast(io: Pusher, room: Room): void {
 }
 
 function broadcastLobby(io: Pusher, room: Room): void {
-  io.to(room.code).emit('lobby', { players: room.playerList, hostId: room.hostId });
+  io.to(room.code).emit('lobby', { players: room.playerList, hostId: room.hostId, open: room.open });
 }
 
 // 房间状态变化后的唯一推送：先推事件（开局单独推 gameStarted），再按阶段推大厅或牌局状态。
