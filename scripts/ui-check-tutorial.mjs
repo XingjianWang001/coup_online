@@ -4,11 +4,16 @@
 // 离开不弹确认。页面自己走完剧本：每一步等焦点落到唯一可按的金色按钮上，按 Enter 触发它（继续或剧本上的那个选择）。
 // 每一步断言讲解（#131）：舞台或发牌展示开着时在里面，否则在控制区顶部；只有一个可按的金色按钮；
 // 手机布局下讲解随底部行动栏、不超过 3 行。
-// 用法：pnpm ui-check scripts/ui-check-tutorial.mjs [截图目录]；手机布局加 MOBILE=1 W=390 H=844。不要给 LOCALE
-import { TUTORIAL_STEPS } from '../packages/shared/src/tutorial.ts';
+// NIGHT=2 走第二夜（读声称）：剧情铺垫里先选「第二夜」，这一课没有规则说明；走到你获胜就结束，不再测切语言和中途离开。
+// 用法：pnpm ui-check scripts/ui-check-tutorial.mjs [截图目录]；手机布局加 MOBILE=1 W=390 H=844；第二夜加 NIGHT=2。不要给 LOCALE
+import { TUTORIAL_LESSONS, TUTORIAL_STEPS } from '../packages/shared/src/tutorial.ts';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const MOBILE = process.env.MOBILE === '1';
+const NIGHT = process.env.NIGHT === '2' ? 2 : 1;
+// 这一课在全表里的第一步和最后一步（终局）
+const FIRST = TUTORIAL_LESSONS[NIGHT - 1].first;
+const LAST = NIGHT === 1 ? TUTORIAL_LESSONS[1].first - 1 : TUTORIAL_STEPS.length - 1;
 
 function check(ok, what) {
   if (!ok) throw new Error(`断言失败：${what}`);
@@ -70,6 +75,11 @@ export default async function tutorialScenario(ui) {
   await ui.waitFor('.tutorial-dialog');
   await sleep(600);
   check(await ui.evaluate(`!!document.querySelector('.rules-overlay') && document.activeElement.textContent.trim() === '开始'`), '剧情铺垫叠在规则中心上，焦点在「开始」');
+  if (NIGHT === 2) {
+    await ui.click('^第二夜', '.tutorial-dialog');
+    check(await ui.evaluate(`document.querySelector('.tutorial-dialog h2').textContent === '第二夜'`), '选了第二夜，标题和开场白跟着换');
+    await sleep(300); // 分段按钮的选中态过渡
+  }
   await ui.shot('tutorial-intro');
   await ui.click('^开始$', '.tutorial-dialog');
 
@@ -80,8 +90,10 @@ export default async function tutorialScenario(ui) {
   check((await count('[role="timer"]')) === 0, '没有决策倒计时');
 
   // 页面自己走完剧本：讲解每换一次就是下一步
-  const shots = { deal: 'lesson-deal', income: 'lesson-controls', blockForeignAid: 'lesson-block', alanCaught: 'lesson-stage-watch', revealAssassin: 'lesson-stage-reveal', keepCards: 'lesson-stage-exchange', stealBluff: 'lesson-target', taxAgainAllowed: 'lesson-continue' };
-  let step = -1;
+  const shots = NIGHT === 1
+    ? { deal: 'lesson-deal', income: 'lesson-controls', blockForeignAid: 'lesson-block', alanCaught: 'lesson-stage-watch', revealAssassin: 'lesson-stage-reveal', keepCards: 'lesson-stage-exchange', stealBluff: 'lesson-target', taxAgainAllowed: 'lesson-continue' }
+    : { nightTwoDeal: 'night2-deal', trustAdaDuke: 'night2-trust', challengeAmbassador: 'night2-contradiction', challengeCertain: 'night2-count', revealForAlan: 'night2-reveal', nightTwoWon: 'night2-won' };
+  let step = FIRST - 1;
   let lastText = null;
   let lastGold = null;
   let maxLines = 0;
@@ -133,7 +145,7 @@ export default async function tutorialScenario(ui) {
       if (!view.stage) check(Math.abs(view.barGap) < 2, `${where} 讲解随底部行动栏贴在视口底边（差 ${view.barGap}px）`);
     }
     if (view.text !== lastText && shots[s.id]) {
-      await sleep(s.id === 'deal' ? 1500 : 400); // 等牌翻开、控制区高度过渡播完
+      await sleep(s.id === 'deal' || s.id === 'nightTwoDeal' ? 1500 : 400); // 等牌翻开、控制区高度过渡播完
       await ui.shot(shots[s.id]);
     }
     if (s.end) break;
@@ -141,12 +153,14 @@ export default async function tutorialScenario(ui) {
     lastGold = view.gold[0];
     await enter();
   }
-  check(step === TUTORIAL_STEPS.length - 1, `每一步都换了一条讲解（${step + 1} 条）`);
-  check(JSON.stringify(tips) === JSON.stringify(['角色与金币', '七种行动', '阻挡', '声称', '质疑', '政变']), `规则说明依次弹出（${tips.join('、')}）`);
+  check(step === LAST, `每一步都换了一条讲解（${step - FIRST + 1} 条）`);
+  const expectedTips = NIGHT === 1 ? ['角色与金币', '七种行动', '阻挡', '声称', '质疑', '政变'] : [];
+  check(JSON.stringify(tips) === JSON.stringify(expectedTips), `规则说明依次弹出（${tips.join('、') || '无'}）`);
   check(await ui.evaluate(`document.querySelector('.seat.winner')?.classList.contains('self')`), '剧本走到你获胜');
   check(await ui.evaluate(`!!document.querySelector('.lesson .role-name.role--duke, .log .role-name.role--duke')`), '角色名按角色色加粗');
   if (MOBILE) console.log(`讲解最多 ${maxLines} 行`);
   check((await count('.post-game-reveal')) === 0 && !(await ui.evaluate(`document.querySelector('.controls .waiting')?.textContent ?? ''`)), '教程终局没有赛后揭晓：牌不可点，也没有揭晓提示');
+  if (NIGHT === 2) return;
 
   // 切成英文刷新：页面凭同一凭证重连回终局，讲解跟着换成英文
   await ui.evaluate(`localStorage.setItem('coup.locale', 'en')`);

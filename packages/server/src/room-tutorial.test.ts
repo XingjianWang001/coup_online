@@ -1,19 +1,19 @@
 // 教程（ADR 0018）：隐藏房间里照剧本走的一局，你对 Ada 和 Alan，一直打到你获胜
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { GameEvent, Role } from '@coup/engine';
-import { DISCONNECT_GRACE_MS } from '@coup/shared';
+import { DISCONNECT_GRACE_MS, TUTORIAL_LESSONS, TUTORIAL_STEPS, type TutorialLesson } from '@coup/shared';
 import { Room } from './room.ts';
 import type { GameIntent } from './computer.ts';
 import { pushJoined } from './push.ts';
 import type { GameRepository } from './repository.ts';
 
-function tutorialRoom() {
+function tutorialRoom(lesson: TutorialLesson = 0) {
   vi.useFakeTimers();
   const repo = { save: vi.fn(), delete: vi.fn() } as unknown as GameRepository;
   const events = { onBroadcast: vi.fn(), onEmpty: vi.fn(), onReaction: vi.fn(), onShowdownFocus: vi.fn(), onGameSummary: vi.fn() };
   // 随机源都给极端值：教程不该用到它们，用到了也不能改变剧本
   const room = new Room('ABC123', '', repo, events, { startingPlayerRandom: () => 0.999_999, computerRandom: () => 0, speechRandom: () => 0 });
-  const me = room.seatTutorial('sock1');
+  const me = room.seatTutorial('sock1', lesson);
   room.startGame(me.id, 'sock1');
   const card = (role: Role) => room.getPrivateState(me.id)!.hand.find((c) => c.role === role)!.id;
   const seat = (name: string) => room.playerList.find((p) => p.name === name)!.id;
@@ -58,6 +58,28 @@ function playToWin(t: ReturnType<typeof tutorialRoom>) {
   }
   act({ type: 'chooseAction', action: 'coup', targetId: seat('Alan') });
   next(); // Alan 失去最后一点影响力
+}
+
+// 第二夜（读声称）你这一侧的整局。每一步后面写着这时的金币（你 / Ada / Alan）
+function playNightTwo(t: ReturnType<typeof tutorialRoom>) {
+  const { act, next, card, seat } = t;
+  next(); // 发牌：你两张刺客
+  act({ type: 'chooseAction', action: 'foreignAid' });
+  next(); // Ada 声称公爵阻挡外援
+  act({ type: 'passChallenge' }); // 没把握，放过
+  next(); // 阻挡成立；Ada 声称队长偷 Alan（2/2/2）
+  act({ type: 'passChallenge' }); // 不是冲你来的
+  next(); // Alan 不质疑也不阻挡，被偷走 2 金币；他声称大使交换（2/4/0）
+  act({ type: 'challenge' }); // 当众没挡过，又声称能挡的大使：矛盾
+  next(); // Alan 翻出刺客，被抓到诈唬
+  act({ type: 'chooseAction', action: 'income' }); // 3 张刺客都有了下落（3/4/0）
+  next(); // Ada 声称刺客暗杀你（3/1/0）
+  act({ type: 'challenge' }); // 确定的诈唬
+  next(); // Ada 翻出队长；暗杀作废、退还；Alan 收入（3/4/1）
+  act({ type: 'chooseAction', action: 'assassinate', targetId: seat('Ada') }); // 0/4/1
+  next(); // Alan 质疑你的刺客
+  act({ type: 'revealShowdownCard', cardId: card('assassin') });
+  next(); // Alan 出局；Ada 挡不了暗杀，也出局
 }
 
 describe('Room 教程', () => {
@@ -116,6 +138,44 @@ describe('Room 教程', () => {
     happened({ type: 'actionChosen', actorId: me.id, action: 'coup', targetId: alan });
     happened({ type: 'gameOver', winnerId: me.id });
     expect(room.game?.players.find((p) => p.id === me.id)?.revealed.map((c) => c.role)).toEqual(['assassin']);
+  });
+
+  it('第二夜从它自己的第一步、照它的起手牌开局，一局走完四个知识点，你获胜', () => {
+    const t = tutorialRoom(1);
+    const { room, me, events, seat } = t;
+    expect(TUTORIAL_STEPS[room.tutorialStep!].id).toBe('nightTwoDeal');
+    expect(room.getPrivateState(me.id)!.hand.map((c) => c.role)).toEqual(['assassin', 'assassin']);
+    playNightTwo(t);
+
+    expect(TUTORIAL_STEPS[room.tutorialStep!]).toEqual({ id: 'nightTwoWon', end: true });
+    expect(room.game?.winnerId).toBe(me.id);
+    expect(events.onReaction).not.toHaveBeenCalled();
+    const ada = seat('Ada');
+    const alan = seat('Alan');
+    const log = events.onBroadcast.mock.calls.flatMap(([, e]) => e as GameEvent[]);
+    const happened = (event: Partial<GameEvent>) => expect(log).toContainEqual(expect.objectContaining(event));
+    // 放过：Ada 的公爵阻挡成立；Alan 当众没挡偷窃
+    happened({ type: 'blocked', blockerId: ada, role: 'duke' });
+    happened({ type: 'actionChosen', actorId: ada, action: 'steal', targetId: alan });
+    happened({ type: 'coinsChanged', playerId: alan, coins: 0 });
+    // 矛盾：Alan 诈称大使被抓，亮出第三张刺客
+    happened({ type: 'challengeResolved', truth: false, claimantId: alan, loserId: alan, role: 'assassin' });
+    // 数牌：Ada 诈称刺客被抓，暗杀作废、金币退还
+    happened({ type: 'challengeResolved', truth: false, claimantId: ada, loserId: ada, role: 'captain' });
+    happened({ type: 'coinsChanged', playerId: ada, coins: 4 });
+    // 代价：Alan 质疑你的刺客输了，出局；暗杀照常让 Ada 出局
+    happened({ type: 'challengeResolved', truth: true, claimantId: me.id, loserId: alan, role: 'assassin' });
+    happened({ type: 'eliminated', playerId: alan });
+    happened({ type: 'eliminated', playerId: ada });
+    happened({ type: 'gameOver', winnerId: me.id });
+    // 你从没失去影响力；赢下 Alan 的质疑时刺客洗回，补到大使
+    expect(room.game?.players.find((p) => p.id === me.id)?.revealed).toEqual([]);
+    expect(room.getPrivateState(me.id)!.hand.map((c) => c.role).sort()).toEqual(['ambassador', 'assassin']);
+  });
+
+  it('第二夜的起手牌一共只有 3 张刺客：你两张、Alan 一张', () => {
+    expect(TUTORIAL_LESSONS[1].hands.flat().filter((role) => role === 'assassin')).toHaveLength(3);
+    expect(TUTORIAL_LESSONS[1].hands[0]).toEqual(['assassin', 'assassin']);
   });
 
   it('走完和中途离开都不写牌局摘要：剧本局不算进胜率', () => {

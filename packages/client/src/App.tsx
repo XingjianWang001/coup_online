@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { COUP_GHOST_MS, parseServerError, TUTORIAL_STEPS, VERSION_MISMATCH, type ActionType, type ServerError } from '@coup/shared';
+import { COUP_GHOST_MS, parseServerError, TUTORIAL_STEPS, VERSION_MISMATCH, type ActionType, type ServerError, type TutorialLesson } from '@coup/shared';
 import { clearIdentity, clearRoomCode, connect, forgetStaleRoomCode, loadIdentity, loadRoomCode, onMessage, saveIdentity, saveRoomCode, send, type ServerMessage } from './socket.ts';
 import { estimateServerOffset } from './narration.ts';
 import { scheduleAutoDismiss, TRANSIENT_MS } from './transient.ts';
@@ -391,12 +391,12 @@ export function App() {
     send(socket, { type: 'startSolo', name: translate(locale, 'soloName'), ...choice });
   }
 
-  function startTutorial() {
+  function startTutorial(lesson: TutorialLesson) {
     setError(null);
     setShowRules(false);
     setShowTutorialIntro(false);
     setReadTipStep(null);
-    send(socket, { type: 'startTutorial' });
+    send(socket, { type: 'startTutorial', lesson });
   }
 
   function continueTutorial() {

@@ -262,7 +262,7 @@ function handleIntent(socket: Socket, raw: ClientIntent): void {
     // 教程（ADR 0018）：建房、坐好 Ada 和 Alan、照剧本开局一步完成
     case 'startTutorial': {
       const room = newRoom(socket);
-      const p = room.seatTutorial(socket.id);
+      const p = room.seatTutorial(socket.id, raw.lesson);
       openRoom(socket, room, p, 'tutorial');
       room.startGame(p.id, socket.id);
       break;
