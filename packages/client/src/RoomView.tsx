@@ -4,13 +4,14 @@ import { connect, send } from './socket.ts';
 import { actionName, ACTIONS, roleName, roleShortName, type RuleTip } from './rules.ts';
 import { describeLesson, describePending, describeReaction, describeWaiting, groupLog, nameOf, segmentsText, type LogEntry, type Segment } from './narration.ts';
 import { copyToClipboard } from './clipboard.ts';
-import { inviteLink, TOY, toyShare } from './edition.ts';
+import { inviteLink, TOY, toyQrCode, toyShare } from './edition.ts';
+import { useModalDialog } from './dialog.ts';
 import { prefersReducedMotion, useSmoothHeight } from './motion.ts';
 import type { LatestReaction, ReactionBubble, SeatMotion, TransientNoticeState } from './session.ts';
 import { placeSeats, type PlacedSeat, type SeatSide } from './seating.ts';
 import { localizeCoinCount, localizeNotice, translate, type Locale } from './localization.ts';
 import { DecisionTimer, type Clock } from './clock.tsx';
-import { AddComputerIcon, CoinIcon, ComputerBadge, CrownIcon, Glyph, OfflineBadge, RoleIcon, RoseIcon } from './icons.tsx';
+import { AddComputerIcon, CoinIcon, ComputerBadge, CrownIcon, Glyph, OfflineBadge, QrCodeIcon, RoleIcon, RoseIcon } from './icons.tsx';
 import { ReactionTray } from './ReactionTray.tsx';
 import { ACTION_KEYS, BLOCK_KEYS, CANCEL_KEY, CHALLENGE_KEY, PASS_KEY, REMATCH_KEY, shortcutOf, targetKey } from './shortcuts.ts';
 
@@ -60,6 +61,63 @@ function InviteLink(props: {
   );
 }
 
+// 大厅里的房间码。Toy 版码旁边多一个房间二维码（CONTEXT.md）的按钮，谁都能亮给同桌的人扫；平台不给二维码的地方没有它
+function RoomCode(props: { roomCode: string; locale: Locale }) {
+  const [qrCode, setQrCode] = useState<((roomCode: string) => Promise<string>) | null>(null);
+  const [showQrCode, setShowQrCode] = useState(false);
+  useEffect(() => {
+    if (TOY && window.parent !== window) void toyQrCode(window.toy).then((fn) => setQrCode(() => fn));
+  }, []);
+  return (
+    <div className="roomcode">
+      {translate(props.locale, 'roomCode')}{' '}
+      <span className="roomcode-row">
+        <b>{props.roomCode}</b>
+        {qrCode && (
+          <button className="ghost icon-button" aria-label={translate(props.locale, 'qrCode')} title={translate(props.locale, 'qrCode')} onClick={() => setShowQrCode(true)}>
+            <QrCodeIcon />
+          </button>
+        )}
+      </span>
+      {showQrCode && qrCode && <RoomQrCode roomCode={props.roomCode} load={qrCode} locale={props.locale} onClose={() => setShowQrCode(false)} />}
+    </div>
+  );
+}
+
+// 放大给人扫的二维码。每次打开向平台要一张
+function RoomQrCode(props: { roomCode: string; load: (roomCode: string) => Promise<string>; locale: Locale; onClose: () => void }) {
+  const { roomCode, load, locale, onClose } = props;
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  useModalDialog(onClose, dialogRef, closeButtonRef);
+  const [src, setSrc] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let open = true;
+    load(roomCode).then(
+      (image) => open && setSrc(image),
+      () => open && setFailed(true),
+    );
+    return () => void (open = false);
+  }, [roomCode, load]);
+  return (
+    <dialog ref={dialogRef} className="overlay settings-overlay" aria-labelledby="qr-title" onClick={(event) => event.target === event.currentTarget && onClose()}>
+      <div className="panel settings-panel">
+        <div className="panel-heading">
+          <h2 id="qr-title">{translate(locale, 'qrCodeTitle')}</h2>
+          <button ref={closeButtonRef} className="ghost" onClick={onClose}>
+            {translate(locale, 'close')}
+          </button>
+        </div>
+        <div className="qr-tile">
+          {src ? <img src={src} alt={translate(locale, 'qrCode')} /> : <p role="status">{translate(locale, failed ? 'qrCodeFailed' : 'qrCodeLoading')}</p>}
+        </div>
+        <p className="qr-hint">{translate(locale, 'qrCodeHint', { code: roomCode })}</p>
+      </div>
+    </dialog>
+  );
+}
+
 interface RoomViewProps {
   roomCode: string;
   solo: boolean;
@@ -100,9 +158,7 @@ export function RoomView(props: RoomViewProps) {
   if (!publicState) {
     return (
       <div className="room">
-        <div className="roomcode">
-          {translate(props.locale, 'roomCode')} <b>{props.roomCode}</b>
-        </div>
+        <RoomCode roomCode={props.roomCode} locale={props.locale} />
         {me === props.hostId && (TOY || !isLocal || props.canStartTunnel || props.tunnelUrl) && (
           <InviteLink
             roomCode={props.roomCode}
