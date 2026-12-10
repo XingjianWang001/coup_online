@@ -86,6 +86,10 @@ _Avoid_: 内网穿透
 房主生成的、带房间码后缀的可复制链接，发给朋友即可加入。网站版的链接打开网站版，Toy 版的链接打开 Toy 版。
 _Avoid_: 邀请码（那是房间码）
 
+**房间二维码 Room QR Code**
+Toy 版大厅里点房间码旁边的按钮放大出来的二维码，编码的是 Toy 版的加入链接，用 B站 App 扫一下就进这个房间。由平台生成，房里谁都能打开；网站版没有。
+_Avoid_: 邀请码
+
 ### 运营
 
 **运营者 Operator**
@@ -318,6 +322,7 @@ _Avoid_: 雨爱模式
 | --- | --- | --- |
 | 房间码 | `.roomcode` | — |
 | 加入链接 | `.invite` | — |
+| 房间二维码 | `.qr-tile`（打开它的按钮在 `.roomcode` 里） | — |
 | 名单 | `.playerlist`（添加电脑的按钮在 `.roster-head`） | computer、announce、speech、reply、showdown-hesitation |
 | 发牌展示 | `.showcase`（点 `.showcase-overlay` 关闭） | 默认，以及其余开局的场景；dialog、tutorial、card-light |
 | 牌桌 | `.table` | table、decision-clock |
