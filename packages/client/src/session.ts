@@ -58,6 +58,7 @@ export interface Session {
   playerId: string;
   hostId: string;
   players: LobbyPlayer[];
+  open: boolean; // 公开房间（CONTEXT.md）：大厅里房主的可见度开关按它显示
   publicState: PublicState | null;
   hand: Card[];
   log: LogEntry[];
@@ -94,6 +95,7 @@ export const initialSession: Session = {
   playerId: '',
   hostId: '',
   players: [],
+  open: false,
   publicState: null,
   hand: [],
   log: [],
@@ -157,6 +159,7 @@ export function reduceSession(s: Session, msg: ServerMessage, now: number): Sess
         ...s,
         hostId: msg.hostId,
         players: msg.players,
+        open: msg.open,
         publicState: null,
         countdown: null,
         hand: [],

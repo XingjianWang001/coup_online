@@ -1,7 +1,8 @@
-// 快速加入（CONTEXT.md）和房主移出玩家：
-// 1. 机器人 Hal 快速加入，开出公开房间 X；别人开的普通房间不分人进去。
-// 2. 真人玩家快速加入进了 X，被 Hal 移出：回到入口、弹提示；再点快速加入不会被分回 X，自己开出 Y 当房主。
-// 3. 两个机器人凭房间码进 Y，房主把其中一个移出；开局后快速加入的人被分到还在等人的 X，不进 Y。
+// 快速加入（CONTEXT.md）、公开房间的可见度和房主移出玩家：
+// 1. 机器人 Cal 创建房间 C（默认私密），Hal 快速加入，没进 C，开出公开房间 X。
+// 2. 真人玩家快速加入进了 X（不是房主，看不到可见度开关），被 Hal 移出：回到入口、弹提示；再点快速加入不会被分回 X，自己开出 Y 当房主。
+// 3. 两个机器人凭房间码进 Y，房主把其中一个移出。Y 默认公开；房主点「私密」后，Cal 把 C 改成公开，
+//    下一位快速加入的人进了 C，不进真人更多的 Y。房主改回公开并开局，再下一位也不进 Y。
 // 截入口、被移出后的入口、房主看到的名单。
 // 用法：pnpm ui-check scripts/ui-check-quick-join.mjs [截图目录]（手机宽度加 MOBILE=1 W=393 H=780）
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -33,6 +34,7 @@ export default async function (ui) {
     return ui.evaluate(`document.querySelector('.roomcode b').textContent`);
   };
   if ((await quickJoin()) !== x) throw new Error('快速加入没进正在等人的公开房间');
+  if (await ui.evaluate(`!!document.querySelector('.roster-head .segmented')`)) throw new Error('不是房主也看到了可见度开关');
 
   // Hal 是房主，把我移出
   await sleep(300);
@@ -68,11 +70,28 @@ export default async function (ui) {
   const names = await ui.evaluate(`[...document.querySelectorAll('.playerlist li')].map((li) => li.textContent.trim())`);
   if (JSON.stringify(names) !== JSON.stringify(['Me', 'Bea'])) throw new Error(`移出 Ada 后名单是 ${names}`);
 
-  // 开局后不再分人进来：下一位快速加入的人进了还在等人的 X
+  // 可见度：Y 是快速加入开的，默认公开；房主改成私密
+  const visibility = () => ui.evaluate(`[...document.querySelectorAll('.roster-head .segmented button')].map((b) => b.textContent + (b.getAttribute('aria-pressed') === 'true' ? '*' : '')).join('|')`);
+  if ((await visibility()) !== '私密|公开*') throw new Error(`Y 的可见度是 ${await visibility()}`);
+  await ui.click('^私密$');
+  for (let i = 0; i < 30 && (await visibility()) !== '私密*|公开'; i++) await sleep(100);
+  if ((await visibility()) !== '私密*|公开') throw new Error('点了私密，开关没跟着变');
+
+  // 创建房间开的 C 改成公开后可以被分进去；私密的 Y 真人更多也不分
+  const opened = stranger.next('lobby');
+  stranger.intent({ type: 'setRoomOpen', open: true });
+  if (!(await opened).open) throw new Error('C 改成公开后推来的大厅不是公开的');
+  const dan = ui.bot();
+  dan.intent({ type: 'quickJoin', name: 'Dan' });
+  if ((await dan.next('joined')).roomCode !== closedCode) throw new Error('快速加入没进改成公开的 C');
+
+  // 开局后不再分人进来：Y 改回公开、开局，下一位快速加入的人不进 Y
+  await ui.click('^公开$');
+  for (let i = 0; i < 30 && (await visibility()) !== '私密|公开*'; i++) await sleep(100);
   await ui.evaluate(`document.querySelector('.start-game').click()`);
   await ui.waitFor('.showcase');
   const late = ui.bot();
-  late.intent({ type: 'quickJoin', name: 'Dan' });
-  if ((await late.next('joined')).roomCode !== x) throw new Error('开局后快速加入的人没去还在等人的房间');
-  console.log('✔ 快速加入与移出：只分进等人的公开房间，被移出的不再分回去，房主能移出别的真人');
+  late.intent({ type: 'quickJoin', name: 'Eve' });
+  if ((await late.next('joined')).roomCode === y) throw new Error('开局后快速加入的人还被分进了 Y');
+  console.log('✔ 快速加入、可见度与移出：只分进等人的公开房间，房主能改可见度、能移出别的真人，被移出的不再分回去');
 }

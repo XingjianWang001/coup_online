@@ -125,6 +125,7 @@ interface RoomViewProps {
   hostId: string;
   me: string | undefined;
   players: LobbyPlayer[];
+  open: boolean;
   publicState: PublicState | null;
   hand: Card[];
   notice: TransientNoticeState | null;
@@ -167,19 +168,33 @@ export function RoomView(props: RoomViewProps) {
             locale={props.locale}
           />
         )}
-        {/* 添加按钮钉在标题行右侧：人数变了它也不挪位置 */}
+        {/* 可见度和添加按钮钉在标题行右侧：人数变了它们也不挪位置 */}
         <div className="roster-head">
           <h3>{translate(props.locale, 'playersCount', { count: props.players.length, maximum: MAX_PLAYERS })}</h3>
           {me === props.hostId && (
-            <button
-              className="ghost icon-button"
-              aria-label={translate(props.locale, 'addComputer')}
-              title={translate(props.locale, 'addComputer')}
-              onClick={() => send(props.socket, { type: 'addComputer' })}
-              disabled={props.players.length >= MAX_PLAYERS}
-            >
-              <AddComputerIcon />
-            </button>
+            <>
+              <span className="segmented" role="group" aria-label={translate(props.locale, 'roomVisibility')}>
+                {[false, true].map((open) => (
+                  <button
+                    key={String(open)}
+                    className={props.open === open ? 'selected' : ''}
+                    aria-pressed={props.open === open}
+                    onClick={() => props.open !== open && send(props.socket, { type: 'setRoomOpen', open })}
+                  >
+                    {translate(props.locale, open ? 'openRoom' : 'privateRoom')}
+                  </button>
+                ))}
+              </span>
+              <button
+                className="ghost icon-button"
+                aria-label={translate(props.locale, 'addComputer')}
+                title={translate(props.locale, 'addComputer')}
+                onClick={() => send(props.socket, { type: 'addComputer' })}
+                disabled={props.players.length >= MAX_PLAYERS}
+              >
+                <AddComputerIcon />
+              </button>
+            </>
           )}
         </div>
         <ul className="playerlist">

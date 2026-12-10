@@ -826,6 +826,11 @@ input:focus-visible {
   margin: 0;
 }
 
+/* 房主的可见度开关和添加按钮挤在右侧 */
+.roster-head .segmented {
+  margin-inline-start: auto;
+}
+
 .icon-button {
   display: inline-grid;
   place-items: center;

@@ -53,6 +53,8 @@ export type ClientIntent =
   | { type: 'removeComputer'; playerId: string }
   // 大厅阶段房主把别的真人玩家移出房间
   | { type: 'kickPlayer'; playerId: string }
+  // 大厅阶段房主改房间的可见度：公开房间（CONTEXT.md）快速加入的人可能被分进来
+  | { type: 'setRoomOpen'; open: boolean }
   | { type: 'setComputerStrength'; playerId: string; strength: Strength }
   | { type: 'chooseAction'; action: ActionType; targetId?: string }
   | { type: 'challenge' }
@@ -127,6 +129,8 @@ export function parseClientIntent(raw: unknown): ClientIntent | null {
       return isString(r.playerId) ? { type: 'removeComputer', playerId: r.playerId } : null;
     case 'kickPlayer':
       return isString(r.playerId) ? { type: 'kickPlayer', playerId: r.playerId } : null;
+    case 'setRoomOpen':
+      return typeof r.open === 'boolean' ? { type: 'setRoomOpen', open: r.open } : null;
     case 'setComputerStrength':
       return isString(r.playerId) && isStrength(r.strength) ? { type: 'setComputerStrength', playerId: r.playerId, strength: r.strength } : null;
     case 'chooseAction':
@@ -210,7 +214,8 @@ export type ServerMessage =
   // solo：单人模式的房间（ADR 0017），客户端不显示房间码和加入链接
   | { type: 'joined'; roomCode: string; playerId: string; secret: string; players: LobbyPlayer[]; hostId: string; tunnelUrl?: string; canStartTunnel: boolean; gameNumber: number; solo: boolean }
   | { type: 'tunnelUrl'; url: string | null } // null：隧道已断开，之前的链接失效
-  | { type: 'lobby'; players: LobbyPlayer[]; hostId: string }
+  // open：是不是公开房间（CONTEXT.md）
+  | { type: 'lobby'; players: LobbyPlayer[]; hostId: string; open: boolean }
   // gameNumber：房间里第几局（尚未开局为 0），重连时据此判断离线期间是否已换了一局
   | { type: 'gameStarted'; turnOrder: string[]; gameNumber: number }
   | { type: 'publicState'; state: PublicState; remainingMs: number | null; deadlineAt: number | null; hostId: string }

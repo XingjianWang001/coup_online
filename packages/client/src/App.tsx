@@ -668,6 +668,7 @@ export function App() {
           hostId={hostId}
           me={me}
           players={players}
+          open={session.open}
           publicState={tableState}
           hand={hand}
           notice={notice}

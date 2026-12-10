@@ -1723,7 +1723,7 @@ describe('快速加入挑房间', () => {
   // 公开房间，按给的名字坐进真人，第一位是房主
   const open = (...names: string[]) => {
     const { room } = makeRoom();
-    room.quickJoin = true;
+    room.open = true;
     names.forEach((name, i) => room.addPlayer(name, `${name}-sock${i}`));
     return room;
   };
@@ -1768,6 +1768,22 @@ describe('快速加入挑房间', () => {
     const second = open('B', 'C');
     second.code = 'DEF456';
     expect(pickQuickJoinRoom([first, second], new Set(['DEF456']))).toBe(first);
+  });
+
+  it('房主在大厅阶段改可见度：私密的不分人进来，公开的（不管怎么开的）分；房间随即推一次大厅', () => {
+    const { room, events } = makeRoom();
+    const host = room.addPlayer('Alice', 's1');
+    const bob = room.addPlayer('Bob', 's2');
+    expect(pickQuickJoinRoom([room])).toBeUndefined();
+    events.onBroadcast.mockClear();
+    room.setOpen(host.id, 's1', true);
+    expect(pickQuickJoinRoom([room])).toBe(room);
+    expect(events.onBroadcast).toHaveBeenCalledTimes(1);
+    expect(() => room.setOpen(bob.id, 's2', false)).toThrow('hostOnly');
+    room.setOpen(host.id, 's1', false);
+    expect(pickQuickJoinRoom([room])).toBeUndefined();
+    room.startGame(host.id, 's1');
+    expect(() => room.setOpen(host.id, 's1', true)).toThrow('illegalIntent');
   });
 });
 

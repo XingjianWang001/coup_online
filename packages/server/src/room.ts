@@ -149,8 +149,8 @@ export class Room {
   previousWinnerId: string | null = null;
   // 单人模式（ADR 0017）：不对外，谁也加入不了；再来一局不回大厅阶段，直接开下一局
   solo = false;
-  // 公开房间（CONTEXT.md「快速加入」）：经快速加入开的房间，之后快速加入的人可能被分进来。房间一直是这样，不能改
-  quickJoin = false;
+  // 公开房间（CONTEXT.md）：快速加入的人可能被分进来。经快速加入开的默认公开，创建房间开的默认私密，房主在大厅阶段可改
+  open = false;
   // 教程（ADR 0018）：停在剧本的第几步（TUTORIAL_STEPS 的下标），教程外为 null。教程房间同时是单人模式的隐藏房间
   tutorialStep: number | null = null;
   // 按下「继续」后电脑玩家的剧本出招还没出完：这期间再按「继续」不算数
@@ -255,6 +255,12 @@ export class Room {
     this.removePlayer(target.id);
     this.events.onBroadcast(this, []);
     return target;
+  }
+
+  setOpen(playerId: string, socketId: string, open: boolean): void {
+    this.requireLobbyHost(playerId, socketId);
+    this.open = open;
+    this.events.onBroadcast(this, []);
   }
 
   setComputerStrength(playerId: string, socketId: string, computerId: string, strength: Strength): void {
@@ -998,7 +1004,7 @@ export function pickQuickJoinRoom(rooms: Iterable<Room>, skip: ReadonlySet<strin
   let best: Room | undefined;
   let bestHumans = 0;
   for (const room of rooms) {
-    if (!room.quickJoin || room.game || skip.has(room.code)) continue;
+    if (!room.open || room.game || skip.has(room.code)) continue;
     const humans = [...room.players.values()].filter((p) => !p.isComputer);
     if (humans.length >= MAX_PLAYERS || !humans.some((p) => p.connected) || humans.length <= bestHumans) continue;
     best = room;

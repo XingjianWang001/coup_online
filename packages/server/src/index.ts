@@ -260,7 +260,7 @@ function handleIntent(socket: Socket, raw: ClientIntent): void {
         break;
       }
       const room = newRoom(socket);
-      room.quickJoin = true;
+      room.open = true;
       openRoom(socket, room, room.addPlayer(raw.name, socket.id));
       break;
     }
@@ -365,6 +365,12 @@ function handleIntent(socket: Socket, raw: ClientIntent): void {
       const room = rooms.get(socket.data.roomCode);
       if (!room) throw new ClientError({ code: 'roomNotFound' });
       room.setComputerStrength(socket.data.playerId, socket.id, raw.playerId, raw.strength);
+      break;
+    }
+    case 'setRoomOpen': {
+      const room = rooms.get(socket.data.roomCode);
+      if (!room) throw new ClientError({ code: 'roomNotFound' });
+      room.setOpen(socket.data.playerId, socket.id, raw.open);
       break;
     }
     case 'leaveRoom': {
