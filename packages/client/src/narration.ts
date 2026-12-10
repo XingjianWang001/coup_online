@@ -55,31 +55,49 @@ export function describePending(state: PublicState, locale: Locale = 'zh-CN'): S
   return segments;
 }
 
+/** 眼下在等我作决定：选行动、质疑、阻挡、对质翻牌、选失去的影响力或交换选牌。出局、已放弃或牌局结束时不等我。 */
+export function awaitingMe(state: PublicState, me: string): boolean {
+  const p = state.pending;
+  if (!state.players.find((x) => x.id === me)?.alive) return false;
+  const passed = state.passed.includes(me);
+  switch (state.phase) {
+    case 'choosingAction':
+      return state.currentPlayerId === me;
+    case 'awaitingChallenge':
+      return (state.challengeSubject === 'block' ? p?.blockById : p?.actorId) !== me && !passed;
+    case 'awaitingBlock':
+      return (p?.action === 'foreignAid' ? p.actorId !== me : p?.targetId === me) && !passed;
+    case 'showdown':
+      return state.showdown?.claimantId === me;
+    case 'choosingLoss':
+      return state.lossPlayerId === me;
+    case 'choosingExchange':
+      return p?.actorId === me;
+    default:
+      return false;
+  }
+}
+
 /** 别人在表态时的等待提示：说出在等谁、等什么；轮到自己表态（或牌局结束）时返回 null。 */
 export function describeWaiting(state: PublicState, me: string, locale: Locale = 'zh-CN'): string | null {
   const p = state.pending;
   const name = (id: string | null | undefined) => ({ name: nameOf(state, id) });
   const alive = state.players.find((x) => x.id === me)?.alive ?? false;
-  const passed = state.passed.includes(me);
   // 出局的玩家不再等谁：控制区没有等待提示，也就没有倒计时
-  if (!alive) return null;
+  if (!alive || awaitingMe(state, me)) return null;
   switch (state.phase) {
     case 'choosingAction':
-      return state.currentPlayerId === me ? null : translate(locale, 'waitingForAction', name(state.currentPlayerId));
-    case 'awaitingChallenge': {
-      const claimant = state.challengeSubject === 'block' ? p?.blockById : p?.actorId;
-      return claimant !== me && !passed ? null : translate(locale, 'waitingForChallenge');
-    }
-    case 'awaitingBlock': {
-      if (p?.action === 'foreignAid') return p.actorId !== me && !passed ? null : translate(locale, 'waitingForBlockAny');
-      return p?.targetId === me && !passed ? null : translate(locale, 'waitingForBlock', name(p?.targetId));
-    }
+      return translate(locale, 'waitingForAction', name(state.currentPlayerId));
+    case 'awaitingChallenge':
+      return translate(locale, 'waitingForChallenge');
+    case 'awaitingBlock':
+      return p?.action === 'foreignAid' ? translate(locale, 'waitingForBlockAny') : translate(locale, 'waitingForBlock', name(p?.targetId));
     case 'showdown':
-      return state.showdown?.claimantId === me ? null : translate(locale, 'waitingForShowdown', name(state.showdown?.claimantId));
+      return translate(locale, 'waitingForShowdown', name(state.showdown?.claimantId));
     case 'choosingLoss':
-      return state.lossPlayerId === me ? null : translate(locale, 'waitingForLoss', name(state.lossPlayerId));
+      return translate(locale, 'waitingForLoss', name(state.lossPlayerId));
     case 'choosingExchange':
-      return p?.actorId === me ? null : translate(locale, 'waitingForExchange', name(p?.actorId));
+      return translate(locale, 'waitingForExchange', name(p?.actorId));
     default:
       return null;
   }
