@@ -1,8 +1,10 @@
 // ui-check 场景：键盘快捷键。机器人 Bot 建房，真人 Me（页面）加入，Me 先手。全程 Me 只按键，不点按钮。
+// 大厅里先看设置：「键盘」一栏的「快捷键」默认勾上；「在规则中查看快捷键」打开规则中心并滚到快捷键一节；然后关掉快捷键。
+// 开局后 Me 按 I 没反应、气泡里没有键帽；回设置打开快捷键，接着：
 // Me：S 选偷窃、Esc 取消、再 S、1 偷 Bot；Bot 放过。Bot 诈称公爵征税，Me 按 C 质疑，Bot 翻出队长，质疑成功。
 // Me 收入（I）；Bot 偷 Me，Me 按 P 不质疑，再按 A 用大使阻挡。
-// 断言：每一步 Bot 都收到了对应的事件。截图：悬浮在征税上的气泡（带键帽 T），规则中心的「键盘快捷键」一节。
-// 在 origin/dev 上跑（没有快捷键）只截气泡那张，作对照。
+// 断言：每一步 Bot 都收到了对应的事件。截图：设置的键盘一栏、从设置打开的规则中心、悬浮在征税上的气泡（带键帽 T），规则中心的「键盘快捷键」一节。
+// 在 origin/dev 上跑（没有快捷键）只截设置那张，作对照。
 // 用法：pnpm ui-check scripts/ui-check-keyboard.mjs [截图目录]；英文加 LOCALE=en
 export const serverEnv = {
   STARTING_PLAYER_RANDOM: '0.99',
@@ -29,9 +31,40 @@ export default async function keyboardScenario(ui) {
     await ui.key(key);
   };
 
+  const settingsShortcuts = (on) => ui.evaluate(`(() => {
+    const box = [...document.querySelectorAll('.settings-panel input[type=checkbox]')].find((i) => /^(快捷键|Shortcuts)$/.test(i.closest('label').textContent.trim()));
+    if (box && box.checked !== ${on}) box.click();
+    return box ? box.checked : null;
+  })()`);
+  const openSettings = async () => {
+    await ui.click('^(Settings|设置)$', 'header');
+    await ui.waitFor('.settings-panel');
+    await ui.evaluate(`document.getAnimations().forEach((a) => a.finish())`);
+  };
+  const closeRules = () => ui.evaluate(`document.querySelector('.rules-heading-actions button').click()`);
+  const closeSettings = () => ui.evaluate(`document.querySelector('.settings-panel .panel-heading button').click()`);
+
   bot.intent({ type: 'createRoom', name: 'Bot' });
   const { roomCode } = await bot.next('joined');
   await ui.joinAs('Me', roomCode);
+
+  // 设置：快捷键默认开，入口直达规则中心的快捷键一节，然后关掉
+  await openSettings();
+  await ui.evaluate(`document.querySelector('.settings-panel fieldset:last-of-type').scrollIntoView({ block: 'end' })`);
+  await ui.shot('settings-keyboard');
+  const initially = await settingsShortcuts(true);
+  if (initially === null) return console.log('设置里没有快捷键（dev），只截设置那张');
+  await ui.click('^(在规则中查看快捷键|See the keys in the Rules)$', '.settings-panel');
+  await ui.waitFor('.rules');
+  await sleep(500);
+  const inView = await ui.evaluate(`(() => { const body = document.querySelector('.rules-body').getBoundingClientRect(); const h = document.querySelector('#rule-keyboard').getBoundingClientRect(); return h.top >= body.top - 1 && h.bottom <= body.bottom; })()`);
+  assert(inView, '从设置打开的规则中心应滚到快捷键一节');
+  await ui.shot('settings-to-rules');
+  await closeRules();
+  await until('规则中心关上', async () => !(await ui.evaluate(`!!document.querySelector('.rules')`)));
+  assert((await settingsShortcuts(false)) === false, '快捷键应能关掉');
+  await closeSettings();
+
   bot.intent({ type: 'startGame' });
   await ui.waitFor('.showcase');
   await ui.evaluate(`document.querySelector('.showcase-overlay').click()`);
@@ -41,14 +74,30 @@ export default async function keyboardScenario(ui) {
   await ui.evaluate(`document.getAnimations().forEach((a) => a.finish())`);
 
   // 悬浮在征税上看气泡
+  const hoverTax = async () => {
+    const box = await ui.evaluate(`(() => { const r = [...document.querySelectorAll('.actions button')].find((b) => /^(Tax|征税)$/.test(b.textContent.trim())).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+    await ui.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: box.x, y: box.y });
+    await sleep(300);
+    const key = await ui.evaluate(`document.querySelector('.action-tip-anchor:hover .action-tip-key')?.textContent ?? null`);
+    await ui.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
+    return key;
+  };
+
+  // 关着：按 I 没反应，气泡里没有键帽
+  assert((await hoverTax()) === null, '快捷键关着时气泡里不该有键帽');
+  await press('i');
+  await sleep(1_200);
+  assert(!seen.some((e) => e.type === 'actionChosen'), '快捷键关着时按 I 不该收入');
+  await openSettings();
+  assert((await settingsShortcuts(true)) === true, '快捷键应能打开');
+  await closeSettings();
+  await until('设置关上', async () => !(await ui.evaluate(`!!document.querySelector('dialog[open]')`)));
+
   const box = await ui.evaluate(`(() => { const r = [...document.querySelectorAll('.actions button')].find((b) => /^(Tax|征税)$/.test(b.textContent.trim())).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
   await ui.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: box.x, y: box.y });
   await sleep(300);
   await ui.shot('tax-tip');
-  const key = await ui.evaluate(`document.querySelector('.action-tip-anchor:hover .action-tip-key')?.textContent ?? null`);
-  if (key === null) return console.log('气泡里没有键帽（dev），只截气泡那张');
-  assert(key === 'T', `征税的键应是 T：${key}`);
-  await ui.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
+  assert((await hoverTax()) === 'T', '征税的键应是 T');
 
   await press('s');
   await ui.waitFor('#target-heading');

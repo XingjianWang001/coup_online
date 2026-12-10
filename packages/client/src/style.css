@@ -1904,6 +1904,25 @@ button.reaction-toggle {
   width: min(440px, 100%);
 }
 
+/* 设置里通往规则中心的入口：退成一行文字按钮（同入口的 .entry-switch），不和开关争 */
+.settings-panel button.settings-link {
+  justify-self: start;
+  padding: 0;
+  min-height: 32px;
+  background: none;
+  border-color: transparent;
+  color: var(--text-2);
+  font-size: 14px;
+}
+
+@media (hover: hover) {
+  .settings-panel button.settings-link:hover {
+    color: var(--text);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+
 .panel-heading {
   display: flex;
   align-items: center;

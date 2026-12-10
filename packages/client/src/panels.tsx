@@ -14,6 +14,10 @@ interface SettingsProps {
   onCardStyleChange: (style: CardStyle) => void;
   music: MusicSettings;
   onMusicChange: (settings: MusicSettings) => void;
+  // 键盘快捷键：没有键盘的设备不给（undefined），设置里就没有这一项。说明在规则中心，这里只给入口
+  shortcuts?: boolean;
+  onShortcutsChange: (on: boolean) => void;
+  onShowShortcuts: () => void;
   // 加载提示：面板是模态浮层，页面里的提示条被它盖住，开着时放进浮层里
   notice?: ReactNode;
   onClose: () => void;
@@ -226,6 +230,16 @@ function SettingsOptions(props: SettingsProps) {
         </fieldset>
       )}
       <MusicOptions locale={props.locale} music={props.music} onMusicChange={props.onMusicChange} />
+      {props.shortcuts !== undefined && (
+        <fieldset className="language-settings">
+          <legend>{translate(props.locale, 'keyboard')}</legend>
+          <label className="language-option">
+            <input type="checkbox" checked={props.shortcuts} onChange={(event) => props.onShortcutsChange(event.currentTarget.checked)} />
+            <span>{translate(props.locale, 'shortcuts')}</span>
+          </label>
+          <button type="button" className="settings-link" onClick={props.onShowShortcuts}>{translate(props.locale, 'shortcutsInRules')}</button>
+        </fieldset>
+      )}
     </>
   );
 }
@@ -262,16 +276,22 @@ export function RulesPanel({
   onLocaleChange,
   onClose,
   onTutorial,
+  section,
 }: {
   locale: Locale;
   onLocaleChange: (locale: Locale) => void;
   onClose: () => void;
   onTutorial?: () => void;
+  // 打开时滚到这一节（简要和完整规则里都有的节），例如设置里的快捷键入口给 'keyboard'
+  section?: string;
 }) {
   const [level, setLevel] = useState<RuleLevel>('quick');
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
   useModalDialog(onClose, dialogRef, closeButtonRef);
+  useEffect(() => {
+    if (section) dialogRef.current?.querySelector(`#rule-${section}`)?.scrollIntoView({ block: 'start' });
+  }, [section]);
 
   return (
     <dialog

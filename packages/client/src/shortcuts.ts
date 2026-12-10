@@ -18,3 +18,24 @@ export function shortcutOf(event: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaK
   if (event.key === CANCEL_KEY) return CANCEL_KEY;
   return /^[a-z0-9]$/i.test(event.key) ? event.key.toUpperCase() : null;
 }
+
+// 设置里的开关，默认开。只有电脑上（能悬浮的精确指针）设置里才有这一项：手机和 B站 App 里没有键盘，给个开关也没用
+const SHORTCUTS_KEY = 'coup.shortcuts';
+
+export const hasKeyboard = () => matchMedia('(hover: hover) and (pointer: fine)').matches;
+
+export function loadShortcuts(storage: Pick<Storage, 'getItem'> | null): boolean {
+  try {
+    return storage?.getItem(SHORTCUTS_KEY) !== 'off';
+  } catch {
+    return true;
+  }
+}
+
+export function persistShortcuts(storage: Pick<Storage, 'setItem'> | null, on: boolean): void {
+  try {
+    storage?.setItem(SHORTCUTS_KEY, on ? 'on' : 'off');
+  } catch {
+    // 存不进就只在这个页面生效
+  }
+}
