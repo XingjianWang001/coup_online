@@ -39,6 +39,7 @@ describe('client intent protocol', () => {
     expect(parseClientIntent({ type: 'startSolo', name: '你', seats: 6, strength: 'strong', extra: 1 })).toEqual({ type: 'startSolo', name: '你', seats: 6, strength: 'strong' });
     expect(parseClientIntent({ type: 'startTutorial', name: '你' })).toEqual({ type: 'startTutorial' });
     expect(parseClientIntent({ type: 'continueTutorial', step: 3 })).toEqual({ type: 'continueTutorial' });
+    expect(parseClientIntent({ type: 'setPace', pace: 'relaxed', factor: 10 })).toEqual({ type: 'setPace', pace: 'relaxed' });
   });
 
   it('reads a join without a valid source as one by Room Code, so older clients still join', () => {
@@ -57,6 +58,8 @@ describe('client intent protocol', () => {
     { type: 'chooseAction', action: 'steal', targetId: 7 },
     { type: 'block', role: 'king' },
     { type: 'setComputerStrength', playerId: 'c1', strength: 'godlike' },
+    { type: 'setPace', pace: 'glacial' },
+    { type: 'setPace' },
     { type: 'startSolo', name: '你', seats: 1, strength: 'standard' },
     { type: 'startSolo', name: '你', seats: 7, strength: 'standard' },
     { type: 'startSolo', name: '你', seats: 2.5, strength: 'standard' },

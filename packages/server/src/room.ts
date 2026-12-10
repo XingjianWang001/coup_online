@@ -18,7 +18,7 @@ import {
   resolveShowdownTimeout,
 } from '@coup/engine';
 import type { GameRepository } from './repository.ts';
-import { ACTION_TIMEOUT_MS, COUP_GHOST_MS, COUP_SEAL_MS, DISCONNECT_GRACE_MS, isValidNickname, REACTION_MIN_INTERVAL_MS, REVEAL_MS, TUTORIAL_DECK, TUTORIAL_HANDS, TUTORIAL_STEPS, WINDOW_TIMEOUT_MS, type TutorialMove, type TutorialStep, type LobbyPlayer, type Reaction, type Strength } from '@coup/shared';
+import { ACTION_TIMEOUT_MS, COUP_GHOST_MS, COUP_SEAL_MS, DISCONNECT_GRACE_MS, isValidNickname, PACE_FACTOR, REACTION_MIN_INTERVAL_MS, REVEAL_MS, TUTORIAL_DECK, TUTORIAL_HANDS, TUTORIAL_STEPS, WINDOW_TIMEOUT_MS, type TutorialMove, type TutorialStep, type LobbyPlayer, type Pace, type Reaction, type Strength } from '@coup/shared';
 import { ClientError } from './errors.ts';
 import { TUNINGS, applyIntent, decideForSeat, drawTemperament, moveForSeat, type ComputerIntent, type GameIntent, type Returned, type Temperament } from './computer.ts';
 import { AFTER_GAME_MS, afterGame, afterOwnClaim, afterResult, offTurn, onOwnTurn, probe, replyTo, speak, stagger, targeted, temper, type Heard, type Moment, type Said } from './speech.ts';
@@ -147,6 +147,8 @@ export class Room {
   gameNumber = 0;
   // 上局获胜者：记在房间而非牌局里，因为再来一局会清掉牌局
   previousWinnerId: string | null = null;
+  // 节奏：房主在大厅阶段改，再来一局沿用。单人模式和教程没有大厅阶段，一直是标准
+  pace: Pace = 'standard';
   // 单人模式（ADR 0017）：不对外，谁也加入不了；再来一局不回大厅阶段，直接开下一局
   solo = false;
   // 教程（ADR 0018）：停在剧本的第几步（TUTORIAL_STEPS 的下标），教程外为 null。教程房间同时是单人模式的隐藏房间
@@ -249,6 +251,12 @@ export class Room {
     this.requireLobbyHost(playerId, socketId);
     const computer = this.requireComputer(computerId);
     computer.strength = strength;
+    this.events.onBroadcast(this, []);
+  }
+
+  setPace(playerId: string, socketId: string, pace: Pace): void {
+    this.requireLobbyHost(playerId, socketId);
+    this.pace = pace;
     this.events.onBroadcast(this, []);
   }
 
@@ -433,7 +441,7 @@ export class Room {
     this.repo.save(this.code, this.game);
     // 教程没有决策倒计时，电脑玩家等「继续」再按剧本出招
     if (!tutorial) {
-      this.startTimer(ACTION_TIMEOUT_MS);
+      this.startTimer(ACTION_TIMEOUT_MS * PACE_FACTOR[this.pace]);
       this.scheduleComputers(COMPUTER_FIRST_MOVE_MS);
     }
     const events: GameEvent[] = [{ type: 'started', turnOrder: entries.map((p) => p.id) }];
@@ -493,7 +501,7 @@ export class Room {
     // 时限从进入阶段起算：有人放弃回应、已淘汰者弃权等不换阶段也不换行动者的变化不重新计时
     if (this.timerKey() !== timerKeyBefore) {
       const phase = this.game.phase;
-      if (isTimed(phase)) this.startTimer(PHASE_TIMEOUTS[phase].ms + reveal + (coup ? COUP_GHOST_MS + COUP_SEAL_MS : 0));
+      if (isTimed(phase)) this.startTimer(PHASE_TIMEOUTS[phase].ms * PACE_FACTOR[this.pace] + reveal + (coup ? COUP_GHOST_MS + COUP_SEAL_MS : 0));
       else this.clearTimer();
     }
     this.scheduleComputers(reveal + (coup ? COUP_GHOST_MS : 0));

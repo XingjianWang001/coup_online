@@ -27,6 +27,11 @@ export type Phrase = (typeof PHRASES)[number];
 export const STRENGTHS = ['standard', 'strong'] as const;
 export type Strength = (typeof STRENGTHS)[number];
 
+// 节奏（CONTEXT.md）：房主在大厅阶段选，整个房间一个，再来一局沿用。从容时每个决定的时限乘上这个倍数；断线宽限、动画顺延不变
+export const PACES = ['standard', 'relaxed'] as const;
+export type Pace = (typeof PACES)[number];
+export const PACE_FACTOR: Record<Pace, number> = { standard: 1, relaxed: 2 };
+
 export type Reaction =
   | { kind: 'phrase'; phrase: Phrase }
   | { kind: 'announcement'; action: ActionType; targetId?: string }
@@ -50,6 +55,8 @@ export type ClientIntent =
   | { type: 'addComputer' }
   | { type: 'removeComputer'; playerId: string }
   | { type: 'setComputerStrength'; playerId: string; strength: Strength }
+  // 大厅阶段房主改房间的节奏
+  | { type: 'setPace'; pace: Pace }
   | { type: 'chooseAction'; action: ActionType; targetId?: string }
   | { type: 'challenge' }
   | { type: 'passChallenge' }
@@ -72,6 +79,7 @@ const isAction = (value: unknown): value is ActionType => typeof value === 'stri
 const isRole = (value: unknown): value is Role => (ROLE_ORDER as readonly unknown[]).includes(value);
 const isPhrase = (value: unknown): value is Phrase => (PHRASES as readonly unknown[]).includes(value);
 const isStrength = (value: unknown): value is Strength => (STRENGTHS as readonly unknown[]).includes(value);
+const isPace = (value: unknown): value is Pace => (PACES as readonly unknown[]).includes(value);
 
 // 表态来自客户端：只认预设内容，按已知字段重新组装，多余字段（比如自写文字）不会被转发出去
 export function parseReaction(raw: unknown): Reaction | null {
@@ -121,6 +129,8 @@ export function parseClientIntent(raw: unknown): ClientIntent | null {
       return isString(r.playerId) ? { type: 'removeComputer', playerId: r.playerId } : null;
     case 'setComputerStrength':
       return isString(r.playerId) && isStrength(r.strength) ? { type: 'setComputerStrength', playerId: r.playerId, strength: r.strength } : null;
+    case 'setPace':
+      return isPace(r.pace) ? { type: 'setPace', pace: r.pace } : null;
     case 'chooseAction':
       return isAction(r.action) && isOptionalString(r.targetId) ? { type: 'chooseAction', action: r.action, targetId: r.targetId } : null;
     case 'block':
@@ -200,9 +210,9 @@ export function parseServerError(value: unknown): ServerError {
 // 服务器 → 客户端 的消息
 export type ServerMessage =
   // solo：单人模式的房间（ADR 0017），客户端不显示房间码和加入链接
-  | { type: 'joined'; roomCode: string; playerId: string; secret: string; players: LobbyPlayer[]; hostId: string; tunnelUrl?: string; canStartTunnel: boolean; gameNumber: number; solo: boolean }
+  | { type: 'joined'; roomCode: string; playerId: string; secret: string; players: LobbyPlayer[]; hostId: string; pace: Pace; tunnelUrl?: string; canStartTunnel: boolean; gameNumber: number; solo: boolean }
   | { type: 'tunnelUrl'; url: string | null } // null：隧道已断开，之前的链接失效
-  | { type: 'lobby'; players: LobbyPlayer[]; hostId: string }
+  | { type: 'lobby'; players: LobbyPlayer[]; hostId: string; pace: Pace }
   // gameNumber：房间里第几局（尚未开局为 0），重连时据此判断离线期间是否已换了一局
   | { type: 'gameStarted'; turnOrder: string[]; gameNumber: number }
   | { type: 'publicState'; state: PublicState; remainingMs: number | null; deadlineAt: number | null; hostId: string }

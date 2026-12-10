@@ -833,6 +833,20 @@ input:focus-visible {
   flex-shrink: 0;
 }
 
+/* 节奏：名单下面、开局按钮上面。房主是切换加一行时限说明，窄屏时说明折到下一行；别人只有说明 */
+.pace {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+  margin: 0 0 var(--sp-4);
+}
+
+.pace-note {
+  font-size: 13px;
+  color: var(--text-3);
+}
+
 
 /* ---------- 牌局 ---------- */
 .board {

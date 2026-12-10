@@ -24,7 +24,7 @@ function broadcast(io: Pusher, room: Room): void {
 }
 
 function broadcastLobby(io: Pusher, room: Room): void {
-  io.to(room.code).emit('lobby', { players: room.playerList, hostId: room.hostId });
+  io.to(room.code).emit('lobby', { players: room.playerList, hostId: room.hostId, pace: room.pace });
 }
 
 // 房间状态变化后的唯一推送：先推事件（开局单独推 gameStarted），再按阶段推大厅或牌局状态。
@@ -44,6 +44,7 @@ export function pushJoined(io: Pusher, room: Room, player: RoomPlayer, canStartT
     secret: player.secret,
     players: room.playerList,
     hostId: room.hostId,
+    pace: room.pace,
     tunnelUrl: getTunnelUrl() ?? undefined,
     canStartTunnel,
     gameNumber: room.gameNumber,

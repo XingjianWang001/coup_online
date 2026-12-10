@@ -1,4 +1,4 @@
-import type { ActionType, Card, ClientIntent, GameEvent, LobbyPlayer, PublicState, Reaction, Role, ServerMessage } from '@coup/shared';
+import type { ActionType, Card, ClientIntent, GameEvent, LobbyPlayer, Pace, PublicState, Reaction, Role, ServerMessage } from '@coup/shared';
 import type { NoticeDescriptor } from './localization.ts';
 import type { LogEntry } from './narration.ts';
 import type { Identity } from './socket.ts';
@@ -58,6 +58,7 @@ export interface Session {
   playerId: string;
   hostId: string;
   players: LobbyPlayer[];
+  pace: Pace;
   publicState: PublicState | null;
   hand: Card[];
   log: LogEntry[];
@@ -94,6 +95,7 @@ export const initialSession: Session = {
   playerId: '',
   hostId: '',
   players: [],
+  pace: 'standard',
   publicState: null,
   hand: [],
   log: [],
@@ -147,6 +149,7 @@ export function reduceSession(s: Session, msg: ServerMessage, now: number): Sess
         playerId: msg.playerId,
         hostId: msg.hostId,
         players: msg.players,
+        pace: msg.pace,
         tunnelUrl: msg.tunnelUrl ?? null,
         canStartTunnel: msg.canStartTunnel,
         solo: msg.solo,
@@ -157,6 +160,7 @@ export function reduceSession(s: Session, msg: ServerMessage, now: number): Sess
         ...s,
         hostId: msg.hostId,
         players: msg.players,
+        pace: msg.pace,
         publicState: null,
         countdown: null,
         hand: [],

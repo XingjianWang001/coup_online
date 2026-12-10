@@ -102,6 +102,7 @@ export function App() {
     roomCode: joined,
     hostId,
     players,
+    pace,
     publicState,
     hand,
     log,
@@ -624,6 +625,7 @@ export function App() {
           hostId={hostId}
           me={me}
           players={players}
+          pace={pace}
           publicState={tableState}
           hand={hand}
           notice={notice}

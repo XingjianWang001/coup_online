@@ -68,6 +68,10 @@ _Avoid_: 用「大厅」指代房间本身，或指创建/加入房间之前的�
 **上局获胜者 Previous Winner**
 房间里最近一局牌局的获胜者，在大厅阶段以皇冠标出。下一局结束时换成新的获胜者；离开房间即不再是上局获胜者。中途结束的牌局不算一局，没有获胜者，皇冠清空。
 
+**节奏 Pace**
+房间里每个决定的时限档位：标准或从容。从容时每个决定的时限翻倍（选行动和交换 120 秒，其余决定 40 秒）；断线宽限、电脑玩家出手的快慢和动画的顺延不变。房主在大厅阶段于名单下方切换，房主自己看到切换和这一档的时限；别人只在从容时看到一行说明。整个房间一个，再来一局沿用。单人模式和教程没有大厅阶段，一直是标准。
+_Avoid_: 速度、慢速模式
+
 ### 连接
 
 **网站版 Web Edition**
@@ -278,7 +282,7 @@ _Avoid_: 提示条、提示、引导气泡
 _Avoid_: 操作区、行动栏
 
 **决策倒计时 Decision Clock**
-眼下这个决定还剩的时间：平时钉在控制区当前一行的右端，发牌展示、对质和私下选牌时在放大展示里。
+眼下这个决定还剩的时间，从房间的节奏给的时限起走：平时钉在控制区当前一行的右端，发牌展示、对质和私下选牌时在放大展示里。
 
 **对质舞台 Showdown Stage**
 对质时盖住牌桌的放大展示：被声称的角色、被质疑者的大牌和裁定。
@@ -319,6 +323,7 @@ _Avoid_: 雨爱模式
 | 房间码 | `.roomcode` | — |
 | 加入链接 | `.invite` | — |
 | 名单 | `.playerlist`（添加电脑的按钮在 `.roster-head`） | computer、announce、speech、reply、showdown-hesitation |
+| 节奏 | `.pace`（房主的切换 `.pace .segmented`，时限说明 `.pace-note`） | pace |
 | 发牌展示 | `.showcase`（点 `.showcase-overlay` 关闭） | 默认，以及其余开局的场景；dialog、tutorial、card-light |
 | 牌桌 | `.table` | table、decision-clock |
 | 座位 | `.seat`（`.seat.self`、`.seat.opponent`；获胜者 `.seat.winner`；按玩家找用 `[data-seat="<玩家 ID>"]`） | table、motion、coup、reaction、decision-clock、spectate-rematch、tutorial |

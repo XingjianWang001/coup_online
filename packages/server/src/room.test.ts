@@ -531,6 +531,39 @@ describe('Room 大厅阶段', () => {
     const bob = room.addPlayer('Bob', 'sock2');
     expect(room.hostId).toBe(bob.id);
   });
+
+  it('只有房主能在大厅阶段改节奏；牌局中改不了', () => {
+    vi.useFakeTimers();
+    const { room, events } = makeRoom();
+    const alice = room.addPlayer('Alice', 'sock1');
+    const bob = room.addPlayer('Bob', 'sock2');
+    expect(() => room.setPace(bob.id, 'sock2', 'relaxed')).toThrow('hostOnly');
+    room.setPace(alice.id, 'sock1', 'relaxed');
+    expect(room.pace).toBe('relaxed');
+    expect(events.onBroadcast).toHaveBeenLastCalledWith(room, []);
+    room.startGame(alice.id, 'sock1');
+    expect(() => room.setPace(alice.id, 'sock1', 'standard')).toThrow('illegalIntent');
+  });
+
+  it('从容节奏：每个决定的时限翻倍，揭晓的顺延不翻；再来一局沿用', () => {
+    vi.useFakeTimers();
+    const { room } = makeRoom({ startingPlayerRandom: () => 0 });
+    const alice = room.addPlayer('Alice', 'sock1');
+    const bob = room.addPlayer('Bob', 'sock2');
+    room.setPace(alice.id, 'sock1', 'relaxed');
+    room.startGame(alice.id, 'sock1');
+    expect(room.getDeadlineMs()).toBe(120_000);
+    room.game!.players.find((p) => p.id === alice.id)!.hand[0].role = 'duke';
+    room.dispatch(alice.id, 'sock1', { type: 'chooseAction', action: 'tax' });
+    expect(room.getDeadlineMs()).toBe(40_000);
+    room.dispatch(bob.id, 'sock2', { type: 'challenge' });
+    room.dispatch(alice.id, 'sock1', { type: 'revealShowdownCard', cardId: room.game!.players.find((p) => p.id === alice.id)!.hand[0].id });
+    expect(room.getPublicState()?.lossPlayerId).toBe(bob.id);
+    expect(room.getDeadlineMs()).toBe(40_000 + 6_000);
+    room.leavePlayer(bob.id, 'sock2');
+    room.rematch(alice.id, 'sock1');
+    expect(room.pace).toBe('relaxed');
+  });
 });
 
 describe('Room 牌局结束后', () => {

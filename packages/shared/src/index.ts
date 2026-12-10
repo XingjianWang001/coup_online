@@ -13,6 +13,7 @@ export type {
   Reaction,
   Strength,
   MessageFlows,
+  Pace,
 } from './protocol.ts';
 
 export {
@@ -20,6 +21,8 @@ export {
   COUP_GHOST_MS,
   COUP_SEAL_MS,
   DISCONNECT_GRACE_MS,
+  PACE_FACTOR,
+  PACES,
   parseClientIntent,
   parseReaction,
   parseServerError,

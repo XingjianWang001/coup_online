@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type DependencyList, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
-import { ACTION_CLAIM, ASSASSINATE_COST, BLOCK_ROLES, COUP_COST, COUP_GHOST_MS, FORCED_COUP_COINS, influenceOf, MAX_PLAYERS, STRENGTHS, type ActionType, type Card, type LobbyPlayer, type PublicState, type Reaction, type Role, type Strength, type TUTORIAL_STEPS, type TutorialMove } from '@coup/shared';
+import { ACTION_CLAIM, ACTION_TIMEOUT_MS, ASSASSINATE_COST, BLOCK_ROLES, COUP_COST, COUP_GHOST_MS, FORCED_COUP_COINS, influenceOf, MAX_PLAYERS, PACE_FACTOR, PACES, STRENGTHS, WINDOW_TIMEOUT_MS, type ActionType, type Card, type LobbyPlayer, type Pace, type PublicState, type Reaction, type Role, type Strength, type TUTORIAL_STEPS, type TutorialMove } from '@coup/shared';
 import { connect, send } from './socket.ts';
 import { actionName, ACTIONS, roleName, roleShortName, type RuleTip } from './rules.ts';
 import { describeLesson, describePending, describeReaction, describeWaiting, groupLog, nameOf, segmentsText, type LogEntry, type Segment } from './narration.ts';
@@ -67,6 +67,7 @@ interface RoomViewProps {
   hostId: string;
   me: string | undefined;
   players: LobbyPlayer[];
+  pace: Pace;
   publicState: PublicState | null;
   hand: Card[];
   notice: TransientNoticeState | null;
@@ -97,6 +98,7 @@ export function RoomView(props: RoomViewProps) {
   // 单人模式没有大厅阶段：开局前那一刻（joined 和开局的消息之间）什么都不画，不闪出房间码
   if (!publicState && props.solo) return <div className="room" />;
   if (!publicState) {
+    const paceTimes = { long: (ACTION_TIMEOUT_MS / 1000) * PACE_FACTOR[props.pace], short: (WINDOW_TIMEOUT_MS / 1000) * PACE_FACTOR[props.pace] };
     return (
       <div className="room">
         <div className="roomcode">
@@ -169,6 +171,26 @@ export function RoomView(props: RoomViewProps) {
             </li>
           ))}
         </ul>
+        {/* 节奏：房主在这里切；别人只在从容时看到一行说明，标准不提 */}
+        {me === props.hostId ? (
+          <div className="pace">
+            <span className="segmented" role="group" aria-label={translate(props.locale, 'pace')}>
+              {PACES.map((pace) => (
+                <button
+                  key={pace}
+                  className={props.pace === pace ? 'selected' : ''}
+                  aria-pressed={props.pace === pace}
+                  onClick={() => props.pace !== pace && send(props.socket, { type: 'setPace', pace })}
+                >
+                  {translate(props.locale, pace === 'relaxed' ? 'paceRelaxed' : 'paceStandard')}
+                </button>
+              ))}
+            </span>
+            <span className="pace-note">{translate(props.locale, 'paceTimes', paceTimes)}</span>
+          </div>
+        ) : (
+          props.pace === 'relaxed' && <p className="pace pace-note">{translate(props.locale, 'paceRelaxedGuest', paceTimes)}</p>
+        )}
         {me === props.hostId ? (
           // 两段文字叠在同一格里，按钮取较宽的那段，人数变化时宽度不跳
           <button className="primary start-game" onClick={props.onStart} disabled={props.players.length < 2}>

@@ -93,6 +93,11 @@ const english = {
   strongComputerPlayer: 'Advanced computer player',
   addComputer: 'Add computer player',
   computerStrength: 'Strength of {name}',
+  pace: 'Pace',
+  paceStandard: 'Standard',
+  paceRelaxed: 'Relaxed',
+  paceTimes: 'Actions and Exchanges {long} s, other decisions {short} s',
+  paceRelaxedGuest: 'Relaxed pace: Actions and Exchanges {long} s, other decisions {short} s',
   standardStrength: 'Standard',
   strongStrength: 'Advanced',
   removeComputer: 'Remove {name}',
@@ -296,6 +301,11 @@ const simplifiedChinese = {
   strongComputerPlayer: '进阶电脑玩家',
   addComputer: '添加电脑玩家',
   computerStrength: '{name} 的强度',
+  pace: '节奏',
+  paceStandard: '标准',
+  paceRelaxed: '从容',
+  paceTimes: '选行动和交换 {long} 秒，其余决定 {short} 秒',
+  paceRelaxedGuest: '从容节奏：选行动和交换 {long} 秒，其余决定 {short} 秒',
   standardStrength: '普通',
   strongStrength: '进阶',
   removeComputer: '移除 {name}',
@@ -433,6 +443,8 @@ interface MessageValues {
   errorMinimumPlayers: { minimum: number };
   removeComputer: { name: string };
   computerStrength: { name: string };
+  paceTimes: { long: number; short: number };
+  paceRelaxedGuest: { long: number; short: number };
   winner: { name: string };
   playerEliminated: { name: string };
   influenceLostNotice: { name: string };
