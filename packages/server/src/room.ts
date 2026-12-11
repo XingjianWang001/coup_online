@@ -18,7 +18,7 @@ import {
   resolveShowdownTimeout,
 } from '@coup/engine';
 import type { GameRepository } from './repository.ts';
-import { ACTION_TIMEOUT_MS, COUP_GHOST_MS, COUP_SEAL_MS, DISCONNECT_GRACE_MS, isValidNickname, REACTION_MIN_INTERVAL_MS, REVEAL_MS, TUTORIAL_DECK, TUTORIAL_HANDS, TUTORIAL_STEPS, WINDOW_TIMEOUT_MS, type TutorialMove, type TutorialStep, type LobbyPlayer, type Reaction, type Strength } from '@coup/shared';
+import { ACTION_TIMEOUT_MS, COUP_GHOST_MS, COUP_SEAL_MS, DISCONNECT_GRACE_MS, isValidNickname, REACTION_MIN_INTERVAL_MS, REVEAL_MS, TUTORIAL_LESSONS, TUTORIAL_STEPS, WINDOW_TIMEOUT_MS, type TutorialLesson, type TutorialMove, type TutorialStep, type LobbyPlayer, type Reaction, type Strength } from '@coup/shared';
 import { ClientError } from './errors.ts';
 import { TUNINGS, applyIntent, decideForSeat, drawTemperament, moveForSeat, type ComputerIntent, type GameIntent, type Returned, type Temperament } from './computer.ts';
 import { AFTER_GAME_MS, afterGame, afterOwnClaim, afterResult, offTurn, onOwnTurn, probe, replyTo, speak, stagger, targeted, temper, type Heard, type Moment, type Said } from './speech.ts';
@@ -153,6 +153,8 @@ export class Room {
   open = false;
   // 教程（ADR 0018）：停在剧本的第几步（TUTORIAL_STEPS 的下标），教程外为 null。教程房间同时是单人模式的隐藏房间
   tutorialStep: number | null = null;
+  // 教程的第几课：决定起手牌和牌堆，步骤从这一课的第一步走起
+  private tutorialLesson: TutorialLesson = 0;
   // 按下「继续」后电脑玩家的剧本出招还没出完：这期间再按「继续」不算数
   private tutorialPlaying = false;
   private timer: ReturnType<typeof setTimeout> | null = null;
@@ -234,10 +236,11 @@ export class Room {
     return p;
   }
 
-  // 教程：你加上名字表前两位（Ada、Alan）普通强度的电脑玩家。startTutorial 不带参数，你的名字固定
-  seatTutorial(socketId: string): RoomPlayer {
-    const p = this.seatSolo(TUTORIAL_HUMAN_NAME, socketId, TUTORIAL_HANDS.length, 'standard');
-    this.tutorialStep = 0;
+  // 教程：你加上名字表前两位（Ada、Alan）普通强度的电脑玩家。startTutorial 只带第几课，你的名字固定
+  seatTutorial(socketId: string, lesson: TutorialLesson = 0): RoomPlayer {
+    const p = this.seatSolo(TUTORIAL_HUMAN_NAME, socketId, TUTORIAL_LESSONS[lesson].hands.length, 'standard');
+    this.tutorialLesson = lesson;
+    this.tutorialStep = TUTORIAL_LESSONS[lesson].first;
     return p;
   }
 
@@ -452,11 +455,11 @@ export class Room {
     const entries = [...this.players.values()];
     const tutorial = this.tutorialStep !== null;
     // 教程照剧本发牌、定牌堆顺序，你先手
-    const hands = tutorial ? TUTORIAL_HANDS : this.options.hands;
+    const hands = tutorial ? TUTORIAL_LESSONS[this.tutorialLesson].hands : this.options.hands;
     this.game = createGame(entries.map((p) => ({ id: p.id, name: p.name })), {
       startingPlayerId: tutorial ? entries[0].id : this.drawStartingPlayer(entries),
       ...(hands && { hands: Object.fromEntries(entries.map((p, i) => [p.id, [...hands[i]]])) }),
-      ...(tutorial && { deck: [...TUTORIAL_DECK] }),
+      ...(tutorial && { deck: [...TUTORIAL_LESSONS[this.tutorialLesson].deck] }),
     });
     this.gameNumber += 1;
     const computers = entries.filter((p) => p.isComputer);

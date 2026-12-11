@@ -6,6 +6,7 @@ import { LANGUAGE_OPTIONS, translate, type Locale } from './localization.ts';
 import { CoinIcon, HelpIcon, RoleIcon, SpeakerIcon } from './icons.tsx';
 import { MUSIC_PIECES, PIECE_NAMES, slideVolume, type MusicSettings } from './music.ts';
 import { SERVER, TOY } from './edition.ts';
+import type { TutorialLesson } from '@coup/shared';
 
 interface SettingsProps {
   locale: Locale;
@@ -404,26 +405,41 @@ function RuleSectionBody({ section }: { section: RuleSection }) {
 }
 
 // 教程开场的剧情铺垫：「开始」才进教程；「返回」、Esc、点遮罩都退回原处
-export function TutorialIntro({ locale, onStart, onClose }: { locale: Locale; onStart: () => void; onClose: () => void }) {
+// 教程分两课（CONTEXT.md「教程」），各有一段开场白，选哪一夜就开哪一课。
+// 选夜按钮就是标题，下面直接是故事；界面上不说这一夜要学什么，留在剧情里
+const NIGHTS = [
+  { label: 'tutorialNightOne', story: 'tutorialIntro' },
+  { label: 'tutorialNightTwo', story: 'tutorialIntroTwo' },
+] as const;
+
+export function TutorialIntro({ locale, onStart, onClose }: { locale: Locale; onStart: (lesson: TutorialLesson) => void; onClose: () => void }) {
   const startButtonRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
   useModalDialog(onClose, dialogRef, startButtonRef);
+  const [lesson, setLesson] = useState<TutorialLesson>(0);
+  const night = NIGHTS[lesson];
 
   return (
     <dialog
       ref={dialogRef}
       className="overlay"
-      aria-labelledby="tutorial-intro-title"
+      aria-label={translate(locale, night.label)}
       onClick={(event) => event.target === event.currentTarget && onClose()}
     >
       <div className="panel tutorial-dialog">
-        <h2 id="tutorial-intro-title">{translate(locale, 'tutorialIntroTitle')}</h2>
+        <span className="segmented tutorial-nights" role="group" aria-label={translate(locale, 'tutorial')}>
+          {NIGHTS.map((n, i) => (
+            <button key={n.label} className={lesson === i ? 'selected' : ''} aria-pressed={lesson === i} onClick={() => setLesson(i as TutorialLesson)}>
+              {translate(locale, n.label)}
+            </button>
+          ))}
+        </span>
         <div className="tutorial-story">
-          {translate(locale, 'tutorialIntro').split('\n').map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
+          {translate(locale, night.story).split('\n').map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
         </div>
         <div className="tutorial-dialog-actions">
           <button className="ghost" onClick={onClose}>{translate(locale, 'back')}</button>
-          <button ref={startButtonRef} className="primary" onClick={onStart}>{translate(locale, 'beginTutorial')}</button>
+          <button ref={startButtonRef} className="primary" onClick={() => onStart(lesson)}>{translate(locale, 'beginTutorial')}</button>
         </div>
       </div>
     </dialog>

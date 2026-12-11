@@ -1,4 +1,5 @@
 import { ACTION_CLAIM, MAX_PLAYERS, ROLE_ORDER, type ActionType, type GameEvent, type PublicState, type PrivateState, type Role, type Card } from '@coup/engine';
+import type { TutorialLesson } from './tutorial.ts';
 
 // 协议版本：客户端连接时带上，和服务器不一样就连不上，页面提示更新，不进一局会出错的牌局（ADR 0019）。
 // 改了消息或意图的形状、旧客户端会因此出错时加一。服务器即时部署，Toy 版的更新要等审核，两边会错开一阵
@@ -41,8 +42,8 @@ export type ClientIntent =
   | { type: 'joinRoom'; roomCode: string; name: string; playerId?: string; secret?: string; via?: 'link' | 'code' }
   // 单人模式一步开局（ADR 0017）：seats 含自己，全桌电脑玩家同一强度
   | { type: 'startSolo'; name: string; seats: number; strength: Strength }
-  // 教程一步开局（ADR 0018）：不带参数，坐好 Ada 和 Alan、照剧本发牌
-  | { type: 'startTutorial' }
+  // 教程一步开局（ADR 0018）：坐好 Ada 和 Alan、照这一课的剧本发牌。lesson 缺省（旧客户端）或不认识时开第一课
+  | { type: 'startTutorial'; lesson: TutorialLesson }
   // 教程里不用你决定的步骤：电脑玩家 1 秒后按剧本出招，出完停在下一步
   | { type: 'continueTutorial' }
   | { type: 'startTunnel' }
@@ -101,6 +102,7 @@ export function parseClientIntent(raw: unknown): ClientIntent | null {
   const r = raw as Record<string, unknown>;
   switch (r.type) {
     case 'startTutorial':
+      return { type: 'startTutorial', lesson: r.lesson === 1 ? 1 : 0 };
     case 'continueTutorial':
     case 'startTunnel':
     case 'startGame':
