@@ -1,6 +1,10 @@
 import { expect, it } from 'vitest';
 import { followToySafeArea, inviteLink, toyNickname, toyPicture, toyQrCode, toyShare } from './edition.ts';
 import { normalizeRoomCode } from './Entry.tsx';
+import type { MessageFlows } from '@coup/shared';
+import recorded from '@coup/shared/fixtures/message-flows.json';
+import { strongSoloWin, toyLeaderboard, toyRecordStrongWin } from './edition.ts';
+import { initialSession, reduceSession } from './session.ts';
 
 it('加入链接：网站版是给的地址，Toy 版是 B站 上套着这个包的那个页面，都把房间码跟在 ?room= 后面', () => {
   const web = inviteLink('https://example.com', 'AB12CD', false);
@@ -95,4 +99,57 @@ it('B站 App 里跟着平台给的安全区留白，平台再通知就跟着改�
   notify({ safeArea: { top: 0, right: 0, bottom: 0, left: 0 } });
   expect(set).toEqual({ '--toy-safe-top': '0px', '--toy-safe-right': '0px', '--toy-safe-bottom': '0px', '--toy-safe-left': '0px' });
   expect(flags).toEqual({ 'data-toy-app': true });
+});
+
+// 进阶胜场榜：会话和事件都取自服务端录下的真实推送（server/src/message-flows.test.ts）
+const flows = recorded as unknown as MessageFlows;
+const until = (flow: keyof MessageFlows, step: string) => flows[flow].slice(0, flows[flow].findIndex((s) => s.step === step) + 1).flatMap((s) => s.to.a ?? []);
+const sessionOf = (flow: keyof MessageFlows, step: string) => until(flow, step).reduce((s, msg) => reduceSession(s, msg, 0), initialSession);
+// 二人对局里 a 赢下的那一刻推来的事件
+const aWins = until('duel', 'b 翻开女伯爵，出局').flatMap((msg) => (msg.type === 'events' ? msg.events : [])).filter((e) => e.type === 'gameOver');
+
+it('只记单人模式里赢下全桌进阶电脑的那一局；多人、教程、普通电脑都不记', () => {
+  expect(aWins).toEqual([{ type: 'gameOver', winnerId: 'a' }]);
+  const tutorial = sessionOf('tutorial', 'a 开教程'); // 你和两名普通电脑
+  const soloStandard = { ...tutorial, tutorialStep: null };
+  const soloStrong = { ...soloStandard, players: tutorial.players.map((p) => (p.isComputer ? { ...p, strength: 'strong' as const } : p)) };
+  expect(strongSoloWin(soloStrong, aWins)).toBe(true);
+  expect(strongSoloWin(soloStrong, [])).toBe(false);
+  expect(strongSoloWin({ ...soloStrong, players: [...soloStrong.players, ...soloStandard.players.slice(1, 2)] }, aWins)).toBe(false);
+  expect(strongSoloWin(soloStandard, aWins)).toBe(false);
+  expect(strongSoloWin({ ...soloStrong, tutorialStep: tutorial.tutorialStep }, aWins)).toBe(false);
+  expect(sessionOf('duel', 'a 开局').solo).toBe(false);
+  expect(strongSoloWin(sessionOf('duel', 'a 开局'), aWins)).toBe(false);
+});
+
+it('赢一局交的是总榜上的分加 1；平台不支持或读不到自己的分就不交', async () => {
+  const submitted: number[] = [];
+  const sdk = (supported: boolean, mine: () => Promise<{ ranked: boolean; rank: number; score: number }>) => ({
+    isSupport: async (ability: string) => supported && ability === 'submitScore',
+    getMyRank: mine,
+    submitScore: async ({ board, score }: { board: number; score: number }) => (submitted.push(board * 1000 + score), { score }),
+  });
+  await toyRecordStrongWin(sdk(true, async () => ({ ranked: false, rank: 0, score: 0 })));
+  await toyRecordStrongWin(sdk(true, async () => ({ ranked: true, rank: 3, score: 7 })));
+  expect(submitted).toEqual([1001, 1008]); // 榜位 1
+  await toyRecordStrongWin(sdk(false, async () => ({ ranked: true, rank: 3, score: 7 })));
+  await toyRecordStrongWin(sdk(true, () => Promise.reject(new Error('not_logged_in'))));
+  await toyRecordStrongWin(undefined);
+  expect(submitted).toEqual([1001, 1008]);
+});
+
+it('排行榜丢掉形状不对的行；没上榜或读不到自己的名次时没有自己那一行', async () => {
+  const rows = [{ rank: 1, score: 9, nickname: '维和丶生存', avatar: '//i0.hdslb.com/a.jpg' }, { rank: 2, score: 4, nickname: '无头像' }, { rank: 3, nickname: '没分数' }, null];
+  const sdk = (mine: () => Promise<{ ranked: boolean; rank: number; score: number }>, list: unknown = rows) => ({ getRankList: async () => list, getMyRank: mine });
+  expect(await toyLeaderboard(sdk(async () => ({ ranked: true, rank: 2, score: 4 })))).toEqual({
+    top: [
+      { rank: 1, score: 9, nickname: '维和丶生存', avatar: '//i0.hdslb.com/a.jpg' },
+      { rank: 2, score: 4, nickname: '无头像', avatar: '' },
+    ],
+    mine: { rank: 2, score: 4 },
+  });
+  expect((await toyLeaderboard(sdk(async () => ({ ranked: false, rank: 0, score: 0 })))).mine).toBeNull();
+  expect((await toyLeaderboard(sdk(() => Promise.reject(new Error('not_logged_in'))))).mine).toBeNull();
+  await expect(toyLeaderboard(sdk(async () => ({ ranked: false, rank: 0, score: 0 }), { list: rows }))).rejects.toThrow();
+  await expect(toyLeaderboard(undefined)).rejects.toThrow();
 });

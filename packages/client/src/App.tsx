@@ -13,10 +13,10 @@ import type { Clock } from './clock.tsx';
 import { DealShowcase } from './DealShowcase.tsx';
 import { Wallpaper } from './icons.tsx';
 import { EntryForm, EntryHand, EntryMenu, FilingFooter, loadSoloChoice, normalizeRoomCode, saveSoloChoice, SoloForm, type EntryView, type Filing, type SoloChoice } from './Entry.tsx';
-import { CreditsPanel, LeaveConfirmation, RulesPanel, SettingsPanel, TutorialIntro, TutorialRuleTip } from './panels.tsx';
+import { CreditsPanel, LeaderboardPanel, LeaveConfirmation, RulesPanel, SettingsPanel, TutorialIntro, TutorialRuleTip } from './panels.tsx';
 import { TUTORIAL_RULE_TIPS } from './rules.ts';
 import { RoomView, TransientMessage, type Lesson } from './RoomView.tsx';
-import { followToySafeArea, randomNickname, SERVER, TITLE, TOY, toyNickname } from './edition.ts';
+import { followToySafeArea, randomNickname, SERVER, strongSoloWin, TITLE, TOY, toyLeaderboard, toyNickname, toyRecordStrongWin } from './edition.ts';
 import { ExchangeStage, LossStage, ShowdownStage } from './ShowdownStage.tsx';
 
 const REACTION_MS = 3000; // 与 style.css 里 .nameplate-text 的淡出时刻对齐
@@ -65,6 +65,9 @@ let replaced = false;
 const IN_TOY = TOY && window.parent !== window;
 if (IN_TOY) void followToySafeArea(window.toy);
 const TOY_PROFILE: Promise<boolean> = (IN_TOY && window.toy?.isSupport('getUserProfile').catch(() => false)) || Promise.resolve(false);
+// 排行榜（CONTEXT.md）读得到才在入口放它
+const TOY_LEADERBOARD: Promise<boolean> = (IN_TOY && window.toy?.isSupport('getRankList').catch(() => false)) || Promise.resolve(false);
+const loadLeaderboard = () => toyLeaderboard(window.toy);
 // 整个页面一份背景音乐；放在模块里，开发模式下 StrictMode 重复挂载也不会建出第二份
 const music = createMusic();
 
@@ -130,6 +133,9 @@ export function App() {
   // 收到 left 时会话已清空，提示用哪种说法、回哪一页要看离开前是不是单人模式
   const soloRef = useRef(solo);
   soloRef.current = solo;
+  // 牌局结束的事件到来时，按这一局的会话判断记不记进阶胜场
+  const sessionRef = useRef(session);
+  sessionRef.current = session;
   // 进过房间之后再回入口，不重播入口的点灯
   const enteredRoom = useRef(false);
   if (joined) enteredRoom.current = true;
@@ -142,6 +148,9 @@ export function App() {
   const [rulesSection, setRulesSection] = useState<string | undefined>(undefined);
   const [showSettings, setShowSettings] = useState(false);
   const [showCredits, setShowCredits] = useState(false);
+  const [hasLeaderboard, setHasLeaderboard] = useState(false);
+  useEffect(() => void TOY_LEADERBOARD.then(setHasLeaderboard), []);
+  const [showLeaderboard, setShowLeaderboard] = useState(false);
   const [entryView, setEntryView] = useState<EntryView>(pendingLinkRoom ? 'multiplayer' : 'menu');
   // 入口几页之间切换：表单换成新的一页、高度和下面的备案一起滑到位，不硬跳。
   // 不支持视图过渡的浏览器直接换页
@@ -156,6 +165,7 @@ export function App() {
   const closeTutorialIntro = useCallback(() => setShowTutorialIntro(false), []);
   const closeSettings = useCallback(() => setShowSettings(false), []);
   const closeCredits = useCallback(() => setShowCredits(false), []);
+  const closeLeaderboard = useCallback(() => setShowLeaderboard(false), []);
   const closeLeaveConfirmation = useCallback(() => setConfirmLeave(false), []);
   const closeShowcase = useCallback(() => dispatchSession({ type: 'closeShowcase' }), []);
   const finishShowdown = useCallback(() => dispatchSession({ type: 'closeShowdown' }), []);
@@ -262,8 +272,11 @@ export function App() {
           replaced = false;
           break;
         case 'gameStarted':
+          setError(null);
+          break;
         case 'events':
           setError(null);
+          if (IN_TOY && strongSoloWin(sessionRef.current, msg.events)) void toyRecordStrongWin(window.toy);
           break;
         case 'error':
           showError(parseServerError(msg));
@@ -575,6 +588,7 @@ export function App() {
       )}
 
       {showCredits && <CreditsPanel locale={locale} onClose={closeCredits} />}
+      {showLeaderboard && <LeaderboardPanel locale={locale} load={loadLeaderboard} onClose={closeLeaderboard} />}
 
       {confirmLeave && (
         <LeaveConfirmation locale={locale} solo={solo} onConfirm={leaveRoom} onClose={closeLeaveConfirmation} />
@@ -649,7 +663,7 @@ export function App() {
           {/* 入场动画挂在这一层：只在进入口时播，切页不重播 */}
           <div className="entry-stage">
             {entryView === 'menu' && (
-              <EntryMenu locale={locale} onView={switchEntryView} onTutorial={openTutorialIntro}onSettings={() => setShowSettings(true)} onCredits={() => setShowCredits(true)} />
+              <EntryMenu locale={locale} onView={switchEntryView} onTutorial={openTutorialIntro}onSettings={() => setShowSettings(true)} onCredits={() => setShowCredits(true)} onLeaderboard={hasLeaderboard ? () => setShowLeaderboard(true) : undefined} />
             )}
             {entryView === 'solo' && (
               <SoloForm locale={locale} initial={loadSoloChoice(browserStorage())} onStart={startSolo} onBack={() => switchEntryView('menu')} />

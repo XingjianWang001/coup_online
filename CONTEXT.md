@@ -248,12 +248,16 @@ _Avoid_: 退出、逃跑
 ### 界面
 
 **入口 Entry**
-打开网站后、进入房间之前的页面：选单人模式、多人模式或教程，或打开设置、制作人员。经加入链接进来的人直接看到加入那个房间的表单。
+打开网站后、进入房间之前的页面：选单人模式、多人模式或教程，或打开设置、制作人员；Toy 版还能打开排行榜。经加入链接进来的人直接看到加入那个房间的表单。
 _Avoid_: 大厅、首页
 
 **制作人员 Credits**
 为本作署名的人的名单，从入口打开。
 _Avoid_: 开发者名单（「名单」专指 Roster）
+
+**排行榜 Leaderboard**
+Toy 版从入口打开的进阶胜场榜：单人模式里每赢下一局进阶电脑记 1 胜（教程不算），按 B站 账号累计，存在 B站 平台上，换设备也在。显示前 50 名的名次、头像、昵称和胜场，以及自己的名次；没登录 B站 的玩家只能看。第一次记分时平台先弹数据授权。网站版没有。
+_Avoid_: 天梯、积分榜
 
 **房间码 Room Code**
 标识一个房间的 6 位码：大厅阶段显示在房间里，在多人模式的入口填上它即可加入。
@@ -360,3 +364,4 @@ _Avoid_: 雨爱模式
 | 记录 | `.log`（每组的标题行 `.log-header`） | announce、computer |
 | 规则中心 | `.rules`（未进房间时的教程入口 `.rules-tutorial`） | dialog、tutorial、keyboard |
 | 设置 | `.settings-panel`（点 `.settings-overlay` 关闭；背景音乐在 `.music-options`，曲目单选是 `input[name="musicPiece"]`，加载提示在 `.music-notice`，致谢里的音乐素材在 `.music-credits`） | dialog、music |
+| 排行榜 | `.leaderboard-list`（入口按钮在 `.entry-links` 里，自己的名次是 `.leaderboard-mine`） | — |

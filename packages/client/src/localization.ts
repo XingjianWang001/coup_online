@@ -34,6 +34,15 @@ const english = {
   creditsLoading: 'Loading credits',
   creditsEmpty: 'No contributors listed yet.',
   creditsUnavailable: 'Credits could not be loaded. Please try again later.',
+  leaderboard: 'Leaderboard',
+  leaderboardTitle: 'Advanced wins',
+  leaderboardRule: 'Every Solo Mode game you win against advanced computer players counts once.',
+  leaderboardLoading: 'Loading the leaderboard',
+  leaderboardUnavailable: 'The leaderboard could not be loaded. Please try again later.',
+  leaderboardEmpty: 'No one is on the board yet.',
+  leaderboardMine: 'You: #{rank}, {score} won',
+  leaderboardUnranked: 'You are not on the board yet.',
+  leaderboardScore: '{score} won',
   language: 'Language',
   cardStyle: 'Card style',
   cardStyleDefault: 'Default',
@@ -264,6 +273,15 @@ const simplifiedChinese = {
   creditsLoading: '正在加载制作人员名单',
   creditsEmpty: '暂无制作人员署名。',
   creditsUnavailable: '制作人员名单加载失败，请稍后重试。',
+  leaderboard: '排行榜',
+  leaderboardTitle: '进阶胜场榜',
+  leaderboardRule: '单人模式里每赢下一局进阶电脑，记 1 胜。',
+  leaderboardLoading: '正在加载排行榜',
+  leaderboardUnavailable: '排行榜加载失败，请稍后重试。',
+  leaderboardEmpty: '还没有人上榜。',
+  leaderboardMine: '你：第 {rank} 名，{score} 胜',
+  leaderboardUnranked: '你还没有上榜。',
+  leaderboardScore: '{score} 胜',
   language: '语言',
   cardStyle: '牌面风格',
   cardStyleDefault: '默认',
@@ -532,6 +550,8 @@ interface MessageValues {
   logPostGameRevealed: { player: string; role: string };
   logCoinsChanged: { player: string; coins: number };
   logExchangeDrew: { player: string; count: number };
+  leaderboardMine: { rank: number; score: number };
+  leaderboardScore: { score: number };
 }
 
 type MessageArguments<Key extends MessageKey> = Key extends keyof MessageValues
