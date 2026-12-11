@@ -108,6 +108,24 @@ describe('房间会话', () => {
     expect(run(received('duel', 'a', 'a 在新一局重连', 'a 赛后重连'), sameGame).log).toEqual([]);
   });
 
+  it('牌局中有人进来观战：在场的玩家排一条提示，断线重连不再提示，离开后名单清空', () => {
+    const before = run(received('bystander', 'a', 'b 失去公爵'));
+    const joined = run(received('bystander', 'a', 'd 中途加入观战', 'b 失去公爵'), before);
+    expect(joined.spectators).toEqual([{ id: 'd', name: '赵六' }]);
+    const spectatorNotices = (s: Session) => [...(s.notice ? [s.notice] : []), ...s.noticeQueue].map((n) => n.descriptor).filter((d) => d.key === 'spectatorJoined');
+    expect(spectatorNotices(joined).length - spectatorNotices(before).length).toBe(1);
+    const back = run(received('bystander', 'a', 'd 重连', 'd 中途加入观战'), joined);
+    expect(spectatorNotices(back)).toEqual(spectatorNotices(joined));
+    expect(run(received('bystander', 'a', 'd 离开', 'd 重连'), back).spectators).toEqual([]);
+  });
+
+  it('观战的人看到牌桌，没有手牌、发牌展示和记录，也不提示自己进来观战', () => {
+    const s = run(received('bystander', 'd', 'd 中途加入观战'));
+    expect(s.publicState?.phase).toBe('choosingAction');
+    expect(s.publicState?.players.some((p) => p.id === 'd')).toBe(false);
+    expect(s).toMatchObject({ hand: [], showcase: null, log: [], noticeQueue: [], spectators: [{ id: 'd', name: '赵六' }] });
+  });
+
   it('牌局结束或自己被淘汰时，收起仍开着的发牌展示', () => {
     // 牌局结束：a 获胜
     expect(run(received('duel', 'a', 'a 质疑')).showcase).not.toBeNull();

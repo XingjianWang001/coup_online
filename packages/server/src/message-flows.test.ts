@@ -10,7 +10,7 @@ import { publish, pushJoined, type Pusher } from './push.ts';
 // 确认新顺序没错后用 `pnpm fixtures` 重新生成，再跑客户端测试看会话是否还对。
 
 type Step = MessageFlows[keyof MessageFlows][number];
-type Who = 'a' | 'b' | 'c'; // 玩家代号，fixture 里的玩家 id 也换成它
+type Who = 'a' | 'b' | 'c' | 'd'; // 玩家代号，fixture 里的玩家 id 也换成它
 
 interface Driver {
   join(who: Who): void; // 首次加入，或凭 id + secret 换一条新连接重连
@@ -26,7 +26,7 @@ interface Driver {
   wait(ms: number): void;
 }
 
-const NAMES: Record<Who, string> = { a: '张三', b: '李四', c: '王五' };
+const NAMES: Record<Who, string> = { a: '张三', b: '李四', c: '王五', d: '赵六' };
 
 function record(hands: Role[][], steps: [string, (t: Driver) => void][]): Step[] {
   vi.useFakeTimers({ now: 0 });
@@ -216,7 +216,7 @@ it('录下的消息序列与服务端当前的推送一致', async () => {
       ['a 以公爵阻挡', (t) => t.act('a', { type: 'block', role: 'duke' })],
       ['b 不质疑阻挡', (t) => t.act('b', { type: 'passChallenge' })],
     ]),
-    // 三人局里的暗杀：a 暗杀 b，c 是旁观者；没人质疑、b 不阻挡，b 失去一点影响力
+    // 三人局里的暗杀：a 暗杀 b，c 是旁观者；没人质疑、b 不阻挡，b 失去一点影响力。之后 d 中途进房观战
     bystander: record([['assassin', 'duke'], ['duke', 'captain'], ['contessa', 'ambassador']], [
       ['a 建房', (t) => t.join('a')],
       ['b 加入', (t) => t.join('b')],
@@ -230,6 +230,11 @@ it('录下的消息序列与服务端当前的推送一致', async () => {
       ['c 不质疑暗杀', (t) => t.act('c', { type: 'passChallenge' })],
       ['b 不阻挡暗杀', (t) => t.act('b', { type: 'passBlock' })],
       ['b 失去公爵', (t) => t.act('b', { type: 'resolveLoss', cardId: t.card('b', 'duke') })],
+      // 牌局进行中 d 进房观战（CONTEXT.md「观战」），断线又重连，再离开
+      ['d 中途加入观战', (t) => t.join('d')],
+      ['d 断线', (t) => t.drop('d')],
+      ['d 重连', (t) => t.join('d')],
+      ['d 离开', (t) => t.leave('d')],
     ]),
     // 两人局里的政变（先手 a 开局 1 币）：a 征税两次攒到 7 币对 b 政变，b 失去女伯爵；a 再征税三次，第二次对 b 政变
     coup: record([['duke', 'captain'], ['contessa', 'assassin']], [

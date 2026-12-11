@@ -60,6 +60,8 @@ export interface Session {
   players: LobbyPlayer[];
   open: boolean; // 公开房间（CONTEXT.md）：大厅里房主的可见度开关按它显示
   publicState: PublicState | null;
+  // 观战的人（CONTEXT.md）：牌局开始后才进来的，随牌局状态到；自己也可能在里面
+  spectators: { id: string; name: string }[];
   hand: Card[];
   log: LogEntry[];
   nextLogId: number;
@@ -97,6 +99,7 @@ export const initialSession: Session = {
   players: [],
   open: false,
   publicState: null,
+  spectators: [],
   hand: [],
   log: [],
   nextLogId: 0,
@@ -137,6 +140,7 @@ export function reduceSession(s: Session, msg: ServerMessage, now: number): Sess
       return {
         ...restarted(s),
         publicState: s.publicState,
+        spectators: s.spectators,
         hand: s.hand,
         tutorialStep: s.tutorialStep,
         // 离线期间再来一局并已开局（错过了 lobby 与 gameStarted）：上一局的记录不能带进这一局
@@ -161,6 +165,7 @@ export function reduceSession(s: Session, msg: ServerMessage, now: number): Sess
         players: msg.players,
         open: msg.open,
         publicState: null,
+        spectators: [],
         countdown: null,
         hand: [],
         log: [],
@@ -190,10 +195,14 @@ export function reduceSession(s: Session, msg: ServerMessage, now: number): Sess
     case 'publicState': {
       // 牌局结束或自己被淘汰：手里已没有可看的牌，收起发牌展示
       const out = msg.state.phase === 'gameOver' || msg.state.players?.find((p) => p.id === s.playerId)?.alive === false;
+      const spectators = msg.spectators ?? [];
+      // 有人新进来观战时弹一条提示：刚进房（还没有牌桌）时房里已有的不算，自己进来观战也不算
+      const arrived = s.publicState ? spectators.filter((x) => x.id !== s.playerId && !s.spectators.some((y) => y.id === x.id)) : [];
       return {
-        ...s,
+        ...withNotices(s, arrived.map(({ name }) => ({ key: 'spectatorJoined' as const, name }))),
         hostId: msg.hostId,
         publicState: msg.state,
+        spectators,
         showcase: out ? null : s.showcase,
         showdown: showdownFor(s, msg.state),
         // 默认行动等情况换了回合：收起没提交的目标选择，免得下回合还停在旧的选择上

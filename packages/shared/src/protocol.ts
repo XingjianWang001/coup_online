@@ -218,7 +218,8 @@ export type ServerMessage =
   | { type: 'lobby'; players: LobbyPlayer[]; hostId: string; open: boolean }
   // gameNumber：房间里第几局（尚未开局为 0），重连时据此判断离线期间是否已换了一局
   | { type: 'gameStarted'; turnOrder: string[]; gameNumber: number }
-  | { type: 'publicState'; state: PublicState; remainingMs: number | null; deadlineAt: number | null; hostId: string }
+  // spectators：牌局开始后才进来、在观战的人，按加入先后；没有人观战时不带
+  | { type: 'publicState'; state: PublicState; remainingMs: number | null; deadlineAt: number | null; hostId: string; spectators?: { id: string; name: string }[] }
   // tutorialStep：教程停在剧本第几步（TUTORIAL_STEPS 的下标，讲解文字由客户端按它取），教程外为 null
   | { type: 'privateState'; hand: Card[]; tutorialStep: number | null }
   | { type: 'events'; events: GameEvent[] }

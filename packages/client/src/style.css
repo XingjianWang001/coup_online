@@ -3451,6 +3451,11 @@ button.stage-slot[aria-disabled='true'] { cursor: default; }
     margin-bottom: auto;
   }
 
+  /* 观战的人没有自己的座位：空出来的高度挂在牌桌下方 */
+  .board-content:not(:has(> .seat.self)) > .table {
+    margin-bottom: auto;
+  }
+
   .controls {
     /* sticky 而非 fixed：滚到底时回到记录之后，不遮挡最后几行 */
     position: sticky;

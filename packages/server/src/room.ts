@@ -304,13 +304,19 @@ export class Room {
       this.handOffOfflineHost();
       return existing;
     }
-    // 新玩家：服务器生成全新 id 与 secret。开局后禁止新玩家加入，保证 room.players 是 game.players 的子集。
-    if (this.game) throw new ClientError({ code: 'gameAlreadyStarted' });
-    // 满座时最后加入的电脑玩家给真人让座（重连已在上面返回，不会走到这里）
-    const yielding = [...this.players.values()].filter((p) => p.isComputer).pop();
-    if (this.players.size >= MAX_PLAYERS && yielding) this.removePlayer(yielding.id);
-    if (this.players.size >= MAX_PLAYERS) {
-      throw new ClientError({ code: 'roomFull', params: { maximum: MAX_PLAYERS } });
+    // 新玩家：服务器生成全新 id 与 secret。牌局进行中或结束后、还没再来一局时加入的先观战（CONTEXT.md），不在这局牌局里，
+    // 所以 room.players 不一定都在 game.players 里：按 isSpectator 区分。
+    // 满座时最后加入的电脑玩家给真人让座（重连已在上面返回，不会走到这里）。牌局中电脑还在打，等回到大厅阶段再让，这期间真人没坐满就能进来观战
+    if (this.game) {
+      if ([...this.players.values()].filter((p) => !p.isComputer).length >= MAX_PLAYERS) {
+        throw new ClientError({ code: 'roomFull', params: { maximum: MAX_PLAYERS } });
+      }
+    } else {
+      const yielding = [...this.players.values()].filter((p) => p.isComputer).pop();
+      if (this.players.size >= MAX_PLAYERS && yielding) this.removePlayer(yielding.id);
+      if (this.players.size >= MAX_PLAYERS) {
+        throw new ClientError({ code: 'roomFull', params: { maximum: MAX_PLAYERS } });
+      }
     }
     const p: RoomPlayer = { id: genId(), secret: genSecret(), name, socketId, connected: true, isComputer: false };
     this.players.set(p.id, p);
@@ -318,6 +324,16 @@ export class Room {
     this.handOffOfflineHost();
     this.clearEmptyTimer();
     return p;
+  }
+
+  // 观战：在房间里、不在这局牌局里（牌局开始后才进来的真人）。再来一局回到大厅阶段后就是普通玩家
+  isSpectator(id: string): boolean {
+    return !!this.game && !this.game.players.some((p) => p.id === id);
+  }
+
+  // 观战的人，按加入先后。传输层随牌局状态推给房间，玩家才知道有人在看
+  get spectators(): { id: string; name: string }[] {
+    return [...this.players.values()].filter((p) => this.isSpectator(p.id)).map(({ id, name }) => ({ id, name }));
   }
 
   isCurrentConnection(id: string, socketId: string): boolean {
@@ -338,8 +354,8 @@ export class Room {
     const t = setTimeout(() => {
       if (this.players.get(id) !== p || p.connected || p.socketId !== socketId) return;
       if (this.tutorialStep !== null) return this.destroy();
-      // 游戏结束后（gameOver）断连：牌局已定胜负，forfeit 无意义，直接移除玩家让房间能排空回收。
-      if (!this.game || this.game.phase === 'gameOver') {
+      // 游戏结束后（gameOver）断连：牌局已定胜负，forfeit 无意义，直接移除玩家让房间能排空回收。观战的人不在牌局里，也是直接移除
+      if (!this.game || this.game.phase === 'gameOver' || this.isSpectator(id)) {
         this.removePlayer(id);
         this.events.onBroadcast(this, []);
       } else {
@@ -420,6 +436,9 @@ export class Room {
     for (const p of [...this.players.values()]) {
       if (!p.isComputer && !this.isPresent(p)) this.removePlayer(p.id);
     }
+    // 观战的人入座：座位不够时，最后加入的电脑玩家让座（同 addPlayer）。观战的人加入时真人没坐满，所以总让得出来
+    const computers = [...this.players.values()].filter((p) => p.isComputer);
+    while (this.players.size > MAX_PLAYERS && computers.length) this.removePlayer(computers.pop()!.id);
   }
 
   startGame(playerId: string, socketId: string): GameEvent[] {
@@ -473,8 +492,8 @@ export class Room {
       this.destroy();
       return [];
     }
-    // 牌局结束后离开不算弃权，直接移除。
-    const events = this.game && this.game.phase !== 'gameOver' ? this.apply((g) => forfeit(g, playerId)) : [];
+    // 牌局结束后离开不算弃权，直接移除；观战的人不在牌局里，也直接移除
+    const events = this.game && this.game.phase !== 'gameOver' && !this.isSpectator(playerId) ? this.apply((g) => forfeit(g, playerId)) : [];
     this.removePlayer(playerId);
     this.events.onBroadcast(this, events);
     return events;
@@ -901,6 +920,8 @@ export class Room {
   private relay(playerId: string, reaction: Reaction, depth = 0): { playerId: string; reaction: Reaction } | null {
     const g = this.game;
     if (!g) throw new ClientError({ code: 'gameNotStarted' });
+    // 观战的人没有座位，表态没处显示，静默丢弃
+    if (this.isSpectator(playerId)) return null;
     if (reaction.kind === 'announcement') {
       const target = g.players.find((p) => p.id === reaction.targetId);
       const shapeOk = needsTarget(reaction.action) ? !!target && target.id !== playerId : reaction.targetId === undefined;

@@ -244,10 +244,11 @@ describe('Room 加入守卫', () => {
     expect(room.players.size).toBe(6);
   });
 
-  it('开局后新玩家加入被拒绝（保证 room.players ⊆ game.players）', () => {
+  it('开局后新玩家加入先观战：进了房间，不在牌局里', () => {
     const { room } = makeRoom();
     room.game = { phase: 'choosingAction', players: [] } as unknown as GameState;
-    expect(() => room.addPlayer('Bob', 'sock2')).toThrow('gameAlreadyStarted');
+    const bob = room.addPlayer('Bob', 'sock2');
+    expect(room.isSpectator(bob.id)).toBe(true);
   });
 
   it('开局后带正确 id+secret 的重连仍复用座位', () => {
@@ -530,6 +531,68 @@ describe('Room 大厅阶段', () => {
     room.markDisconnected(alice.id, 'sock1');
     const bob = room.addPlayer('Bob', 'sock2');
     expect(room.hostId).toBe(bob.id);
+  });
+});
+
+describe('Room 观战', () => {
+  afterEach(() => vi.useRealTimers());
+
+  function inGame() {
+    vi.useFakeTimers();
+    const made = makeRoom({ startingPlayerRandom: () => 0 });
+    const alice = made.room.addPlayer('Alice', 'sock1');
+    const bob = made.room.addPlayer('Bob', 'sock2');
+    made.room.startGame(alice.id, 'sock1');
+    const carol = made.room.addPlayer('Carol', 'sock3');
+    return { ...made, alice, bob, carol };
+  }
+
+  it('牌局进行中加入的人观战：不在牌局里、没有手牌，随牌局状态推给房间', () => {
+    const { room, carol } = inGame();
+    expect(room.isSpectator(carol.id)).toBe(true);
+    expect(room.game!.players.map((p) => p.name)).toEqual(['Alice', 'Bob']);
+    expect(room.getPrivateState(carol.id)).toBeNull();
+    expect(room.spectators).toEqual([{ id: carol.id, name: 'Carol' }]);
+  });
+
+  it('观战的人离开、断线过了宽限期都直接移出，不弃权；表态静默丢弃', () => {
+    const { room, carol, events } = inGame();
+    expect(room.react(carol.id, 'sock3', { kind: 'phrase', phrase: 'sure' })).toBeNull();
+    expect(events.onReaction).not.toHaveBeenCalled();
+    expect(room.leavePlayer(carol.id, 'sock3')).toEqual([]);
+    expect(room.players.has(carol.id)).toBe(false);
+    const dan = room.addPlayer('Dan', 'sock4');
+    room.markDisconnected(dan.id, 'sock4');
+    vi.advanceTimersByTime(90_000);
+    expect(room.players.has(dan.id)).toBe(false);
+    // 期间 Alice 的行动超时、默认收入，牌局照常；谁都没失去影响力
+    expect(room.game!.players.every((p) => p.alive && p.revealed.length === 0)).toBe(true);
+  });
+
+  it('再来一局回到大厅阶段时观战的人入座；座位不够时最后加入的电脑让座', () => {
+    vi.useFakeTimers();
+    const { room } = makeRoom({ startingPlayerRandom: () => 0 });
+    const alice = room.addPlayer('Alice', 'sock1');
+    for (let i = 0; i < 5; i++) room.addComputer(alice.id, 'sock1');
+    room.startGame(alice.id, 'sock1');
+    const carol = room.addPlayer('Carol', 'sock3');
+    expect(room.players.size).toBe(7);
+    for (const p of room.playerList.filter((p) => p.isComputer)) room.apply((g) => forfeit(g, p.id));
+    expect(room.game!.phase).toBe('gameOver');
+    const lastComputer = room.playerList.filter((p) => p.isComputer).at(-1)!;
+    room.rematch(alice.id, 'sock1');
+    expect(room.game).toBeNull();
+    expect(room.players.size).toBe(6);
+    expect(room.players.has(carol.id)).toBe(true);
+    expect(room.players.has(lastComputer.id)).toBe(false);
+  });
+
+  it('真人已坐满时牌局中进不来', () => {
+    vi.useFakeTimers();
+    const { room } = makeRoom();
+    const [first] = ['A', 'B', 'C', 'D', 'E', 'F'].map((name, i) => room.addPlayer(name, `s${i}`));
+    room.startGame(first.id, 's0');
+    expect(() => room.addPlayer('G', 's6')).toThrow('roomFull');
   });
 });
 
