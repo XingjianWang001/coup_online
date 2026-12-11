@@ -166,6 +166,10 @@ _Avoid_: 弃牌区
 牌局结束后，获胜者自愿把暗牌逐张公开给全房间；揭晓的牌不算失去影响力，也不进弃牌堆。
 _Avoid_: 亮牌、翻牌（那些指公开失去影响力）
 
+**战绩图 Victory Poster**
+获胜者在牌局结束后从控制区「分享战绩」生成的一张图：游戏名、皇冠和「胜利」、获胜者的名字（单人模式不写，名字只是「你」）、几人局或单人模式和日期，下面每位玩家一行，获胜者在最上面、其余按座位，画出各自失去的牌（变暗）；获胜者的暗牌只有赛后揭晓过的画正面，其余画牌背。电脑玩家注明强度。只给获胜者，教程没有。在 B站 App 里可以分享这张图、存进相册；别处能分享文件的浏览器可以分享，总能保存成图片。图只在本机生成，不经服务器。
+_Avoid_: 海报、截图、成绩单
+
 ### 角色与行动
 
 **角色 Role**
@@ -351,6 +355,7 @@ _Avoid_: 雨爱模式
 | 铭牌 | `.nameplate`（亮起时 `.nameplate.speaking`） | reaction、announce、speech、reply、after-game、table |
 | 叙述 | `.narration` | table、decision-clock |
 | 提示条 | `.notice` | table、spectate |
+| 战绩图 | `.poster-panel`（预览 `.poster-frame`，按钮 `.poster-actions`，保存结果 `.poster-status`） | poster |
 | 控制区 | `.controls`（行动与目标按钮在 `.actions`；按钮的快捷键是 `aria-keyshortcuts`，行动气泡里的键帽是 `.action-tip-key`） | block-switch、decision-clock、table、motion、coup、spectate-rematch、tutorial、keyboard、spectate |
 | 讲解 | `.lesson`（文字 `.lesson-text`；控制区里包在 `.lesson-region` 中，舞台开着时收起） | tutorial、tutorial-offline |
 | 决策倒计时 | `[role="timer"]` | decision-clock、table、tutorial |

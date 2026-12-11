@@ -211,6 +211,19 @@ const english = {
   cardPostGameHidden: '{role} card, not unveiled. Select it to unveil it to everyone',
   cardPostGameRevealed: '{role} card, unveiled',
   postGameRevealHint: 'Choose a hidden card to unveil to everyone',
+  posterOpen: 'Share your win',
+  posterTitle: 'Victory poster',
+  closePoster: 'Close',
+  posterVictory: 'VICTORY',
+  posterPlayers: '{count} players',
+  posterSolo: 'Solo Mode',
+  posterMe: 'Me',
+  posterLabel: 'Victory poster: {name} wins',
+  posterShare: 'Share',
+  posterAlbum: 'Save to album',
+  posterDownload: 'Save image',
+  posterSaved: 'Saved',
+  posterFailed: 'Could not save it. A screenshot works too.',
   showcaseDeal: 'Your hand',
   confirm: 'Confirm',
   timeToAct: '{time} remaining',
@@ -430,6 +443,19 @@ const simplifiedChinese = {
   cardPostGameHidden: '{role}牌，未揭晓，选中即向所有人揭晓',
   cardPostGameRevealed: '{role}牌，已揭晓',
   postGameRevealHint: '选一张暗牌，向所有人揭晓',
+  posterOpen: '分享战绩',
+  posterTitle: '战绩图',
+  closePoster: '关闭',
+  posterVictory: '胜利',
+  posterPlayers: '{count} 人局',
+  posterSolo: '单人模式',
+  posterMe: '我',
+  posterLabel: '战绩图：{name} 获胜',
+  posterShare: '分享',
+  posterAlbum: '保存到相册',
+  posterDownload: '保存图片',
+  posterSaved: '已保存',
+  posterFailed: '没能保存，截图也可以',
   showcaseDeal: '你的手牌',
   confirm: '确认',
   timeToAct: '剩余 {time}',
@@ -492,6 +518,8 @@ interface MessageValues {
   cardRevealed: { role: string };
   cardPostGameHidden: { role: string };
   cardPostGameRevealed: { role: string };
+  posterPlayers: { count: number };
+  posterLabel: { name: string };
   timeToAct: { time: string };
   expandLog: { action: string };
   collapseLog: { action: string };

@@ -22,6 +22,9 @@ interface ToySdk {
   share(req: { path: string }): Promise<void>;
   // base64 是可以直接当 img.src 的 PNG
   getQrCode(req: { path: string; size: number }): Promise<{ base64: string }>;
+  // 图片可以是 data:image/png;base64,… 整串。分享上限 2 MB，存相册 5 MB
+  sharePicture(req: { base64Data: string }): Promise<void>;
+  saveImageToAlbum(req: { base64Data: string; hintMsg?: string }): Promise<{ localPath: string }>;
   // 一挂上就先收到一次当前状态，之后变了才再收到
   onContainerChange(listener: (state: { safeArea: Record<(typeof SIDES)[number], number> }) => void): () => void;
 }
@@ -78,6 +81,20 @@ export async function toyQrCode(sdk: Pick<ToySdk, 'isSupport' | 'getQrCode'> | u
     };
   } catch {
     return null;
+  }
+}
+
+// 战绩图（CONTEXT.md）在 B站 App 里的去处：分享图片本身、存进相册。只有 App 里支持；浏览器里两样都没有，战绩图就只能下载
+export async function toyPicture(sdk: Pick<ToySdk, 'isSupport' | 'sharePicture' | 'saveImageToAlbum'> | undefined): Promise<{ share?: (image: string) => Promise<void>; save?: (image: string) => Promise<void> }> {
+  try {
+    if (!sdk) return {};
+    const [share, save] = await Promise.all([sdk.isSupport('sharePicture'), sdk.isSupport('saveImageToAlbum')]);
+    return {
+      ...(share && { share: (image: string) => sdk.sharePicture({ base64Data: image }) }),
+      ...(save && { save: async (image: string) => void (await sdk.saveImageToAlbum({ base64Data: image, hintMsg: '保存战绩图需要相册权限' })) }),
+    };
+  } catch {
+    return {};
   }
 }
 
