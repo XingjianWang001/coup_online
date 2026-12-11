@@ -71,12 +71,18 @@ const FALL_SECONDS = 2;
 // 换曲目：新的一首从第 1 小节起，两首交叉淡化
 const SWITCH_SECONDS = 2;
 
+// 自己出局后音乐不再随场上变化：背景音乐放牌局结束的配器，决战曲也不响。
+// 自己出局的那场对质例外，舞台收起后才换（出局的人不会再进别的对质，所以对质里有自己就是那一场）
+function benched(s: Session): boolean {
+  const me = s.publicState?.players.find((p) => p.id === s.playerId);
+  return !!me && !me.alive && s.showdown?.challengerId !== me.id && s.showdown?.claimantId !== me.id;
+}
+
 // 几种状态同时成立时按 manifest 的 priority 取第一个。对质跟着对质舞台走：翻牌动画播完舞台收起前，音乐不先退回去
 export function musicStateFor(s: Session): MusicState {
+  if (benched(s)) return 'over';
   const state = s.publicState;
   const me = state?.players.find((p) => p.id === s.playerId);
-  // 自己出局后放牌局结束的配器，不再随场上变化；出局那场对质的舞台收起后才换
-  if (me && !me.alive && !s.showdown) return 'over';
   const playing = !!state && state.phase !== 'gameOver';
   // 暗杀从问询窗口起到结算完（pending 清空）；政变不算
   const assassination = playing && state.pending?.action === 'assassinate' ? state.pending : null;
@@ -98,7 +104,7 @@ export function musicStateFor(s: Session): MusicState {
 // 决胜的是一场生死对质时，跟着它的舞台收起再停，和背景音乐换胜利曲是同一刻
 export function finalDuel(s: Session): boolean {
   const state = s.publicState;
-  if (!state) return false;
+  if (!state || benched(s)) return false;
   if (state.phase === 'gameOver') return !!s.showdown?.suddenDeath;
   const alive = state.players.filter((p) => p.alive);
   return alive.length === 2 && alive.every((p) => influenceOf(state, p) === 1);

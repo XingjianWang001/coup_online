@@ -50,6 +50,7 @@ describe('背景音乐的状态', () => {
     expect(musicStateFor(sessionAt('trio', 'b', 'b 翻开最后一张，出局'))).toBe('sudden_death');
     expect(musicStateFor(sessionAt('trio', 'b', 'b 翻开最后一张，出局', true))).toBe('over');
     expect(musicStateFor(sessionAt('trio', 'a', 'b 翻开最后一张，出局', true))).toBe('game');
+    expect(musicStateFor(sessionAt('trio', 'b', 'c 质疑诈唬'))).toBe('over'); // 别人的生死对质
   });
 
   it('暗杀从问询窗口起就紧张，结算完回到牌局', () => {
@@ -75,14 +76,15 @@ describe('背景音乐的状态', () => {
 });
 
 describe('决战曲', () => {
-  it('场上只剩两人、都只剩 1 点时响起，出局的人也听得到', () => {
+  it('场上只剩两人、都只剩 1 点时响起，出局的人听不到', () => {
     expect(finalDuel(sessionAt('trio', 'a', 'b 翻开最后一张，出局', true))).toBe(false); // a 还有 2 点
     expect(finalDuel(sessionAt('trio', 'a', 'a 不阻挡暗杀'))).toBe(false);
-    for (const viewer of ['a', 'b', 'c']) expect(finalDuel(sessionAt('trio', viewer, 'a 失去女伯爵'))).toBe(true);
+    for (const viewer of ['a', 'c']) expect(finalDuel(sessionAt('trio', viewer, 'a 失去女伯爵'))).toBe(true);
+    expect(finalDuel(sessionAt('trio', 'b', 'a 失去女伯爵'))).toBe(false);
   });
 
   it('决战中交换选牌时手里暂时多出的两张不算影响力：决战曲和只剩 1 点的配器都不断', () => {
-    for (const viewer of ['a', 'b', 'c']) expect(finalDuel(sessionAt('trio', viewer, 'c 不质疑决战中的交换'))).toBe(true);
+    for (const viewer of ['a', 'c']) expect(finalDuel(sessionAt('trio', viewer, 'c 不质疑决战中的交换'))).toBe(true);
     expect(musicStateFor(sessionAt('trio', 'a', 'c 不质疑决战中的交换'))).toBe('last_influence');
   });
 
