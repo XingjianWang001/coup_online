@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { followToySafeArea, inviteLink, toyNickname, toyQrCode, toyShare } from './edition.ts';
+import { followToySafeArea, inviteLink, toyNickname, toyPicture, toyQrCode, toyShare } from './edition.ts';
 import { normalizeRoomCode } from './Entry.tsx';
 
 it('加入链接：网站版是给的地址，Toy 版是 B站 上套着这个包的那个页面，都把房间码跟在 ?room= 后面', () => {
@@ -20,6 +20,23 @@ it('B站 App 里的分享给平台的是相对这个 Toy 的路径，带着房�
   expect(shared).toEqual(['index.html?room=AB12CD']);
   expect(await toyShare(sdk(false))).toBeNull();
   expect(await toyShare(undefined)).toBeNull();
+});
+
+it('战绩图在 B站 App 里交给平台分享、存相册，只给支持的那几样；SDK 不在或出错时一样都没有', async () => {
+  const calls: string[] = [];
+  const sdk = (supported: string[]) => ({
+    isSupport: async (ability: string) => supported.includes(ability),
+    sharePicture: async ({ base64Data }: { base64Data: string }) => void calls.push(`share ${base64Data}`),
+    saveImageToAlbum: async ({ base64Data }: { base64Data: string }) => (calls.push(`save ${base64Data}`), { localPath: '/x.png' }),
+  });
+  const both = await toyPicture(sdk(['sharePicture', 'saveImageToAlbum']));
+  await both.share?.('data:image/png;base64,AA');
+  await both.save?.('data:image/png;base64,BB');
+  expect(calls).toEqual(['share data:image/png;base64,AA', 'save data:image/png;base64,BB']);
+  expect(Object.keys(await toyPicture(sdk(['sharePicture'])))).toEqual(['share']);
+  expect(await toyPicture(sdk([]))).toEqual({});
+  expect(await toyPicture(undefined)).toEqual({});
+  expect(await toyPicture({ ...sdk([]), isSupport: () => Promise.reject(new Error('[ToySDK] boom')) })).toEqual({});
 });
 
 it('房间二维码向平台要的是和分享同一个路径的图；不支持或要不到时大厅没有这个按钮', async () => {

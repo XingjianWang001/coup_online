@@ -13,6 +13,7 @@ import { localizeCoinCount, localizeNotice, translate, type Locale } from './loc
 import { DecisionTimer, type Clock } from './clock.tsx';
 import { AddComputerIcon, CoinIcon, ComputerBadge, CrownIcon, Glyph, OfflineBadge, QrCodeIcon, RoleIcon, RoseIcon } from './icons.tsx';
 import { ReactionTray } from './ReactionTray.tsx';
+import { PosterDialog } from './poster.tsx';
 import { ACTION_KEYS, BLOCK_KEYS, CANCEL_KEY, CHALLENGE_KEY, PASS_KEY, REMATCH_KEY, shortcutOf, targetKey } from './shortcuts.ts';
 
 const CONTROLS_ARM_MS = 500; // 控制区换内容后多久才收输入，见 GameBoard 的 armedKey
@@ -261,6 +262,7 @@ export function RoomView(props: RoomViewProps) {
   return (
     <GameBoard
       state={publicState}
+      solo={props.solo}
       shortcuts={props.shortcuts}
       hand={props.hand}
       me={me}
@@ -545,6 +547,7 @@ const TARGETED_PHASES: ReadonlySet<PublicState['phase']> = new Set(['awaitingCha
 
 function GameBoard(props: {
   state: PublicState;
+  solo: boolean;
   shortcuts: boolean;
   hand: Card[];
   me: string | undefined;
@@ -597,6 +600,8 @@ function GameBoard(props: {
   // 赛后揭晓：获胜者点暗牌向所有人翻开。教程终局只有「返回菜单」
   const canPostGameReveal = !tutorial && state.phase === 'gameOver' && !!me && state.winnerId === me;
   const postGameRevealLeft = canPostGameReveal && (myView?.postGameRevealed.length ?? 0) < props.hand.length;
+  // 战绩图：和赛后揭晓一样只给获胜者，教程没有
+  const [posterOpen, setPosterOpen] = useState(false);
   const amExchanging = state.phase === 'choosingExchange' && pending?.actorId === me;
   // 牌局结束后，或真人玩家都已出局（只剩电脑在打）时，房主可以再来一局；旁观的其他真人照常旁观，不提示等房主
   const rematchOpen = state.phase === 'gameOver' || !state.players.some((p) => p.alive && !props.computers.has(p.id));
@@ -867,24 +872,35 @@ function GameBoard(props: {
 
         {postGameRevealLeft && <div className="waiting">{translate(props.locale, 'postGameRevealHint')}</div>}
 
-        {/* 教程没有再来一局：走完只回入口菜单 */}
-        {controlMode === 'rematch' && (
-          tutorial ? (
-            <button className="primary" onClick={props.onLeave}>{translate(props.locale, 'backToMenu')}</button>
-          ) : (
-            <button className="primary" aria-keyshortcuts={key(REMATCH_KEY)} onClick={() => props.onIntent({ type: 'rematch' })}>
-              {translate(props.locale, 'rematch')}
-            </button>
-          )
-        )}
-
         {state.phase === 'gameOver' && me !== props.hostId && (
           <div className="waiting">{translate(props.locale, 'waitingForRematch', { name: nameOf(state, props.hostId) })}</div>
+        )}
+
+        {/* 再来一局和分享战绩是同一行的两个按钮，中间留缝。教程没有再来一局：走完只回入口菜单 */}
+        {(controlMode === 'rematch' || canPostGameReveal) && (
+          <div className="row">
+            {controlMode === 'rematch' && (
+              tutorial ? (
+                <button className="primary" onClick={props.onLeave}>{translate(props.locale, 'backToMenu')}</button>
+              ) : (
+                <button className="primary" aria-keyshortcuts={key(REMATCH_KEY)} onClick={() => props.onIntent({ type: 'rematch' })}>
+                  {translate(props.locale, 'rematch')}
+                </button>
+              )
+            )}
+            {canPostGameReveal && (
+              <button className="ghost" onClick={() => setPosterOpen(true)}>{translate(props.locale, 'posterOpen')}</button>
+            )}
+          </div>
         )}
 
         {waiting && <div className="waiting decision-heading"><span>{waiting}</span>{timer}</div>}
       </div>
       </div>
+
+        {posterOpen && canPostGameReveal && (
+          <PosterDialog state={state} computers={props.computers} solo={props.solo} locale={props.locale} onClose={() => setPosterOpen(false)} />
+        )}
 
         {/* 教程不教表态，也不让电脑的表态被误读成规则信号 */}
         {!tutorial && <ReactionTray state={state} me={me} locale={props.locale} onReact={(reaction) => props.onIntent({ type: 'react', reaction })} />}
