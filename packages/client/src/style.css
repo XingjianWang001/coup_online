@@ -3379,6 +3379,15 @@ button.stage-slot[aria-disabled='true'] { cursor: default; }
 .stage-down { transform: rotateY(180deg); }
 /* 背过去的一面看不见，却照样接指针：翻开前的牌面要跟指针的高光，所以让翻开后的那面不接 */
 .stage-up { pointer-events: none; }
+/* 翻转时用双倍尺寸绘制牌面再缩回原位，减轻透视采样造成的文字和线条模糊。牌背仍撑住原尺寸。 */
+.stage-flipper.flipping .stage-up {
+  position: absolute;
+  width: 200%;
+  zoom: 2;
+  scale: 0.5;
+  transform-origin: top left;
+}
+.stage-flipper.flipping .stage-up .big-card { width: 100%; }
 
 /* 双类选择器：压过移动端对 .card-back 的座位尺寸 */
 .card-back.stage-back {
