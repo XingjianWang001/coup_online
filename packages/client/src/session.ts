@@ -3,6 +3,8 @@ import type { NoticeDescriptor } from './localization.ts';
 import { awaitingMe, type LogEntry } from './narration.ts';
 import type { Identity } from './socket.ts';
 
+const LOG_LIMIT = 500;
+
 export interface CountdownSnapshot {
   remainingMs: number | null;
   deadlineAt: number | null;
@@ -228,7 +230,7 @@ export function reduceSession(s: Session, msg: ServerMessage, now: number): Sess
         ...withNotices(s, eventNotices(msg.events)),
         stories,
         ...(resolved ? { heldMotions: withMotions(s.heldMotions, motions) } : { motions: withMotions(s.motions, motions) }),
-        log: [...s.log, ...entries].slice(-500),
+        log: [...s.log, ...entries].slice(-LOG_LIMIT),
         nextLogId: s.nextLogId + entries.length,
         // 已揭晓的舞台不再换揭晓结果：动画中途换掉会让它的结束回调永远不触发，舞台挡住整局（下一场对质在动画期间已结束）
         showdown: s.showdown && !s.showdown.reveal && resolved ? { ...s.showdown, reveal: { slot: resolved.slot, role: resolved.role, truth: resolved.truth } } : s.showdown,
@@ -236,8 +238,10 @@ export function reduceSession(s: Session, msg: ServerMessage, now: number): Sess
     }
     case 'history': {
       // 进房时服务器补发的本局事件：整段换掉记录（编号和一路收到的一致），声称过的角色照样记下，但不弹提示、不播动效
-      const entries = msg.events.map((event, i) => ({ id: i, event })).slice(-500);
-      return { ...s, log: entries, nextLogId: msg.events.length, stories: seatMotions({ ...s, stories: {} }, entries).stories };
+      const entries = msg.events.map((event, i) => ({ id: i, event }));
+      // 只截短显示的记录。较早的声称在玩家换牌前仍然有效。
+      const { stories } = seatMotions({ ...s, stories: {} }, entries);
+      return { ...s, log: entries.slice(-LOG_LIMIT), nextLogId: entries.length, stories };
     }
     case 'showdownFocus':
       return s.showdown && !s.showdown.reveal ? { ...s, showdown: { ...s.showdown, focus: msg.slot } } : s;

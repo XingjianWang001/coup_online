@@ -129,7 +129,10 @@ describe('房间会话', () => {
   it('中途进房补发的记录和一路在场的人一样，补发的事件不弹提示、不播动效', () => {
     const s = run(received('bystander', 'd', 'd 中途加入观战'));
     expect(s.log).not.toEqual([]);
-    expect(s.log).toEqual(run(received('bystander', 'a', 'd 中途加入观战')).log);
+    const seated = run(received('bystander', 'a', 'd 中途加入观战'));
+    expect(s.log).toEqual(seated.log);
+    expect(s.stories).toEqual(seated.stories);
+    expect(s.stories.a).toContain('assassin');
     expect(s).toMatchObject({ notice: null, noticeQueue: [], motions: [], heldMotions: [] });
   });
 
