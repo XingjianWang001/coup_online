@@ -119,11 +119,21 @@ describe('房间会话', () => {
     expect(run(received('bystander', 'a', 'd 离开', 'd 重连'), back).spectators).toEqual([]);
   });
 
-  it('观战的人看到牌桌，没有手牌、发牌展示和记录，也不提示自己进来观战', () => {
+  it('观战的人看到牌桌，没有手牌和发牌展示，也不提示自己进来观战', () => {
     const s = run(received('bystander', 'd', 'd 中途加入观战'));
     expect(s.publicState?.phase).toBe('choosingAction');
     expect(s.publicState?.players.some((p) => p.id === 'd')).toBe(false);
-    expect(s).toMatchObject({ hand: [], showcase: null, log: [], noticeQueue: [], spectators: [{ id: 'd', name: '赵六' }] });
+    expect(s).toMatchObject({ hand: [], showcase: null, noticeQueue: [], spectators: [{ id: 'd', name: '赵六' }] });
+  });
+
+  it('中途进房补发的记录和一路在场的人一样，补发的事件不弹提示、不播动效', () => {
+    const s = run(received('bystander', 'd', 'd 中途加入观战'));
+    expect(s.log).not.toEqual([]);
+    const seated = run(received('bystander', 'a', 'd 中途加入观战'));
+    expect(s.log).toEqual(seated.log);
+    expect(s.stories).toEqual(seated.stories);
+    expect(s.stories.a).toContain('assassin');
+    expect(s).toMatchObject({ notice: null, noticeQueue: [], motions: [], heldMotions: [] });
   });
 
   it('牌局结束或自己被淘汰时，收起仍开着的发牌展示', () => {
