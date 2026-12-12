@@ -167,17 +167,23 @@ export function CoinIcon() {
   );
 }
 
-// 电脑玩家的徽标：两档同一个图形，进阶电脑只换成淡金色；可访问名称随语言
+// 电脑玩家的徽标：两档同一个图形，进阶电脑只换成淡金色；可访问名称随语言。战绩图也画它
+export const ROBOT_GLYPH = (
+  <>
+    <line x1="12" y1="2.5" x2="12" y2="6" />
+    <rect x="4" y="6" width="16" height="13" rx="3" />
+    <circle className="f" cx="9" cy="12" r="1.6" />
+    <circle className="f" cx="15" cy="12" r="1.6" />
+    <line x1="9" y1="16" x2="15" y2="16" />
+  </>
+);
+
 export function ComputerBadge({ strength, locale }: { strength: Strength; locale: Locale }) {
   const label = translate(locale, strength === 'strong' ? 'strongComputerPlayer' : 'computerPlayer');
   return (
     <span className={`computer-badge${strength === 'strong' ? ' advanced' : ''}`} role="img" aria-label={label} title={label}>
       <Glyph size={16} className="inline-icon">
-        <line x1="12" y1="2.5" x2="12" y2="6" />
-        <rect x="4" y="6" width="16" height="13" rx="3" />
-        <circle className="f" cx="9" cy="12" r="1.6" />
-        <circle className="f" cx="15" cy="12" r="1.6" />
-        <line x1="9" y1="16" x2="15" y2="16" />
+        {ROBOT_GLYPH}
       </Glyph>{' '}
     </span>
   );

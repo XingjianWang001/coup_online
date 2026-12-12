@@ -105,8 +105,8 @@ describe('translate', () => {
     expect(translate('zh-CN', 'tutorial')).toBe('教程');
     expect(translate('en', 'startTutorial')).toBe('Start tutorial');
     expect(translate('zh-CN', 'startTutorial')).toBe('开始教程');
-    expect(translate('en', 'rulesTutorialPitch')).toBe('New to Coup? Learn the rules by playing one game.');
-    expect(translate('zh-CN', 'rulesTutorialPitch')).toBe('没玩过政变？跟着教程边打边学。');
+    expect(translate('en', 'rulesTutorialPitch')).toBe('New to Coup?');
+    expect(translate('zh-CN', 'rulesTutorialPitch')).toBe('没玩过政变？');
     expect(translate('en', 'backToMenu')).toBe('Back to menu');
     expect(translate('zh-CN', 'backToMenu')).toBe('返回菜单');
   });

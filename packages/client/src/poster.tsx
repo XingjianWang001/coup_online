@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type Ref } from 'react';
 import type { PublicState, Role, Strength } from '@coup/shared';
-import { CROWN_GLYPH, ROLE_GLYPHS } from './icons.tsx';
+import { CROWN_GLYPH, ROBOT_GLYPH, ROLE_GLYPHS } from './icons.tsx';
 import { translate, type Locale } from './localization.ts';
 import { useModalDialog } from './dialog.ts';
 import { TITLE, toyPicture } from './edition.ts';
@@ -43,7 +43,7 @@ const SANS = "system-ui, 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-
 // 取自 style.css 的颜色记号；SVG 变成图片后读不到页面上的变量
 const POSTER_CSS = `
 .poster { --canvas: oklch(0.16 0.018 155); --felt: oklch(0.22 0.030 152); --line: oklch(0.36 0.025 152); --line-2: oklch(0.30 0.022 152);
-  --text: oklch(0.95 0.015 92); --text-2: oklch(0.76 0.025 155); --text-3: oklch(0.70 0.020 155); --gold: oklch(0.83 0.140 90); --gold-dim: oklch(0.52 0.070 90);
+  --text: oklch(0.95 0.015 92); --text-2: oklch(0.76 0.025 155); --text-3: oklch(0.70 0.020 155); --gold: oklch(0.83 0.140 90); --gold-dim: oklch(0.52 0.070 90); --gold-pale: oklch(0.86 0.110 90);
   --duke: oklch(0.74 0.090 70); --assassin: oklch(0.66 0.190 22); --captain: oklch(0.72 0.120 245); --ambassador: oklch(0.74 0.130 152); --contessa: oklch(0.66 0.160 315); }
 .poster .bg { fill: var(--canvas); }
 .poster text { font-family: ${SANS}; }
@@ -55,7 +55,8 @@ const POSTER_CSS = `
 .poster .divider { stroke: var(--line-2); stroke-width: 2; }
 .poster .name { fill: var(--text); font-size: 42px; font-weight: 600; }
 .poster .name.out { fill: var(--text-2); }
-.poster .tag { fill: var(--text-3); font-size: 28px; }
+.poster .robot { color: var(--text-3); stroke-width: 1.5; }
+.poster .robot.advanced { color: var(--gold-pale); }
 .poster .g { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .poster .g .f { fill: currentColor; }
 .poster .g .d { stroke: var(--felt); stroke-width: 1.4; }
@@ -106,15 +107,21 @@ export function PosterSvg(props: { rows: PosterRow[]; solo: boolean; locale: Loc
       <rect className="panel" x={90} y={PANEL_Y} width={W - 180} height={2 * 24 + rows.length * ROW_H} rx={32} />
       {rows.map((row, i) => {
         const top = PANEL_Y + 24 + i * ROW_H;
-        const tag = row.strength && translate(locale, row.strength === 'strong' ? 'strongComputerPlayer' : 'computerPlayer');
-        const nameX = row.winner ? 186 : 130;
+        // 名字左边一列图标：获胜者的皇冠、电脑玩家的徽标（进阶电脑淡金色），同页面上的 ComputerBadge
+        const robotX = row.winner ? 186 : 130;
+        const nameX = robotX + (row.strength ? 56 : 0);
         const tilesX = W - 130 - (row.cards.length * TILE.w + (row.cards.length - 1) * TILE.gap);
         return (
           <g key={row.id}>
             {i > 0 && <line className="divider" x1={130} x2={W - 130} y1={top} y2={top} />}
-            {row.winner && <g className="g crown" transform={`translate(130 ${top + (tag ? 22 : 38)}) scale(1.75)`}>{CROWN_GLYPH}</g>}
-            <text className={`name${row.winner ? '' : ' out'}`} x={nameX} y={top + (tag ? 60 : 76)}>{nameOf(row)}</text>
-            {tag && <text className="tag" x={nameX} y={top + 100}>{tag}</text>}
+            {row.winner && <g className="g crown" transform={`translate(130 ${top + 38}) scale(1.75)`}>{CROWN_GLYPH}</g>}
+            {row.strength && (
+              <g className={`g robot${row.strength === 'strong' ? ' advanced' : ''}`} transform={`translate(${robotX} ${top + 38}) scale(1.75)`}>
+                <title>{translate(locale, row.strength === 'strong' ? 'strongComputerPlayer' : 'computerPlayer')}</title>
+                {ROBOT_GLYPH}
+              </g>
+            )}
+            <text className={`name${row.winner ? '' : ' out'}`} x={nameX} y={top + 76}>{nameOf(row)}</text>
             {row.cards.map((card, j) => <Tile key={j} card={card} x={tilesX + j * (TILE.w + TILE.gap)} y={top + (ROW_H - TILE.h) / 2} />)}
           </g>
         );
