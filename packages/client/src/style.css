@@ -895,13 +895,13 @@ input:focus-visible {
   color: inherit;
   pointer-events: none;
 }
-/* 窄屏页头两端都占满：整条盖住页头，而不是压住半个按钮 */
+/* 窄屏：靠左的一枚胶囊，盖住标题，在页头的按钮组前截止（宽度由 App 量出写进 --header-actions-w），
+   规则、设置、离开房间始终看得见；放不下就折行。Toy 版的标题只给读屏，左边本就空着；上沿、左右照旧让开安全区 */
 @media (width <= 768px) {
   :is(.board > .notice-region, .music-notice, .offline-notice) {
     left: calc(var(--sp-4) + var(--toy-safe-left));
-    right: calc(var(--sp-4) + var(--toy-safe-right));
     translate: none;
-    width: auto;
+    max-width: calc(100vw - 2 * var(--sp-4) - var(--toy-safe-left) - var(--toy-safe-right) - var(--header-actions-w, 0px) - var(--sp-2));
   }
 }
 
@@ -1375,6 +1375,70 @@ input:focus-visible {
     translate: 0 0;
   }
 }
+
+/* 自己的暗牌：悬浮或长按，在牌上方说这张牌能做什么（同发牌展示里点牌看到的那句）。句子较长，限宽折行 */
+.card-ability-anchor {
+  position: relative;
+  display: inline-flex;
+}
+.card-ability {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  z-index: 10;
+  transform: translateX(-50%);
+  translate: 0 4px;
+  width: max-content;
+  max-width: 220px;
+  padding: 6px 10px;
+  border: 1px solid var(--tip);
+  border-radius: var(--r-md);
+  background: oklch(0.12 0.01 155);
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.45;
+  text-align: center;
+  box-shadow: 0 6px 16px rgb(0 0 0 / 0.4);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 150ms ease, translate 150ms ease;
+}
+@media (hover: hover) {
+  .card-ability-anchor:hover .card-ability { opacity: 1; translate: 0 0; }
+}
+.card-ability-anchor.open .card-ability { opacity: 1; translate: 0 0; }
+
+/* 座位上的昵称：截断时触屏长按在上方弹出全名（桌面用 title） */
+.name-anchor {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+}
+.name-full {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  z-index: 10;
+  transform: translateX(-50%);
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--panel-2);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.35);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 150ms ease;
+}
+.name-anchor.open .name-full { opacity: 1; }
+/* 靠边的座位：全名朝桌内展开，不出屏幕 */
+.rail--left .name-full { left: 0; transform: none; }
+.rail--right .name-full { left: auto; right: 0; transform: none; }
 
 /* 触屏：点牌看名字、长按行动看气泡（RoomView 的 peek / open） */
 .card.peek:has(.card-name) .glyph { opacity: 0; }
@@ -2518,7 +2582,64 @@ button.post-game-reveal:not([aria-disabled]) { translate: 0 -8px; }
 button.post-game-reveal:not([aria-disabled]):hover { translate: 0 -12px; }
 button.post-game-reveal[aria-disabled] { cursor: default; transform: none; }
 button.post-game-reveal .card { transition: box-shadow 180ms ease; }
-button.post-game-reveal:not([aria-disabled]) .card { box-shadow: 0 0 14px color-mix(in srgb, currentColor 40%, transparent); }
+button.post-game-reveal:not([aria-disabled]) .card {
+  box-shadow: 0 0 14px color-mix(in srgb, currentColor 40%, transparent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  button.post-game-reveal:not([aria-disabled]) .card { animation: reveal-breathe 2.4s ease-in-out infinite; }
+}
+/* 赛后揭晓：还没揭晓的暗牌缓缓呼吸，点就揭晓（不再写一句说明） */
+@keyframes reveal-breathe {
+  50% { box-shadow: 0 0 24px color-mix(in srgb, currentColor 65%, transparent); }
+}
+/* 终局那一行（再来一局、分享战绩）和上面的等待提示一样居中 */
+.end-row { justify-content: center; }
+
+/* 胜负：桌心那一行用衬线标题的字号（昵称回到无衬线，.stage-name），胜者座位的皇冠落下、金环亮一次 */
+.narration-winner {
+  font-family: 'Noto Serif SC', 'Noto Serif', Georgia, serif;
+  font-size: clamp(22px, 4vw, 30px);
+  line-height: 1.25;
+  color: var(--gold);
+}
+.seat.winner .seat-crown {
+  display: inline-flex;
+  flex: none;
+  animation: crown-drop 520ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+@keyframes crown-drop {
+  from { opacity: 0; transform: translateY(-16px) scale(1.4); }
+  50% { opacity: 1; }
+}
+.seat.winner { animation: winner-flash 1200ms ease-out; }
+/* 揭穿谎言直接结束牌局时，等最后一次翻牌播完再庆祝。 */
+body:has(.stage-overlay[open]) .seat.winner,
+body:has(.stage-overlay[open]) .seat.winner .seat-crown { animation: none; }
+body:has(.stage-overlay[open]) .seat.winner .seat-crown { visibility: hidden; }
+@keyframes winner-flash {
+  35% { box-shadow: 0 0 0 5px color-mix(in oklch, var(--gold) 45%, transparent), 0 0 28px color-mix(in oklch, var(--gold) 35%, transparent); }
+}
+
+/* 宽屏上对手少时牌桌偏小、两侧大片墙纸：首屏高度有富余就按比例放大牌桌和自己的座位（zoom 连同座位里的牌和字一起放大），
+   控制区、表态和记录维持原宽。对手多时牌桌本就占满首屏，不放大。座位里按像素定位的动效除掉 zoom（RoomView 的 SeatGhost） */
+@media (width >= 1200px) and (height >= 800px) {
+  .app:has(.table[data-seats='2']) { --board-zoom: 1.25; }
+}
+@media (width >= 1200px) and (height >= 880px) {
+  .app:has(.table[data-seats='1']) { --board-zoom: 1.12; }
+}
+@media (width >= 1200px) and (height >= 960px) {
+  .app:has(.table[data-seats='3']) { --board-zoom: 1.12; }
+}
+@media (width >= 1200px) {
+  .app:has(.table) { max-width: calc(920px * var(--board-zoom, 1)); }
+  .board-content > :is(.table, .seat.self) { zoom: var(--board-zoom, 1); }
+  .app:has(.table) :is(.controls, .reaction, .log) {
+    width: 100%;
+    max-width: 920px;
+    margin-inline: auto;
+  }
+}
 
 /* ---------- 牌局事件（#90）：金币变动、针对性行动的目标、新声称、淘汰 ---------- */
 
@@ -2682,6 +2803,9 @@ button.post-game-reveal:not([aria-disabled]) .card { box-shadow: 0 0 14px color-
   .cards-row .card.post-game-revealed { animation: fade-in 200ms linear; }
   button.post-game-reveal,
   button.post-game-reveal .card { transition: none; }
+  .card-ability { transition: none; }
+  .seat.winner { animation: none; }
+  .seat.winner .seat-crown { animation: fade-in 200ms linear both; }
   /* 不呼吸，但保留「快到时」的状态：静态的红；进度条不滑，按每次刷新跳 */
   .decision-timer.urgent .inline-icon { animation: none; }
   .decision-bar { transition: none; }

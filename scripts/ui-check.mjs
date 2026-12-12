@@ -185,14 +185,14 @@ async function main() {
       console.log('📸', file);
       return file;
     },
-    // 截图本身要几百毫秒，实时截不到动画中间帧：先暂停全部动画并定位到各时间点再截
+    // 只定位和结束有限时长的动画，不改变倒计时、赛后暗牌等循环动效的播放状态。
     frames: async (prefix, times) => {
       for (const t of times) {
-        await evaluate(`document.getAnimations().forEach((a) => { a.pause(); a.currentTime = ${t}; })`);
+        await evaluate(`document.getAnimations().filter((a) => a.effect?.getComputedTiming().endTime !== Infinity).forEach((a) => { a.pause(); a.currentTime = ${t}; })`);
         await sleep(50);
         await ui.shot(`${prefix}-${t}`);
       }
-      await evaluate(`document.getAnimations().forEach((a) => a.finish())`);
+      await evaluate(`document.getAnimations().filter((a) => a.effect?.getComputedTiming().endTime !== Infinity).forEach((a) => a.finish())`);
     },
     // 真人玩家凭加入链接进房；等到页面进了房间（服务器已把这位玩家加进房间）才返回，之后机器人可以直接开局。
     // 不要改成之后再等机器人的 next('lobby')：那条 lobby 可能在监听挂上之前就到了，CI 上会偶发超时

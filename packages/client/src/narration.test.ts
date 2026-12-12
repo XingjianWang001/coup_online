@@ -62,7 +62,7 @@ describe('describePending', () => {
       phase: 'awaitingBlock',
       pending: { action: 'foreignAid', actorId: 'a' },
     });
-    expect(describePending(s)).toBe('张三 发动外援');
+    expect(describePending(s)).toBe('张三 拿外援');
   });
 
   it('描述阻挡', () => {
@@ -76,8 +76,8 @@ describe('describePending', () => {
         blockRole: 'duke',
       },
     });
-    expect(describePending(s)).toBe('张三 发动外援；李四 用公爵阻挡');
-    expect(describePending(s, 'en')).toBe('张三 uses Foreign Aid; 李四 blocks with Duke');
+    expect(describePending(s)).toBe('张三 拿外援；李四 用公爵阻挡');
+    expect(describePending(s, 'en')).toBe('张三 takes Foreign Aid; 李四 blocks with Duke');
   });
 });
 
@@ -179,8 +179,8 @@ describe('describeAction', () => {
   });
 
   it('描述收入与外援（无声称）', () => {
-    expect(describeAction({ type: 'actionChosen', actorId: 'a', action: 'income' }, s)).toBe('张三 发动收入');
-    expect(describeAction({ type: 'actionChosen', actorId: 'a', action: 'foreignAid' }, s)).toBe('张三 发动外援');
+    expect(describeAction({ type: 'actionChosen', actorId: 'a', action: 'income' }, s)).toBe('张三 拿收入');
+    expect(describeAction({ type: 'actionChosen', actorId: 'a', action: 'foreignAid' }, s)).toBe('张三 拿外援');
   });
 });
 
@@ -220,7 +220,7 @@ describe('groupLog', () => {
     expect(groups[0].entries.map((x) => x.text)).toEqual(['张三 现有 3 金币']);
   });
 
-  it('gameOver 独立成组，turnChanged 不产生条目', () => {
+  it('gameOver 不进记录（胜者写在桌心），turnChanged 不产生条目', () => {
     const groups = groupLog(
       [
         { id: 0, event: { type: 'gameOver', winnerId: 'a' } },
@@ -228,9 +228,24 @@ describe('groupLog', () => {
       ],
       s,
     );
-    expect(groups).toHaveLength(1);
-    expect(groups[0].action).toBe('张三 获胜');
-    expect(groups[0].entries).toEqual([]);
+    expect(groups).toEqual([]);
+  });
+
+  it('行动还没结算完（没等到 turnChanged）的那一组标为 open，记录先不显示它', () => {
+    const tax = { id: 0, event: { type: 'actionChosen', actorId: 'a', action: 'tax', claimedRole: 'duke' } } as const;
+    expect(groupLog([tax], s).map((g) => g.open)).toEqual([true]);
+    expect(groupLog([tax, { id: 1, event: { type: 'turnChanged', playerId: 'b' } }], s).map((g) => g.open)).toEqual([undefined]);
+  });
+
+  it('收入和外援写「拿」', () => {
+    expect(groupLog([{ id: 0, event: { type: 'actionChosen', actorId: 'a', action: 'income' } }], s)[0].action).toBe('张三 拿收入');
+    expect(groupLog([{ id: 0, event: { type: 'actionChosen', actorId: 'a', action: 'foreignAid' } }], s, 'en')[0].action).toBe('张三 takes Foreign Aid');
+  });
+
+  it('中文里自己叫「你」，英文照旧用昵称', () => {
+    const income = { id: 0, event: { type: 'actionChosen', actorId: 'a', action: 'income' } } as const;
+    expect(groupLog([income], narration.selfAsYou(s, 'a', 'zh-CN'))[0].action).toBe('你 拿收入');
+    expect(groupLog([income], narration.selfAsYou(s, 'a', 'en'), 'en')[0].action).toBe('张三 takes Income');
   });
 
   it('puts each Post-game Reveal on its own line after the win, in either locale', () => {
@@ -239,8 +254,8 @@ describe('groupLog', () => {
       { id: 1, event: { type: 'postGameRevealed', playerId: 'a', role: 'duke', slot: 1 } },
       { id: 2, event: { type: 'postGameRevealed', playerId: 'a', role: 'contessa', slot: 0 } },
     ];
-    expect(groupLog(events, s, 'zh-CN').map((g) => g.action)).toEqual(['张三 获胜', '张三 揭晓公爵', '张三 揭晓女伯爵']);
-    expect(groupLog(events, s, 'en').map((g) => g.action)).toEqual(['张三 wins', '张三 unveils Duke', '张三 unveils Contessa']);
+    expect(groupLog(events, s, 'zh-CN').map((g) => g.action)).toEqual(['张三 揭晓公爵', '张三 揭晓女伯爵']);
+    expect(groupLog(events, s, 'en').map((g) => g.action)).toEqual(['张三 unveils Duke', '张三 unveils Contessa']);
   });
 
   it('renders the same raw events in either locale without mutating them', () => {
@@ -269,7 +284,6 @@ describe('groupLog', () => {
         '李四 reveals Duke',
         '李四 is eliminated',
         '张三 draws 2 cards',
-        '张三 wins',
       ]),
     );
     expect(events).toEqual(snapshot);

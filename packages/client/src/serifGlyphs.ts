@@ -16,6 +16,8 @@ const SERIF_KEYS: MessageKey[] = [
   'lossTitle',
   'lossTitleCoup',
   'lossTitleAssassinate',
+  'youWin',
+  'winner',
   'exchangePrompt',
   'challengeFailed',
   'challengeSucceeded',

@@ -1,15 +1,15 @@
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type DependencyList, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
 import { ACTION_CLAIM, ACTION_TIMEOUT_MS, ASSASSINATE_COST, BLOCK_ROLES, COUP_COST, COUP_GHOST_MS, FORCED_COUP_COINS, STEAL_AMOUNT, WINDOW_TIMEOUT_MS, influenceOf, MAX_PLAYERS, STRENGTHS, type ActionType, type Card, type LobbyPlayer, type PublicState, type Reaction, type Role, type Strength, type TUTORIAL_STEPS, type TutorialMove } from '@coup/shared';
 import { connect, send } from './socket.ts';
-import { actionName, ACTIONS, roleName, roleShortName, type RuleTip } from './rules.ts';
-import { describeLesson, describePending, describeReaction, describeWaiting, groupLog, nameOf, segmentsText, type LogEntry, type Segment } from './narration.ts';
+import { actionName, ACTIONS, roleDescription, roleName, roleShortName, type RuleTip } from './rules.ts';
+import { describeLesson, describePending, describeReaction, describeWaiting, groupLog, nameOf, segmentsText, selfAsYou, type LogEntry, type Segment } from './narration.ts';
 import { copyToClipboard } from './clipboard.ts';
 import { inviteLink, TOY, toyQrCode, toyShare } from './edition.ts';
 import { useModalDialog } from './dialog.ts';
 import { prefersReducedMotion, useSmoothHeight } from './motion.ts';
 import type { LatestReaction, ReactionBubble, SeatMotion, TransientNoticeState } from './session.ts';
 import { placeSeats, type PlacedSeat, type SeatSide } from './seating.ts';
-import { localizeCoinCount, localizeNotice, translate, type Locale } from './localization.ts';
+import { localizeCoinCount, localizeNotice, translate, translateParts, type Locale } from './localization.ts';
 import { DecisionBar, DecisionTimer, remainingOf, type Clock } from './clock.tsx';
 import { AddComputerIcon, CardIcon, CoinIcon, ComputerBadge, CrownIcon, EyeIcon, Glyph, OfflineBadge, QrCodeIcon, RoleIcon, RoseIcon } from './icons.tsx';
 import { ReactionTray } from './ReactionTray.tsx';
@@ -362,29 +362,75 @@ const PEEK_MS = 2000;
 // 长按的门槛：短于系统长按菜单（约 500ms），长于一次普通点按
 const LONG_PRESS_MS = 400;
 
+// 触屏长按：按住超过门槛 held 为 true，松手收起；wasLong 让松手那一下不再当作点按（不再切换牌名）
+function useLongPress() {
+  const [held, setHeld] = useState(false);
+  const press = useRef<{ timer?: ReturnType<typeof setTimeout>; long?: boolean }>({});
+  const release = () => {
+    clearTimeout(press.current.timer);
+    setHeld(false);
+  };
+  return {
+    held,
+    wasLong: () => !!press.current.long,
+    handlers: {
+      onPointerDown: (event: ReactPointerEvent) => {
+        if (event.pointerType !== 'touch') return;
+        press.current.long = false;
+        press.current.timer = setTimeout(() => {
+          press.current.long = true;
+          setHeld(true);
+        }, LONG_PRESS_MS);
+      },
+      onPointerCancel: release,
+      onContextMenu: (event: { preventDefault: () => void }) => event.preventDefault(),
+    },
+    release,
+  };
+}
+
 // 悬浮看名字：自己的大牌把图标换成名字，对手的小牌弹出同色气泡；触屏改为点一下。
 // postGameRevealed：赛后揭晓的牌，全彩牌面（不置灰），以此与明牌区分（ADR 0005）
 // peekable=false：牌包在按钮里（赛后揭晓），点击另有用途
 function CardView({ role, locale, unavailable, small, postGameRevealed, peekable = true }: { role: Role; locale: Locale; unavailable?: boolean; small?: boolean; postGameRevealed?: boolean; peekable?: boolean }) {
   const label = roleName(locale, role);
   const [peek, setPeek] = useState(false);
+  // 自己手里的暗牌：悬浮或长按看这张牌能做什么（同发牌展示里点牌看到的那句）
+  const ability = !small && !unavailable && !postGameRevealed && peekable;
+  const abilityId = useId();
+  const hold = useLongPress();
   useEffect(() => {
     if (!peek) return;
     const timer = setTimeout(() => setPeek(false), PEEK_MS);
     return () => clearTimeout(timer);
   }, [peek]);
-  const onPointerUp = peekable ? (event: ReactPointerEvent) => event.pointerType === 'touch' && setPeek((v) => !v) : undefined;
+  const onPointerUp = peekable
+    ? (event: ReactPointerEvent) => {
+        hold.release();
+        if (event.pointerType === 'touch' && !hold.wasLong()) setPeek((v) => !v);
+      }
+    : undefined;
   const card = (
     <div
       className={`card card--${role}${unavailable ? ' unavailable' : ''}${postGameRevealed ? ' post-game-revealed' : ''}${peek && !small ? ' peek' : ''}`}
       role="img"
       aria-label={translate(locale, unavailable ? 'cardRevealed' : postGameRevealed ? 'cardPostGameRevealed' : 'cardFace', { role: label })}
+      aria-describedby={ability ? abilityId : undefined}
       onPointerUp={small ? undefined : onPointerUp}
+      {...(ability && hold.handlers)}
     >
       <RoleIcon role={role} />
       {!small && <CardName name={label} short={roleShortName(locale, role)} />}
     </div>
   );
+  if (ability) {
+    return (
+      <span className={`card-ability-anchor${hold.held ? ' open' : ''}`} style={{ '--tip': `var(--${role})` } as CSSProperties}>
+        {card}
+        <span id={abilityId} role="tooltip" className="card-ability">{roleDescription(locale, role)}</span>
+      </span>
+    );
+  }
   if (!small) return card;
   // 气泡放在牌外，免得随明牌一起变暗
   return (
@@ -403,6 +449,18 @@ function CardName({ name, short }: { name: string; short?: string }) {
     <span className="card-name" data-fit={fit} aria-hidden="true">
       <span className="full" style={{ '--len': name.length } as CSSProperties}>{name}</span>
       {short && <span className="short" style={{ '--len': short.length } as CSSProperties}>{short}</span>}
+    </span>
+  );
+}
+
+// 座位上的昵称放不下时截断：桌面悬浮看全名（title），触屏长按在上方弹出全名
+function SeatName({ name, winnerLabel, children }: { name: string; winnerLabel?: string; children: ReactNode }) {
+  const hold = useLongPress();
+  return (
+    <span className={`name-anchor${hold.held ? ' open' : ''}`}>
+      {winnerLabel && <span className="seat-crown" role="img" aria-label={winnerLabel}><CrownIcon /></span>}
+      <span className="name" title={name} {...hold.handlers} onPointerUp={hold.release}>{children}</span>
+      <span className="name-full" aria-hidden="true">{name}</span>
     </span>
   );
 }
@@ -478,8 +536,11 @@ function SeatGhost({ motion, onDone }: { motion: Extract<SeatMotion, { kind: 'gh
     const ghost = ref.current!;
     const seat = ghost.parentElement!;
     const reduced = prefersReducedMotion();
-    const box = seat.getBoundingClientRect();
-    const center = (r: DOMRect) => ({ x: r.left - box.left + r.width / 2, y: r.top - box.top + r.height / 2 });
+    // 宽屏上牌桌按 zoom 放大时，量到的是屏幕像素，座位里的 left/top 还会再乘一次 zoom：先除掉
+    const zoom = (seat as HTMLElement & { currentCSSZoom?: number }).currentCSSZoom ?? 1;
+    const raw = seat.getBoundingClientRect();
+    const box = { left: raw.left, top: raw.top, width: raw.width / zoom, height: raw.height / zoom };
+    const center = (r: DOMRect) => ({ x: (r.left - box.left + r.width / 2) / zoom, y: (r.top - box.top + r.height / 2) / zoom });
     const cards = motion.honest ? [...seat.querySelectorAll<HTMLElement>(`.cards-row .card--${motion.role}:not(.unavailable)`)] : [];
     const size = box.height * 1.2;
     const at = cards[0] ? center(cards[0].getBoundingClientRect()) : { x: box.width / 2, y: box.height / 2 };
@@ -497,7 +558,7 @@ function SeatGhost({ motion, onDone }: { motion: Extract<SeatMotion, { kind: 'gh
     for (const card of cards) {
       const r = card.getBoundingClientRect();
       const c = center(r);
-      const d = r.width * 3.4;
+      const d = (r.width / zoom) * 3.4;
       const glow = document.createElement('span');
       glow.className = 'seat-glow';
       Object.assign(glow.style, { left: `${c.x - d / 2}px`, top: `${c.y - d / 2}px`, width: `${d}px`, height: `${d}px` });
@@ -536,7 +597,10 @@ function SeatCoup() {
   const ref = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
     const ghost = ref.current!;
-    const box = ghost.parentElement!.getBoundingClientRect();
+    const seat = ghost.parentElement! as HTMLElement & { currentCSSZoom?: number };
+    const zoom = seat.currentCSSZoom ?? 1;
+    const raw = seat.getBoundingClientRect();
+    const box = { width: raw.width / zoom, height: raw.height / zoom };
     const size = box.height * 1.2;
     Object.assign(ghost.style, { left: `${(box.width - size) / 2}px`, top: `${(box.height - size) / 2}px`, width: `${size}px`, height: `${size}px` });
     const run = prefersReducedMotion()
@@ -612,14 +676,15 @@ function GameBoard(props: {
   const amLosing = state.phase === 'choosingLoss' && state.lossPlayerId === me;
   // 赛后揭晓：获胜者点暗牌向所有人翻开。教程终局只有「返回菜单」
   const canPostGameReveal = !tutorial && state.phase === 'gameOver' && !!me && state.winnerId === me;
-  const postGameRevealLeft = canPostGameReveal && (myView?.postGameRevealed.length ?? 0) < props.hand.length;
   // 战绩图：和赛后揭晓一样只给获胜者，教程没有
   const [posterOpen, setPosterOpen] = useState(false);
   const amExchanging = state.phase === 'choosingExchange' && pending?.actorId === me;
   // 牌局结束后，或真人玩家都已出局（只剩电脑在打）时，房主可以再来一局；旁观的其他真人照常旁观，不提示等房主
   const rematchOpen = state.phase === 'gameOver' || !state.players.some((p) => p.alive && !props.computers.has(p.id));
   // 对质时等待提示由对质舞台给出，控制区不再重复
-  const waiting = me && state.phase !== 'showdown' ? describeWaiting(state, me, props.locale) : null;
+  // 叙述、记录、等待行、表态用的牌局状态：中文里自己的昵称换成「你」
+  const told = selfAsYou(state, me, props.locale);
+  const waiting = me && state.phase !== 'showdown' ? describeWaiting(told, me, props.locale) : null;
   // 观战（CONTEXT.md）：不在这局牌局里，等待行开头一个眼睛
   const spectating = !myView && state.phase !== 'gameOver';
   const timer = <DecisionTimer clock={props.clock} locale={props.locale} />;
@@ -630,19 +695,23 @@ function GameBoard(props: {
     if (!props.selectedAction || !isMyTurn) setAimedAt(null);
   }, [props.selectedAction, isMyTurn]);
 
-  const narration = describePending(state, props.locale);
+  const narration = describePending(told, props.locale);
   // 终局：胜者写在桌心，座位戴冠、挂金环；不再另起横幅
   const winnerText = state.phase === 'gameOver'
     ? state.winnerId === me ? translate(props.locale, 'youWin') : translate(props.locale, 'winner', { name: nameOf(state, state.winnerId) })
     : null;
   const centerText = narration ?? (isMyTurn && state.phase === 'choosingAction' ? [translate(props.locale, 'yourTurn')] : winnerText ? [winnerText] : null);
+  // 胜负那一行用衬线标题的字号（昵称回到无衬线），同对质舞台的标题
+  const winnerLine = !narration && winnerText
+    ? state.winnerId === me ? winnerText : translateParts<ReactNode>(props.locale, 'winner', { name: <span key="name" className="stage-name">{nameOf(state, state.winnerId)}</span> })
+    : null;
 
   type SeatPlayer = PublicState['players'][number];
   const seats = placeSeats(state.players, me);
   const rails: Record<SeatSide, PlacedSeat<SeatPlayer>[]> = { left: [], top: [], right: [] };
   for (const s of seats.opponents) rails[s.side].push(s);
 
-  const describe = (reaction: Reaction) => describeReaction(props.locale, reaction, (id) => nameOf(state, id));
+  const describe = (reaction: Reaction) => describeReaction(props.locale, reaction, (id) => nameOf(told, id));
   // 铭牌：贴在座位下沿常驻占位，有人表态时亮起，表态出现不会推动任何东西。
   // 文字由下方 live region 朗读，这里对读屏隐藏；点掉只是鼠标/触屏的便利，不进 Tab 顺序
   const renderNameplate = (playerId: string) => {
@@ -687,13 +756,12 @@ function GameBoard(props: {
         style={style}
       >
         <div className="seat-head">
-          <span className="name">
-            {isWinner && <span className="seat-crown" role="img" aria-label={translate(props.locale, 'winnerMarker')}><CrownIcon /></span>}
+          <SeatName name={p.name} winnerLabel={isWinner ? translate(props.locale, 'winnerMarker') : undefined}>
             {props.computers.has(p.id) && <ComputerBadge strength={props.computers.get(p.id)!} locale={props.locale} />}
             {p.name}
             {p.id === me && <span className="visually-hidden">{translate(props.locale, 'selfMarker')}</span>}
             {isTargeted && <span className="visually-hidden">{translate(props.locale, 'targetedMarker')}</span>}
-          </span>
+          </SeatName>
           {p.alive ? (
             <span className="coins" role="img" aria-label={localizeCoinCount(props.locale, p.coins)}>
               <CoinIcon />
@@ -828,7 +896,8 @@ function GameBoard(props: {
   const key = (k: string) => (props.shortcuts ? k : undefined);
   useLessonFocus(controlsRef, props.lessonInStage || !armed ? null : props.lesson, [armed, controlKey, props.selectedAction, props.lessonInStage]);
 
-  const groups = groupLog(props.log, state, props.locale).reverse();
+  // 还没结算完的那一组不进记录：桌心的叙述正说着它
+  const groups = groupLog(props.log, told, props.locale).filter((g) => !g.open).reverse();
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
 
   const toggleGroup = (id: number) => {
@@ -913,15 +982,13 @@ function GameBoard(props: {
           </div>
         )}
 
-        {postGameRevealLeft && <div className="waiting">{translate(props.locale, 'postGameRevealHint')}</div>}
-
         {state.phase === 'gameOver' && me !== props.hostId && (
           <div className="waiting">{translate(props.locale, 'waitingForRematch', { name: nameOf(state, props.hostId) })}</div>
         )}
 
         {/* 再来一局和分享战绩是同一行的两个按钮，中间留缝。教程没有再来一局：走完只回入口菜单 */}
         {(controlMode === 'rematch' || canPostGameReveal) && (
-          <div className="row">
+          <div className="row end-row">
             {controlMode === 'rematch' && (
               tutorial ? (
                 <button className="primary" onClick={props.onLeave}>{translate(props.locale, 'backToMenu')}</button>
@@ -975,7 +1042,11 @@ function GameBoard(props: {
         {/* live 区常驻；倒计时放在外面，避免读屏每秒播报 */}
         <div className={`narration${centerText ? '' : ' is-empty'}`}>
           <span className="narration-text" aria-live="polite">
-            {centerText && <span key={segmentsText(centerText)} className="narration-line"><Segments segments={centerText} /></span>}
+            {centerText && (
+              <span key={segmentsText(centerText)} className={`narration-line${winnerLine ? ' narration-winner' : ''}`}>
+                {winnerLine ?? <Segments segments={centerText} />}
+              </span>
+            )}
           </span>
         </div>
       </div>
@@ -1005,7 +1076,7 @@ function GameBoard(props: {
         <div className="visually-hidden" aria-live="polite">
           {latest && latest.playerId !== me && (
             <span key={latest.id}>
-              {translate(props.locale, 'reactionLive', { name: nameOf(state, latest.playerId), text: segmentsText(describe(latest.reaction)) })}
+              {translate(props.locale, 'reactionLive', { name: nameOf(told, latest.playerId), text: segmentsText(describe(latest.reaction)) })}
             </span>
           )}
         </div>

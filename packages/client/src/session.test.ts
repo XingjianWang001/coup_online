@@ -286,8 +286,9 @@ describe('提示条', () => {
     expect(queued(run(received('duel', 'b', 'b 开局', 'b 再来一局'), ended))).toEqual([{ key: 'gameStarted' }]);
   });
 
-  it('选完要失去的牌后排入「失去影响力」', () => {
+  it('选完要失去的牌后排入「失去影响力」；自己弃的不提示', () => {
     expect(queued(run(received('bystander', 'a', 'b 失去公爵'))).at(-1)).toEqual({ key: 'influenceLostNotice', playerId: 'b' });
+    expect(queued(run(received('bystander', 'b', 'b 失去公爵')))).not.toContainEqual({ key: 'influenceLostNotice', playerId: 'b' });
   });
 
   it('同一批里先失去影响力、再被淘汰时只报淘汰；对质舞台开着时排着不放，播完后按顺序放出', () => {
