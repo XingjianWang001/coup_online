@@ -1412,6 +1412,7 @@ input:focus-visible {
 .name-anchor {
   position: relative;
   display: inline-flex;
+  align-items: center;
   min-width: 0;
   max-width: 100%;
 }
@@ -2583,7 +2584,9 @@ button.post-game-reveal[aria-disabled] { cursor: default; transform: none; }
 button.post-game-reveal .card { transition: box-shadow 180ms ease; }
 button.post-game-reveal:not([aria-disabled]) .card {
   box-shadow: 0 0 14px color-mix(in srgb, currentColor 40%, transparent);
-  animation: reveal-breathe 2.4s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: no-preference) {
+  button.post-game-reveal:not([aria-disabled]) .card { animation: reveal-breathe 2.4s ease-in-out infinite; }
 }
 /* 赛后揭晓：还没揭晓的暗牌缓缓呼吸，点就揭晓（不再写一句说明） */
 @keyframes reveal-breathe {
@@ -2600,7 +2603,8 @@ button.post-game-reveal:not([aria-disabled]) .card {
   color: var(--gold);
 }
 .seat.winner .seat-crown {
-  display: inline-block;
+  display: inline-flex;
+  flex: none;
   animation: crown-drop 520ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
 }
 @keyframes crown-drop {
@@ -2608,6 +2612,10 @@ button.post-game-reveal:not([aria-disabled]) .card {
   50% { opacity: 1; }
 }
 .seat.winner { animation: winner-flash 1200ms ease-out; }
+/* 揭穿谎言直接结束牌局时，等最后一次翻牌播完再庆祝。 */
+body:has(.stage-overlay[open]) .seat.winner,
+body:has(.stage-overlay[open]) .seat.winner .seat-crown { animation: none; }
+body:has(.stage-overlay[open]) .seat.winner .seat-crown { visibility: hidden; }
 @keyframes winner-flash {
   35% { box-shadow: 0 0 0 5px color-mix(in oklch, var(--gold) 45%, transparent), 0 0 28px color-mix(in oklch, var(--gold) 35%, transparent); }
 }
@@ -2794,7 +2802,8 @@ button.post-game-reveal:not([aria-disabled]) .card {
   .cards-row .card.unavailable { animation: reveal-fade 200ms linear; }
   .cards-row .card.post-game-revealed { animation: fade-in 200ms linear; }
   button.post-game-reveal,
-  button.post-game-reveal .card { transition: none; animation: none; }
+  button.post-game-reveal .card { transition: none; }
+  .card-ability { transition: none; }
   .seat.winner { animation: none; }
   .seat.winner .seat-crown { animation: fade-in 200ms linear both; }
   /* 不呼吸，但保留「快到时」的状态：静态的红；进度条不滑，按每次刷新跳 */
