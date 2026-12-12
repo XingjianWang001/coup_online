@@ -75,6 +75,10 @@ async function pass(ui, online) {
   await waitGone(ERROR);
   check(!(await has(ERROR)), '改动房间码后错误消失');
   check(await ui.evaluate(`!document.querySelector(${JSON.stringify(CODE)}).hasAttribute('aria-invalid')`), '错误消失后 aria-invalid 也去掉');
+  // 改回同一个错码：错误已被改动清掉，不能因为码与上次相同又冒出来
+  await ui.type(CODE, 'ZZZZZZ');
+  await sleep(300);
+  check(!(await has(ERROR)), '改动后重新输回同一个错码，错误不会自己回来');
   if (online) {
     await ui.type(CODE, roomCode);
     await ui.click(JOIN, '.entry-form');

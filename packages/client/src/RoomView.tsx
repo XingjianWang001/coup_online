@@ -133,10 +133,9 @@ function RoomQrCode(props: { roomCode: string; load: (roomCode: string) => Promi
   );
 }
 
-// 断线时要服务器接收的操作不能点（也不响应快捷键）：inert 一并封住子树里的按钮、焦点和读屏，样式让它看得出是暂停了
-export function Suspendable({ suspended, children }: { suspended: boolean; children: ReactNode }) {
-  return <div className="suspendable" {...{ inert: suspended ? '' : undefined }}>{children}</div>;
-}
+// 断线时要服务器接收的操作不能点（也不响应快捷键）：inert 一并封住子树里的按钮、焦点和读屏。
+// 要直接加在原生 <dialog>（showModal 的 top layer）自己身上：加在它的祖先上，点击照样穿透
+export const inertWhen = (suspended: boolean | undefined) => ({ inert: suspended ? '' : undefined });
 
 interface RoomViewProps {
   roomCode: string;
@@ -1085,9 +1084,7 @@ function GameBoard(props: {
         {/* 教程不教表态，也不让电脑的表态被误读成规则信号 */}
         {/* 观战的人没有座位，表态没处显示 */}
         {!tutorial && myView && (
-          <Suspendable suspended={props.suspended}>
-            <ReactionTray state={state} me={me} locale={props.locale} onReact={(reaction) => props.onIntent({ type: 'react', reaction })} />
-          </Suspendable>
+          <ReactionTray state={state} me={me} locale={props.locale} suspended={props.suspended} onReact={(reaction) => props.onIntent({ type: 'react', reaction })} />
         )}
 
         {/* 别人的表态读给读屏用户；自己的不读 */}

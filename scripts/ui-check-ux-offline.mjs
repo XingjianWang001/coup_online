@@ -44,7 +44,8 @@ async function flow(ui, tag) {
   await ui.type('input', 'Me');
   await ui.click('Create room|创建房间');
   await ui.waitFor('.roomcode');
-  // 第二位玩家是电脑：房主断线时没有别的在线真人，开局权留在原房主手里  await ui.waitFor('.roster-head button.icon-button:not(:disabled)');
+  // 第二位玩家是电脑：房主断线时没有别的在线真人，开局权留在原房主手里
+  await ui.waitFor('.roster-head button.icon-button:not(:disabled)');
   await sleep(500);
   await ui.evaluate(`document.querySelector('.roster-head button.icon-button').click()`);
   await ui.waitFor('.start-game:not(:disabled)');
@@ -75,7 +76,7 @@ async function flow(ui, tag) {
   await sleep(300);
   check(await ui.evaluate(`!!document.querySelector(${JSON.stringify(NOTICE)})`), '牌局中断线当场出现重连提示');
   check(await ui.evaluate(`document.querySelector('.controls-body').inert`), '牌局中控制区停用');
-  check(await ui.evaluate(`[...document.querySelectorAll('.reaction-tray button, .reactions button')].every((b) => b.closest('[inert]'))`), '表态面板停用');
+  check(await ui.evaluate(`(() => { const tray = document.querySelector('section.reaction'); return !!tray && tray.inert && tray.querySelectorAll('button').length > 0 && getComputedStyle(tray).opacity < 1; })()`), '表态面板整块 inert 且压暗（面板里有按钮）');
   await ui.shot(`ux-offline-${tag}-game`);
   await offline(false);
   await gone('.offline-notice');
