@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { COUP_GHOST_MS, parseServerError, TUTORIAL_STEPS, VERSION_MISMATCH, type ActionType, type ServerError, type TutorialLesson } from '@coup/shared';
-import { clearIdentity, clearRoomCode, connect, forgetStaleRoomCode, loadIdentity, loadRoomCode, onMessage, saveIdentity, saveRoomCode, send, type ServerMessage } from './socket.ts';
+import { clearIdentity, clearRoomCode, connect, forgetStaleRoomCode, loadIdentity, loadRoomCode, onMessage, saveIdentity, saveRoomCode, send, type ClientIntent, type ServerMessage } from './socket.ts';
 import { awaitingMe, estimateServerOffset, nameOf } from './narration.ts';
 import { scheduleAutoDismiss, TRANSIENT_MS } from './transient.ts';
 import { clockPlaces, initialSession, lessonInStage, lossCause, lossFromCoup, noticeHeld, openStages, rejoinIntent, sessionReducer } from './session.ts';
@@ -179,10 +179,13 @@ export function App() {
   const [rulesSection, setRulesSection] = useState<string | undefined>(undefined);
   const [showSettings, setShowSettings] = useState(false);
   const [showCredits, setShowCredits] = useState(false);
+  // 断线时点下的进房意图（创建、加入、单人、教程）：连上后补发，但让位于自动回原房间（socket.ts 的 send）
+  const queuedEntry = useRef<ClientIntent | null>(null);
   const [entryView, setEntryView] = useState<EntryView>(pendingLinkRoom ? 'multiplayer' : 'menu');
   // 入口几页之间切换：表单换成新的一页、高度和下面的备案一起滑到位，不硬跳。
   // 不支持视图过渡的浏览器直接换页
   const switchEntryView = (view: EntryView) => {
+    queuedEntry.current = null; // 离开这一页，断线时在上面点下的进房意图作废
     if (!document.startViewTransition) return setEntryView(view);
     document.startViewTransition(() => flushSync(() => setEntryView(view)));
   };
@@ -370,7 +373,10 @@ export function App() {
     const onConnect = () => {
       clearTimeout(offlineTimer);
       setOffline(false);
-      const intent = rejoinIntent(loadIdentity(), loadRoomCode(), pendingLinkRoom, replaced);
+      // 自动回原房间优先；断线时点下的进房意图只在没有房间可回时才补发，回去后不重放
+      const queued = queuedEntry.current;
+      queuedEntry.current = null;
+      const intent = rejoinIntent(loadIdentity(), loadRoomCode(), pendingLinkRoom, replaced) ?? queued;
       if (intent) send(socket, intent);
     };
     const onConnectError = (error: Error) => {
@@ -462,21 +468,27 @@ export function App() {
     return taken;
   }
 
+  // 进房意图：连着就发，断线就记下等连上（只留最后一条）
+  function sendEntry(intent: ClientIntent) {
+    if (socket.connected) send(socket, intent);
+    else queuedEntry.current = intent;
+  }
+
   async function createRoom() {
     setError(null);
-    send(socket, { type: 'createRoom', name: await tableName() });
+    sendEntry({ type: 'createRoom', name: await tableName() });
   }
 
   async function quickJoin() {
     setError(null);
-    send(socket, { type: 'quickJoin', name: await tableName() });
+    sendEntry({ type: 'quickJoin', name: await tableName() });
   }
 
   // 单人模式的名字按开局时的界面语言取，之后换语言不改（CONTEXT.md「单人模式」）
   function startSolo(choice: SoloChoice) {
     setError(null);
     saveSoloChoice(browserStorage(), choice);
-    send(socket, { type: 'startSolo', name: translate(locale, 'soloName'), ...choice });
+    sendEntry({ type: 'startSolo', name: translate(locale, 'soloName'), ...choice });
   }
 
   function startTutorial(lesson: TutorialLesson) {
@@ -484,7 +496,7 @@ export function App() {
     setShowRules(false);
     setShowTutorialIntro(false);
     setReadTipStep(null);
-    send(socket, { type: 'startTutorial', lesson });
+    sendEntry({ type: 'startTutorial', lesson });
   }
 
   function continueTutorial() {
@@ -502,7 +514,7 @@ export function App() {
     setError(null);
     setMissingRoom(null);
     joinAttemptRef.current = roomCode.trim();
-    send(socket, {
+    sendEntry({
       type: 'joinRoom',
       roomCode: roomCode.trim(),
       name: await tableName(),
