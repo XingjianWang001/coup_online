@@ -102,6 +102,10 @@ _Avoid_: 邀请码（那是房间码）
 Toy 版大厅里点房间码旁边的按钮放大出来的二维码，编码的是 Toy 版的加入链接，用 B站 App 扫一下就进这个房间。由平台生成，房里谁都能打开；网站版没有。
 _Avoid_: 邀请码
 
+**掉线提示 Offline Notice**
+页面连不上服务器超过 2 秒时，从屏幕上沿滑下的一条红色的「正在重连…」，留到重新连上才收起；入口和房间里都有，舞台和对话框开着时盖在它们上面。这段时间里点下的选择不会发出，重新连上后自动回到原座位。页面刚打开、一闪而过的断线不弹；牌局的提示条在放时让它先放；协议版本对不上时不弹，那时另有一条更新的提示。
+_Avoid_: 离线（名单上的「离线」标的是别的玩家）
+
 ### 运营
 
 **运营者 Operator**
@@ -355,6 +359,7 @@ _Avoid_: 雨爱模式
 | 铭牌 | `.nameplate`（亮起时 `.nameplate.speaking`） | reaction、announce、speech、reply、after-game、table |
 | 叙述 | `.narration` | table、decision-clock |
 | 提示条 | `.notice` | table、spectate |
+| 掉线提示 | `.offline-notice`（进 top layer 的宿主是 `.top-layer`） | offline |
 | 战绩图 | `.poster-panel`（预览 `.poster-frame`，按钮 `.poster-actions`，保存结果 `.poster-status`） | poster |
 | 控制区 | `.controls`（行动与目标按钮在 `.actions`；按钮的快捷键是 `aria-keyshortcuts`，行动气泡里的键帽是 `.action-tip-key`） | block-switch、decision-clock、table、motion、coup、spectate-rematch、tutorial、keyboard、spectate |
 | 讲解 | `.lesson`（文字 `.lesson-text`；控制区里包在 `.lesson-region` 中，舞台开着时收起） | tutorial、tutorial-offline |
