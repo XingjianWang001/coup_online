@@ -169,6 +169,10 @@ export function App() {
   const setSelectedAction = useCallback((action: ActionType | null) => dispatchSession({ type: 'selectAction', action }), []);
   const [error, setError] = useState<TransientErrorState | null>(null);
   const errorIdRef = useRef(0);
+  // 点「加入」发出的房间码，等服务器回复；roomNotFound 回来时把它记进 missingRoom，错误就地显示在房间码下面。
+  // 重连时自动重新加入不经过这里，那种 roomNotFound 仍走顶部提示条
+  const joinAttemptRef = useRef<string | null>(null);
+  const [missingRoom, setMissingRoom] = useState<string | null>(null);
   const dismissReaction = useCallback((playerId: string) => dispatchSession({ type: 'dismissReaction', playerId }), []);
   const [showRules, setShowRules] = useState(false);
   // 从设置里的「在规则中查看快捷键」打开时，规则中心直接滚到这一节
@@ -295,6 +299,7 @@ export function App() {
       switch (msg.type) {
         case 'joined':
           setError(null);
+          joinAttemptRef.current = null;
           setJoinCount((n) => n + 1);
           setIdentity({ playerId: msg.playerId, name: nameRef.current, secret: msg.secret });
           saveIdentity({ playerId: msg.playerId, name: nameRef.current, secret: msg.secret });
@@ -311,11 +316,15 @@ export function App() {
           }
           setError(null);
           break;
-        case 'error':
-          showError(parseServerError(msg));
+        case 'error': {
+          const attempt = joinAttemptRef.current;
+          joinAttemptRef.current = null;
+          if (msg.code === 'roomNotFound' && attempt) setMissingRoom(attempt);
+          else showError(parseServerError(msg));
           if (msg.code === 'roomNotFound') clearRoomCode();
           if (!msg.inRoom) setConfirmLeave(false);
           break;
+        }
         case 'tunnelUrl':
           setError(null);
           break;
@@ -491,6 +500,8 @@ export function App() {
 
   async function joinRoom() {
     setError(null);
+    setMissingRoom(null);
+    joinAttemptRef.current = roomCode.trim();
     send(socket, {
       type: 'joinRoom',
       roomCode: roomCode.trim(),
@@ -744,6 +755,7 @@ export function App() {
                 onJoin={joinRoom}
                 locale={locale}
                 invite={pendingLinkRoom}
+                roomError={roomCode.trim() === missingRoom}
                 onBack={() => switchEntryView('menu')}
               />
             )}

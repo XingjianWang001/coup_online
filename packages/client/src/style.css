@@ -545,6 +545,16 @@ input:focus-visible {
 
 .entry-form .divider { padding-block: var(--sp-2); }
 
+/* 表单项下面就地的错误：不靠颜色单独传达，文字本身说明问题，红色只是强调 */
+.field-error {
+  color: var(--err);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.code-cells:has(input[aria-invalid]) .cell {
+  border-color: var(--err);
+}
+
 /* 房间码六格：透明的真输入框盖满整排，六格只显示字符和下一格的位置 */
 .code-cells {
   position: relative;
