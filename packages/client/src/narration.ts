@@ -89,9 +89,8 @@ export function awaitingMe(state: PublicState, me: string): boolean {
 export function describeWaiting(state: PublicState, me: string, locale: Locale = 'zh-CN'): string | null {
   const p = state.pending;
   const name = (id: string | null | undefined) => ({ name: nameOf(state, id) });
-  const alive = state.players.find((x) => x.id === me)?.alive ?? false;
-  // 出局的玩家不再等谁：控制区没有等待提示，也就没有倒计时
-  if (!alive || awaitingMe(state, me)) return null;
+  // 出局的玩家和观战的人也照样看到在等谁、还剩多久：他们一样在看这局牌
+  if (awaitingMe(state, me)) return null;
   switch (state.phase) {
     case 'choosingAction':
       return translate(locale, 'waitingForAction', name(state.currentPlayerId));

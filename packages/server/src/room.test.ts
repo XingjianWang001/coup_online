@@ -367,6 +367,28 @@ describe('Room 计时结束', () => {
     expect(room.getDeadlineMs()).toBe(26_000);
   });
 
+  it('揭晓动画还没播完时有人出招，进入的下一段计时也等动画播完才算', () => {
+    vi.useFakeTimers();
+    const { room } = makeRoom({ startingPlayerRandom: () => 0 });
+    const alice = room.addPlayer('Alice', 'sock1');
+    const bob = room.addPlayer('Bob', 'sock2');
+    room.hostId = alice.id;
+    room.startGame(alice.id, 'sock1');
+    room.game!.players.find((p) => p.id === alice.id)!.hand = [
+      { id: 'x-captain', role: 'captain' },
+      { id: 'x-duke', role: 'duke' },
+    ];
+    room.dispatch(alice.id, 'sock1', { type: 'chooseAction', action: 'tax' });
+    room.dispatch(bob.id, 'sock2', { type: 'challenge' });
+    room.dispatch(alice.id, 'sock1', { type: 'revealShowdownCard', cardId: 'x-duke' });
+
+    // 质疑者 1 秒就弃了牌（例如减弱动效，舞台早收起），轮到他选行动：别人的揭晓还剩 5 秒
+    vi.advanceTimersByTime(1_000);
+    room.dispatch(bob.id, 'sock2', { type: 'resolveLoss', cardId: room.getPrivateState(bob.id)!.hand[0].id });
+    expect(room.game?.currentPlayerId).toBe(bob.id);
+    expect(room.getDeadlineMs()).toBe(60_000 + 5_000);
+  });
+
   it('被质疑者在对质中翻牌', () => {
     vi.useFakeTimers();
     const { room } = makeRoom({ startingPlayerRandom: () => 0 });

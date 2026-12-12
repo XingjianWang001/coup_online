@@ -1,5 +1,5 @@
 // ui-check 场景：观战（CONTEXT.md）。机器人 Host 建房，机器人 Pat 加入，Host 开局；真人 Me（页面）凭加入链接在牌局中进房。
-// 断言：Me 观战：牌桌上两个座位、没有自己的座位，控制区写着在观战，没有表态面板；Pat 离开、Host 获胜后 Host 再来一局，Me 在大厅名单里。
+// 断言：Me 观战：牌桌上两个座位、没有自己的座位，控制区标着在观战并照常显示等待行和倒计时，没有表态面板；Pat 离开、Host 获胜后 Host 再来一局，Me 在大厅名单里。
 // 接着 Host 开下一局（Me 在打），机器人 Xia 牌局中进房：Me 看到「Xia 进来观战」的提示条。
 // 截图：观战的牌桌、再来一局后的大厅、提示条。在 origin/dev 上跑只截加入时的报错（那时牌局中进不了房）。
 // 用法：pnpm ui-check scripts/ui-check-spectate.mjs [截图目录]；英文加 LOCALE=en；手机加 MOBILE=1 W=375 H=812
@@ -43,7 +43,10 @@ export default async function spectateScenario(ui) {
   await ui.evaluate(`document.getAnimations().forEach((a) => a.finish())`);
   await sleep(300);
   assert((await count('.seat.opponent')) === 2 && (await count('.seat.self')) === 0, '观战时应只有两个对手座位、没有自己的座位');
-  assert(/观战|watching/.test(await text('.controls-body')), `控制区应写着在观战：${await text('.controls-body')}`);
+  // 控制区的等待行开头是眼睛图标（可访问名称是那句「在观战」），后面照常是在等谁、还剩几秒
+  const spectating = await ui.evaluate(`document.querySelector('.controls-body .spectating')?.getAttribute('aria-label') ?? ''`);
+  assert(/观战|watching/.test(spectating), `控制区应标着在观战：${spectating}`);
+  assert((await count('.controls-body [role="timer"]')) === 1, '观战时也应看到在等谁的倒计时');
   assert((await count('.reaction')) === 0, '观战时不该有表态面板');
   await ui.shot('spectator');
 

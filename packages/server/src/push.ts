@@ -51,5 +51,8 @@ export function pushJoined(io: Pusher, room: Room, player: RoomPlayer, canStartT
     gameNumber: room.gameNumber,
     solo: room.solo,
   });
+  // 旧客户端不认识 history，照旧只是没有之前的记录，所以不改协议版本
+  const { history } = room;
+  if (history.length) io.to(player.socketId).emit('history', { events: history });
   publish(io, room, []);
 }

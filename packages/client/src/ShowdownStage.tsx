@@ -4,7 +4,7 @@ import { roleName } from './rules.ts';
 import { nameOf } from './narration.ts';
 import { useModalDialog } from './dialog.ts';
 import { animate, EASE_IN, EASE_OUT, prefersReducedMotion, REVEAL_STEPS_MS, SEAL_STEPS_MS } from './motion.ts';
-import type { ShowdownView } from './session.ts';
+import type { LossCause, ShowdownView } from './session.ts';
 import { translate, translateParts, type Locale } from './localization.ts';
 import { DecisionTimer, type Clock } from './clock.tsx';
 import { BigCard, RoleIcon, RoseIcon } from './icons.tsx';
@@ -17,6 +17,10 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const flipTo = (deg: number): Keyframe => ({ transform: `perspective(1000px) rotateY(${deg}deg)` });
 
 const FOCUS_SEND_MS = 100;
+
+// 揭晓开始后按住舞台（或按住空格）就这么多倍速播，松手回到原速。服务器的计时不变，只是自己这边早点看完
+const FAST_FORWARD = 3;
+const REVEAL_ANIMATION = 'showdown-reveal';
 
 // 放大展示的一张牌：down 是翻开前朝外的一面，up 是翻开后的牌面；incoming 是质疑失败后换来的新牌
 function StageCard(props: {
@@ -132,6 +136,16 @@ export function ShowdownStage(props: {
     if (view.reveal) setAsking(false);
   }, [view.reveal]);
 
+  // 快进：动画都经 play() 建，按当时的倍速播；换倍速时把舞台里正在播的一起改掉。等待也是一段空动画，跟着变快
+  const rate = useRef(1);
+  const fastForward = (on: boolean) => {
+    if (!played.current || rate.current === (on ? FAST_FORWARD : 1)) return;
+    rate.current = on ? FAST_FORWARD : 1;
+    for (const animation of root.current?.getAnimations({ subtree: true }) ?? []) {
+      if (animation.id === REVEAL_ANIMATION && animation.playState === 'running') animation.updatePlaybackRate(rate.current);
+    }
+  };
+
   // 揭晓：暗场 → 牌静止、牌框升温 → 快翻 → 盖印 → 换牌或落回座位
   const played = useRef(false);
   useEffect(() => {
@@ -146,12 +160,22 @@ export function ShowdownStage(props: {
       return;
     }
     const $ = (sel: string, from: Element = el) => from.querySelector<HTMLElement>(sel)!;
+    const animate = (target: Element, frames: Keyframe[], options: KeyframeAnimationOptions) => {
+      const run = target.animate(frames, { id: REVEAL_ANIMATION, fill: 'forwards', ...options });
+      run.playbackRate = rate.current;
+      return run.finished;
+    };
+    const sleep = (ms: number) => animate(el, [], { duration: ms });
     const card = $('.stage-card', slot);
     const heat = $('.stage-heat', slot);
     const others = slots.current.filter((s, i) => s && i !== reveal.slot) as HTMLElement[];
     const reduced = prefersReducedMotion();
     // 焦点从牌上移回舞台本身，免得已不可选的牌还留着焦点外圈
     el.focus();
+    // 切到别的窗口后松开空格，舞台收不到 keyup。
+    const resetRate = () => fastForward(false);
+    window.addEventListener('blur', resetRate);
+    document.addEventListener('visibilitychange', resetRate);
 
     (async () => {
       const r = slot.getBoundingClientRect();
@@ -234,6 +258,8 @@ export function ShowdownStage(props: {
     })();
     return () => {
       alive = false;
+      window.removeEventListener('blur', resetRate);
+      document.removeEventListener('visibilitychange', resetRate);
     };
   }, [view.reveal]);
 
@@ -267,6 +293,21 @@ export function ShowdownStage(props: {
       aria-label={`${title} ${roleLabel}`}
       tabIndex={-1}
       data-revealing={sent || !!view.reveal || undefined}
+      onPointerDown={(event) => {
+        if (!played.current) return;
+        event.currentTarget.setPointerCapture(event.pointerId);
+        fastForward(true);
+      }}
+      onLostPointerCapture={() => fastForward(false)}
+      onPointerUp={() => fastForward(false)}
+      onPointerCancel={() => fastForward(false)}
+      onContextMenu={(event) => played.current && event.preventDefault()}
+      onKeyDown={(event) => {
+        if (event.key !== ' ' || !played.current) return;
+        event.preventDefault();
+        if (!event.repeat) fastForward(true);
+      }}
+      onKeyUp={(event) => event.key === ' ' && fastForward(false)}
     >
       <div className="stage-backdrop" />
       <div className="stage-spot" />
@@ -315,7 +356,8 @@ export function ShowdownStage(props: {
                 {!asking && <DecisionTimer clock={props.clock} locale={locale} />}
                 {mine && (
                   <button className="primary" disabled={picked === null || sent} onClick={confirm}>
-                    {translate(locale, 'revealThis')}
+                    {/* 翻开的不是被声称的角色，那张就丢了 */}
+                    {translate(locale, picked !== null && hand[picked]?.role !== view.role ? 'discardThis' : 'revealThis')}
                   </button>
                 )}
               </div>
@@ -326,8 +368,9 @@ export function ShowdownStage(props: {
               <p id="stage-ask-text">{translate(locale, 'showdownRevealOther', { role: roleLabel })}</p>
               <div className="stage-actions">
                 <DecisionTimer clock={props.clock} locale={locale} />
-                <button ref={backRef} onClick={() => setAsking(false)}>{translate(locale, 'back')}</button>
-                <button className="primary" onClick={reveal}>{translate(locale, 'revealAnyway')}</button>
+                {/* 返回才是推荐的那一个：弃掉另一张等于故意输掉这场本来能赢的质疑 */}
+                <button ref={backRef} className="primary" onClick={() => setAsking(false)}>{translate(locale, 'back')}</button>
+                <button className="ghost" onClick={reveal}>{translate(locale, 'discardAnyway')}</button>
               </div>
             </div>
           )}
@@ -342,7 +385,8 @@ export function ShowdownStage(props: {
 // 整个选牌界面震一下，牌原地褪色（不下沉，印留在落下的地方）；停一会儿再发出意图。各段时长见 SEAL_STEPS_MS
 const SEAL_SPARKS = 9;
 
-export function LossStage(props: { hand: Card[]; locale: Locale; clock: Clock | null; onLose: (cardId: string) => void; lesson?: Lesson | null; coup?: boolean }) {
+// cause、byName：标题说为什么要失去（谁政变、谁暗杀了你，或你的质疑失败了），认不出时退回泛泛的一句
+export function LossStage(props: { hand: Card[]; locale: Locale; clock: Clock | null; onLose: (cardId: string) => void; lesson?: Lesson | null; coup?: boolean; cause?: LossCause | null; byName?: string }) {
   const { hand, locale, lesson } = props;
   // 被政变时倒计时不显示留给落印的那一段：归零前点了确认，落印播完时服务器还没超时
   const clock = useMemo(() => {
@@ -433,12 +477,21 @@ export function LossStage(props: { hand: Card[]; locale: Locale; clock: Clock | 
     props.onLose(hand[picked].id);
   }
 
-  const title = translate(locale, 'lossTitle');
+  const { cause, byName = '' } = props;
+  const byKey = cause?.kind === 'coup' ? 'lossTitleCoup' : 'lossTitleAssassinate';
+  const title = !cause ? translate(locale, 'lossTitle') : cause.kind === 'challenge' ? translate(locale, 'challengeFailed') : translate(locale, byKey, { name: byName });
+  // 昵称回到无衬线，同对质舞台的标题
+  const titleParts = !cause || cause.kind === 'challenge' ? title : translateParts<ReactNode>(locale, byKey, { name: <span key="name" className="stage-name">{byName}</span> });
+  const causeRole = cause?.kind === 'assassinate' ? 'assassin' : cause?.kind === 'challenge' ? cause.role : null;
   return (
     <dialog ref={root} className="overlay stage-overlay" aria-label={title}>
       <div className="stage-backdrop" />
       <div className="stage">
-        <h2 className="stage-title">{title}</h2>
+        <h2 className="stage-title">
+          {cause?.kind === 'coup' && <span className="stage-claim stage-claim--coup"><RoseIcon /></span>}
+          {causeRole && <span className={`stage-claim role--${causeRole}`}><RoleIcon role={causeRole} /></span>}
+          <span>{titleParts}</span>
+        </h2>
         <div className="stage-cards">
           {hand.map((card, i) => (
             <div key={card.id} className="stage-cell">
@@ -463,7 +516,7 @@ export function LossStage(props: { hand: Card[]; locale: Locale; clock: Clock | 
           {lesson && <LessonBlock lesson={lesson} locale={locale} />}
           <div className="stage-actions">
             <DecisionTimer clock={clock} locale={locale} />
-            <button className="primary" disabled={picked === null || sent} onClick={lose}>{translate(locale, 'revealThis')}</button>
+            <button className="primary" disabled={picked === null || sent} onClick={lose}>{translate(locale, 'discardThis')}</button>
           </div>
         </div>
       </div>
@@ -504,9 +557,22 @@ export function ExchangeStage(props: {
   useModalDialog(() => {}, root, firstFocus as RefObject<HTMLElement>);
   useLessonFocus(root, lesson);
 
-  // 选满后再点未选的牌不响应，须先取消一张
-  const toggle = (id: string) =>
-    setChosen((k) => (k.includes(id) ? k.filter((x) => x !== id) : k.length < keepCount ? [...k, id] : k));
+  // 选满后再点未选的牌：不换，那张轻晃一下表示已经选满，须先取消一张
+  const toggle = (id: string, i: number) => {
+    if (!chosen.includes(id) && chosen.length >= keepCount) {
+      const slot = slots.current[i];
+      if (prefersReducedMotion()) {
+        const ring = slot?.querySelector('.stage-ring');
+        if (ring) animate(ring, [{ opacity: 1, borderColor: 'var(--err)' }, { opacity: 1, borderColor: 'var(--err)' }], { duration: 500, fill: 'none' });
+      } else {
+        const card = slot?.querySelector('.stage-card');
+        const shake = [0, -3, 3, -2, 0].map((deg) => ({ transform: `rotate(${deg}deg)` }));
+        if (card) animate(card, shake, { duration: 260, easing: 'ease-in-out', fill: 'none' });
+      }
+      return;
+    }
+    setChosen((k) => (k.includes(id) ? k.filter((x) => x !== id) : [...k, id]));
+  };
 
   async function keep() {
     if (kept.length !== keepCount || sent) return;
@@ -544,7 +610,7 @@ export function ExchangeStage(props: {
                 picked={kept.includes(card.id)}
                 interactive={!sent && !lesson}
                 label={roleName(locale, card.role)}
-                onPick={() => toggle(card.id)}
+                onPick={() => toggle(card.id, i)}
               />
             </div>
           ))}

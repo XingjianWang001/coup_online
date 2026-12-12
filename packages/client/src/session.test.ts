@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { MessageFlows, ServerMessage } from '@coup/shared';
 import recorded from '@coup/shared/fixtures/message-flows.json';
-import { clockPlaces, closeShowdown, dropMotion, initialSession, lossFromCoup, openStages, reduceSession, rejoinIntent, sessionReducer, type Session, type SessionAction } from './session.ts';
+import { clockPlaces, closeShowdown, dropMotion, initialSession, lossCause, lossFromCoup, openStages, reduceSession, rejoinIntent, sessionReducer, type Session, type SessionAction } from './session.ts';
 
 // 服务端真实推送的消息序列，由 server/src/message-flows.test.ts 录下（`pnpm fixtures` 重新生成）。
 // 各流程演的是什么见那里的注释
@@ -119,11 +119,21 @@ describe('房间会话', () => {
     expect(run(received('bystander', 'a', 'd 离开', 'd 重连'), back).spectators).toEqual([]);
   });
 
-  it('观战的人看到牌桌，没有手牌、发牌展示和记录，也不提示自己进来观战', () => {
+  it('观战的人看到牌桌，没有手牌和发牌展示，也不提示自己进来观战', () => {
     const s = run(received('bystander', 'd', 'd 中途加入观战'));
     expect(s.publicState?.phase).toBe('choosingAction');
     expect(s.publicState?.players.some((p) => p.id === 'd')).toBe(false);
-    expect(s).toMatchObject({ hand: [], showcase: null, log: [], noticeQueue: [], spectators: [{ id: 'd', name: '赵六' }] });
+    expect(s).toMatchObject({ hand: [], showcase: null, noticeQueue: [], spectators: [{ id: 'd', name: '赵六' }] });
+  });
+
+  it('中途进房补发的记录和一路在场的人一样，补发的事件不弹提示、不播动效', () => {
+    const s = run(received('bystander', 'd', 'd 中途加入观战'));
+    expect(s.log).not.toEqual([]);
+    const seated = run(received('bystander', 'a', 'd 中途加入观战'));
+    expect(s.log).toEqual(seated.log);
+    expect(s.stories).toEqual(seated.stories);
+    expect(s.stories.a).toContain('assassin');
+    expect(s).toMatchObject({ notice: null, noticeQueue: [], motions: [], heldMotions: [] });
   });
 
   it('牌局结束或自己被淘汰时，收起仍开着的发牌展示', () => {
@@ -498,5 +508,13 @@ describe('政变', () => {
     const caught = closeShowdown(run(received('duel', 'b', 'a 翻开公爵')));
     expect(openStages(caught).loss).toBe(true);
     expect(lossFromCoup(caught.publicState!)).toBe(false);
+  });
+
+  it('选牌舞台的标题按原因：被政变、被暗杀、质疑失败', () => {
+    expect(lossCause(struck)).toEqual({ kind: 'coup', by: 'a' });
+    expect(lossCause(run(received('bystander', 'b', 'b 不阻挡暗杀')))).toEqual({ kind: 'assassinate', by: 'a' });
+    expect(lossCause(closeShowdown(run(received('duel', 'b', 'a 翻开公爵'))))).toEqual({ kind: 'challenge', role: 'duke' });
+    // 不是自己在选牌时没有原因
+    expect(lossCause(run(received('bystander', 'a', 'b 不阻挡暗杀')))).toBeNull();
   });
 });

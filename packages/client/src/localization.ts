@@ -70,7 +70,7 @@ const english = {
   multiplayerMode: 'Multiplayer',
   tutorial: 'Tutorial',
   startTutorial: 'Start tutorial',
-  rulesTutorialPitch: 'New to Coup? Learn the rules by playing one game.',
+  rulesTutorialPitch: 'New to Coup?',
   backToMenu: 'Back to menu',
   continueTutorial: 'Continue',
   tutorialIntro: 'The old king is dead and the throne is empty. Three factions at court, you, Ada and Alan, all want it.\nEach of you has quietly bought allies at court, and nobody knows who backs whom. Coins buy an assassination, and enough of them buy a coup.\nA lie works until someone calls it. The last faction with allies left takes the court.',
@@ -155,10 +155,13 @@ const english = {
   showdownTitleYou: '{challenger} challenges your',
   showdownTitleByYou: 'You challenge {claimant}’s',
   revealThis: 'Reveal this card',
-  showdownRevealOther: 'You have {role}. Reveal the other card anyway?',
-  revealAnyway: 'Reveal anyway',
+  discardThis: 'Discard this card',
+  showdownRevealOther: 'You have {role}. Discard the other card anyway?',
+  discardAnyway: 'Discard anyway',
   back: 'Back',
   lossTitle: 'Choose an influence to lose',
+  lossTitleCoup: '{name}’s coup',
+  lossTitleAssassinate: '{name} assassinates you',
   rematch: 'Rematch',
   waitingForRematch: 'Host {name} has not started a rematch yet',
   spectating: "You're watching this Game and will get a seat in the next one",
@@ -181,6 +184,8 @@ const english = {
   challengeTip: 'Whoever is wrong loses influence',
   passChallengeTip: 'Let the claim stand',
   passBlockTip: 'Let the action go ahead',
+  passBlockLosesInfluence: 'you lose an influence',
+  passBlockLosesCoins: 'you lose {count} coins',
   challengePrompt: 'Challenge this claim?',
   blockPrompt: 'Block this action?',
   reactionToggle: 'React',
@@ -306,7 +311,7 @@ const simplifiedChinese = {
   multiplayerMode: '多人',
   tutorial: '教程',
   startTutorial: '开始教程',
-  rulesTutorialPitch: '没玩过政变？跟着教程边打边学。',
+  rulesTutorialPitch: '没玩过政变？',
   backToMenu: '返回菜单',
   continueTutorial: '继续',
   tutorialIntro: '老王驾崩，王位空着。宫里有三方势力：你、Ada 和 Alan，都想趁乱夺权。\n各家都暗中收买了朝臣，谁也不知道别人手里握着谁。金币能买一次刺杀，攒够了能发动政变。\n只要没人拆穿，谎话和真话一样管用。最后还有朝臣撑腰的那一方，拿下宫廷。',
@@ -391,10 +396,13 @@ const simplifiedChinese = {
   showdownTitleYou: '{challenger} 质疑你的',
   showdownTitleByYou: '你质疑 {claimant} 的',
   revealThis: '翻开这张',
-  showdownRevealOther: '你有{role}，仍要翻开另一张？',
-  revealAnyway: '仍然翻开',
+  discardThis: '弃掉这张',
+  showdownRevealOther: '你有{role}，仍要弃掉另一张？',
+  discardAnyway: '仍然弃掉',
   back: '返回',
   lossTitle: '选择要失去的影响力',
+  lossTitleCoup: '{name} 发动政变',
+  lossTitleAssassinate: '{name} 暗杀你',
   rematch: '再来一局',
   waitingForRematch: '房主 {name} 尚未发起再来一局',
   spectating: '你在观战，下一局开始时入座',
@@ -417,6 +425,8 @@ const simplifiedChinese = {
   challengeTip: '说错的一方失去影响力',
   passChallengeTip: '放过这个声称',
   passBlockTip: '让这个行动生效',
+  passBlockLosesInfluence: '你会失去一点影响力',
+  passBlockLosesCoins: '你会失去 {count} 金币',
   challengePrompt: '质疑此声称？',
   blockPrompt: '阻挡此行动？',
   reactionToggle: '表态',
@@ -513,6 +523,8 @@ interface MessageValues {
   showdownTitleYou: { challenger: string };
   showdownTitleByYou: { claimant: string };
   showdownRevealOther: { role: string };
+  lossTitleCoup: { name: string };
+  lossTitleAssassinate: { name: string };
   waitingForRematch: { name: string };
   spectatorJoined: { name: string };
   coinCount: { count: number };
@@ -529,6 +541,7 @@ interface MessageValues {
   posterPlayers: { count: number };
   posterLabel: { name: string };
   timeToAct: { time: string };
+  passBlockLosesCoins: { count: number };
   expandLog: { action: string };
   collapseLog: { action: string };
   narrationAction: { actor: string; action: string };

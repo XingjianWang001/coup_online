@@ -3,6 +3,8 @@ import type { NoticeDescriptor } from './localization.ts';
 import { awaitingMe, type LogEntry } from './narration.ts';
 import type { Identity } from './socket.ts';
 
+const LOG_LIMIT = 500;
+
 export interface CountdownSnapshot {
   remainingMs: number | null;
   deadlineAt: number | null;
@@ -228,11 +230,18 @@ export function reduceSession(s: Session, msg: ServerMessage, now: number): Sess
         ...withNotices(s, eventNotices(msg.events, s.playerId)),
         stories,
         ...(resolved ? { heldMotions: withMotions(s.heldMotions, motions) } : { motions: withMotions(s.motions, motions) }),
-        log: [...s.log, ...entries].slice(-500),
+        log: [...s.log, ...entries].slice(-LOG_LIMIT),
         nextLogId: s.nextLogId + entries.length,
         // 已揭晓的舞台不再换揭晓结果：动画中途换掉会让它的结束回调永远不触发，舞台挡住整局（下一场对质在动画期间已结束）
         showdown: s.showdown && !s.showdown.reveal && resolved ? { ...s.showdown, reveal: { slot: resolved.slot, role: resolved.role, truth: resolved.truth } } : s.showdown,
       };
+    }
+    case 'history': {
+      // 进房时服务器补发的本局事件：整段换掉记录（编号和一路收到的一致），声称过的角色照样记下，但不弹提示、不播动效
+      const entries = msg.events.map((event, i) => ({ id: i, event }));
+      // 只截短显示的记录。较早的声称在玩家换牌前仍然有效。
+      const { stories } = seatMotions({ ...s, stories: {} }, entries);
+      return { ...s, log: entries.slice(-LOG_LIMIT), nextLogId: entries.length, stories };
     }
     case 'showdownFocus':
       return s.showdown && !s.showdown.reveal ? { ...s, showdown: { ...s.showdown, focus: msg.slot } } : s;
@@ -326,6 +335,22 @@ export function openStages(s: Session): Stages {
 // 这次选牌是被政变：政变不经过问询、直接结算，没有待结算的行动；被暗杀、质疑失败时都有（engine 里 startLoss 的三处调用）。
 // 只看公开状态，所以断线重连后也成立
 export const lossFromCoup = (state: PublicState) => state.phase === 'choosingLoss' && state.pending === null;
+
+// 选牌舞台的标题说为什么要失去影响力：这次质疑输了（之后还没为它丢过牌）、被政变、被暗杀。
+// 认不出时（例如重连后记录不全，又不是政变或暗杀）为 null，标题退回泛泛的一句
+export type LossCause = { kind: 'coup' | 'assassinate'; by: string } | { kind: 'challenge'; role: Role };
+export function lossCause(s: Pick<Session, 'publicState' | 'log' | 'playerId'>): LossCause | null {
+  const state = s.publicState;
+  if (state?.phase !== 'choosingLoss' || state.lossPlayerId !== s.playerId) return null;
+  for (let i = s.log.length - 1; i >= 0; i--) {
+    const e = s.log[i].event;
+    if (e.type === 'challengeResolved' && e.loserId === s.playerId) return { kind: 'challenge', role: e.role };
+    if (e.type === 'challengeResolved' || e.type === 'actionChosen' || (e.type === 'influenceLost' && e.playerId === s.playerId)) break;
+  }
+  if (lossFromCoup(state)) return { kind: 'coup', by: state.currentPlayerId! };
+  if (state.pending?.action === 'assassinate') return { kind: 'assassinate', by: state.pending.actorId };
+  return null;
+}
 
 // 提示条被压住：发牌展示或对质舞台挡着牌桌（CONTEXT.md「提示条」）
 export const noticeHeld = (stages: Stages) => stages.deal || stages.showdown;

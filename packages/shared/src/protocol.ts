@@ -10,7 +10,8 @@ export const VERSION_MISMATCH = 'versionMismatch';
 export const ACTION_TIMEOUT_MS = 60_000;
 export const WINDOW_TIMEOUT_MS = 20_000;
 export const DISCONNECT_GRACE_MS = 90_000;
-// 对质揭晓后下一段计时顺延这么久，留给客户端播完翻牌、换牌或落回座位的动画（client/src/motion.ts 的测试守着这个上限）
+// 对质揭晓后的这么久里开始的计时都顺延到它之后，留给客户端播完翻牌、换牌或落回座位的动画：有人在别人的动画播完前出招，
+// 下一段也不从动画中途算起（client/src/motion.ts 的测试守着这个上限）
 export const REVEAL_MS = 6_000;
 // 政变：发起者座位上的纹章玫瑰背后灵播这么久，被政变的人之后才看到选牌界面。服务器把他的选牌时限和电脑玩家的出手顺延同样长
 export const COUP_GHOST_MS = 1_400;
@@ -225,6 +226,8 @@ export type ServerMessage =
   // tutorialStep：教程停在剧本第几步（TUTORIAL_STEPS 的下标，讲解文字由客户端按它取），教程外为 null
   | { type: 'privateState'; hand: Card[]; tutorialStep: number | null }
   | { type: 'events'; events: GameEvent[] }
+  // 进房时补发本局已发生的事件（刷新、重连、中途观战）：客户端据此重建记录，不弹提示、不播动效
+  | { type: 'history'; events: GameEvent[] }
   | { type: 'showdownFocus'; slot: number | null }
   | { type: 'reaction'; playerId: string; reaction: Reaction }
   // inRoom：这条连接此刻是否还在房间里。不在（房间已释放、重连时座位已不在……）则会话结束，客户端不必按错误码猜

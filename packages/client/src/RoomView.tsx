@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type DependencyList, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
-import { ACTION_CLAIM, ASSASSINATE_COST, BLOCK_ROLES, COUP_COST, COUP_GHOST_MS, FORCED_COUP_COINS, influenceOf, MAX_PLAYERS, STRENGTHS, type ActionType, type Card, type LobbyPlayer, type PublicState, type Reaction, type Role, type Strength, type TUTORIAL_STEPS, type TutorialMove } from '@coup/shared';
+import { ACTION_CLAIM, ACTION_TIMEOUT_MS, ASSASSINATE_COST, BLOCK_ROLES, COUP_COST, COUP_GHOST_MS, FORCED_COUP_COINS, STEAL_AMOUNT, WINDOW_TIMEOUT_MS, influenceOf, MAX_PLAYERS, STRENGTHS, type ActionType, type Card, type LobbyPlayer, type PublicState, type Reaction, type Role, type Strength, type TUTORIAL_STEPS, type TutorialMove } from '@coup/shared';
 import { connect, send } from './socket.ts';
 import { actionName, ACTIONS, roleDescription, roleName, roleShortName, type RuleTip } from './rules.ts';
 import { describeLesson, describePending, describeReaction, describeWaiting, groupLog, nameOf, segmentsText, selfAsYou, type LogEntry, type Segment } from './narration.ts';
@@ -10,13 +10,26 @@ import { prefersReducedMotion, useSmoothHeight } from './motion.ts';
 import type { LatestReaction, ReactionBubble, SeatMotion, TransientNoticeState } from './session.ts';
 import { placeSeats, type PlacedSeat, type SeatSide } from './seating.ts';
 import { localizeCoinCount, localizeNotice, translate, translateParts, type Locale } from './localization.ts';
-import { DecisionTimer, type Clock } from './clock.tsx';
-import { AddComputerIcon, CoinIcon, ComputerBadge, CrownIcon, Glyph, OfflineBadge, QrCodeIcon, RoleIcon, RoseIcon } from './icons.tsx';
+import { DecisionBar, DecisionTimer, remainingOf, type Clock } from './clock.tsx';
+import { AddComputerIcon, CardIcon, CoinIcon, ComputerBadge, CrownIcon, EyeIcon, Glyph, OfflineBadge, QrCodeIcon, RoleIcon, RoseIcon } from './icons.tsx';
 import { ReactionTray } from './ReactionTray.tsx';
 import { PosterDialog } from './poster.tsx';
 import { ACTION_KEYS, BLOCK_KEYS, CANCEL_KEY, CHALLENGE_KEY, PASS_KEY, REMATCH_KEY, shortcutOf, targetKey } from './shortcuts.ts';
 
 const CONTROLS_ARM_MS = 500; // 控制区换内容后多久才收输入，见 GameBoard 的 armedKey
+
+// 超时（CONTEXT.md「默认行动」「默认选择」）：时间到之前一刻，控制区里服务器会替你选的那个按钮亮起来，
+// 停这么久才换内容，看得出这一步是时间到了替你选的。比服务器略早亮：消息在路上的那一会儿按钮已不收输入
+const TIMEOUT_PICK_MS = 800;
+const TIMEOUT_LEAD_MS = 200;
+type TimeoutPick = 'income' | 'coup' | 'passChallenge' | 'passBlock';
+
+// 选目标时悬停的名字对应的座位上盖的图标：行动的角色，政变是纹章玫瑰
+const AIM_ICONS: Partial<Record<ActionType, { color: string; icon: ReactNode }>> = {
+  assassinate: { color: 'var(--assassin)', icon: <RoleIcon role="assassin" /> },
+  steal: { color: 'var(--captain)', icon: <RoleIcon role="captain" /> },
+  coup: { color: 'var(--gold)', icon: <RoseIcon /> },
+};
 
 function InviteLink(props: {
   roomCode: string;
@@ -671,7 +684,15 @@ function GameBoard(props: {
   // 叙述、记录、等待行、表态用的牌局状态：中文里自己的昵称换成「你」
   const told = selfAsYou(state, me, props.locale);
   const waiting = me && state.phase !== 'showdown' ? describeWaiting(told, me, props.locale) : null;
+  // 观战（CONTEXT.md）：不在这局牌局里，等待行开头一个眼睛
+  const spectating = !myView && state.phase !== 'gameOver';
   const timer = <DecisionTimer clock={props.clock} locale={props.locale} />;
+  // 选目标时悬停（键盘焦点、长按）的那个名字：它的座位蒙上一层，中间是这个行动的图标
+  const [aimedAt, setAimedAt] = useState<string | null>(null);
+  const aim = props.selectedAction ? AIM_ICONS[props.selectedAction] : undefined;
+  useEffect(() => {
+    if (!props.selectedAction || !isMyTurn) setAimedAt(null);
+  }, [props.selectedAction, isMyTurn]);
 
   const narration = describePending(told, props.locale);
   // 终局：胜者写在桌心，座位戴冠、挂金环；不再另起横幅
@@ -719,6 +740,9 @@ function GameBoard(props: {
     const influence = influenceOf(state, p);
     const isTargeted = p.alive && pending?.targetId === p.id && TARGETED_PHASES.has(state.phase);
     const isWinner = state.phase === 'gameOver' && p.id === state.winnerId;
+    // 被质疑的阻挡者：金框还在行动者身上，他的座位用所声称角色的颜色另围一圈
+    const claimRole = state.phase === 'awaitingChallenge' && state.challengeSubject === 'block' && p.id === pending?.blockById ? pending.blockRole : undefined;
+    const style = { ...(angle != null && { '--seat-angle': `${angle}deg` }), ...(claimRole && { '--claim': `var(--${claimRole})` }) } as CSSProperties;
     const coinMotion = props.motions.find((m) => m.playerId === p.id && m.kind === 'coins');
     const ghost = props.motions.find((m) => m.playerId === p.id && m.kind === 'ghost');
     const coup = props.motions.find((m) => m.playerId === p.id && m.kind === 'coup');
@@ -726,9 +750,9 @@ function GameBoard(props: {
       <div
         key={p.id}
         data-seat={p.id}
-        className={`seat ${angle == null ? 'self' : 'opponent'}${isCurrent ? ' current' : ''}${isLosing ? ' losing' : ''}${isTargeted ? ' targeted' : ''}${isWinner ? ' winner' : ''}${p.alive ? '' : ' dead'}`}
+        className={`seat ${angle == null ? 'self' : 'opponent'}${isCurrent ? ' current' : ''}${isLosing ? ' losing' : ''}${isTargeted ? ' targeted' : ''}${isWinner ? ' winner' : ''}${claimRole ? ' claimant' : ''}${p.alive ? '' : ' dead'}`}
         aria-current={isCurrent ? 'true' : undefined}
-        style={angle == null ? undefined : ({ '--seat-angle': `${angle}deg` } as CSSProperties)}
+        style={style}
       >
         <div className="seat-head">
           <SeatName name={p.name}>
@@ -788,6 +812,11 @@ function GameBoard(props: {
         {renderNameplate(p.id)}
         {ghost?.kind === 'ghost' && <SeatGhost key={ghost.id} motion={ghost} onDone={props.onMotionDone} />}
         {coup && <SeatCoup key={coup.id} />}
+        {aim && p.id !== me && p.alive && (
+          <span className={`seat-aim${aimedAt === p.id ? ' active' : ''}`} style={{ color: aim.color }} aria-hidden="true">
+            {aim.icon}
+          </span>
+        )}
       </div>
     );
   };
@@ -802,9 +831,35 @@ function GameBoard(props: {
   else if (me === props.hostId && rematchOpen) controlMode = 'rematch';
   // 再来一局的键不随行动者变：旁观时电脑约 1 秒一步，按钮不能每步重挂载、短暂 inert
   const controlKey = controlMode === 'rematch' ? controlMode : `${controlMode}:${state.currentPlayerId ?? ''}:${pending?.actorId ?? ''}:${state.lossPlayerId ?? ''}`;
+  // 时间到时服务器替你选的：行动超时收入（金币够了必须政变时政变），问询窗口超时放过
+  const mustCoup = (myView?.coins ?? 0) >= FORCED_COUP_COINS;
+  const defaultPick: TimeoutPick | null =
+    controlMode === 'action' ? (mustCoup ? 'coup' : 'income') : controlMode === 'challenge' ? 'passChallenge' : controlMode === 'block' ? 'passBlock' : null;
+  const [timeoutPick, setTimeoutPick] = useState<{ key: string; pick: TimeoutPick; until: number } | null>(null);
+  useEffect(() => {
+    const left = remainingOf(props.clock);
+    if (!defaultPick || tutorial || left == null) return;
+    const timer = setTimeout(() => {
+      props.setSelectedAction(null); // 正在选目标：先退回行动网格，亮的是「收入」
+      const until = performance.now() + TIMEOUT_PICK_MS;
+      setTimeoutPick((cur) => (cur?.key === controlKey ? cur : { key: controlKey, pick: defaultPick, until }));
+    }, Math.max(0, left - TIMEOUT_LEAD_MS));
+    return () => clearTimeout(timer);
+  }, [controlKey, defaultPick, props.clock?.snapshot, props.clock?.serverOffsetMs, tutorial]);
+  // 高亮至少保留 800ms。新决策到得晚时，旧按钮一直锁到新决策到达。
+  useEffect(() => {
+    if (!timeoutPick || timeoutPick.key === controlKey) return;
+    const timer = setTimeout(() => setTimeoutPick(null), Math.max(0, timeoutPick.until - performance.now()));
+    return () => clearTimeout(timer);
+  }, [timeoutPick, controlKey]);
+  // 亮起的那一下按钮不再收输入；服务器的新状态先到了，控制区先停在亮着按钮的那一刻，到点再换
+  const lit = timeoutPick?.key === controlKey ? timeoutPick.pick : null;
+  const holding = !!timeoutPick && timeoutPick.key !== controlKey;
+  const shownKey = holding ? timeoutPick.key : controlKey;
   // 控制区外壳常驻，换内容（换模式、进出选目标、等待提示变化）时高度平滑过渡；内层按 controlKey 重挂载播入场动画
   const controlsRef = useRef<HTMLDivElement>(null);
-  useSmoothHeight(controlsRef, [controlKey, props.selectedAction, waiting, props.locale, props.lesson?.step.id]);
+  const frozenBody = useRef<ReactNode>(null);
+  useSmoothHeight(controlsRef, [shownKey, props.selectedAction, waiting, props.locale, props.lesson?.step.id]);
   // 教程里只放开剧本上的那一个选择：它换成金色主按钮，其余照常显示但禁用，悬浮或长按看功能说明（同行动气泡）。
   // 这一步的规则说明关掉之前一个也不放开
   const scripted: TutorialMove | null = props.lesson && !props.lesson.ruleTip && 'you' in props.lesson.step ? props.lesson.step.you : null;
@@ -813,13 +868,13 @@ function GameBoard(props: {
   const withTip = (tip: ReactNode, button: ReactNode) => (tutorial ? <TipAnchor tip={tip}>{button}</TipAnchor> : button);
   // 换内容后短暂 inert：别人抢先阻挡外援时，按钮原地从「阻挡」换成「质疑」，手快的那一下不能落到新按钮上。
   // 固定时长是刻意的粗略估计：盖过入场动画和一次手快的点击，远短于决策倒计时
-  const [armedKey, setArmedKey] = useState(controlKey);
+  const [armedKey, setArmedKey] = useState(shownKey);
   useEffect(() => {
-    const timer = setTimeout(() => setArmedKey(controlKey), CONTROLS_ARM_MS);
+    const timer = setTimeout(() => setArmedKey(shownKey), CONTROLS_ARM_MS);
     return () => clearTimeout(timer);
-  }, [controlKey]);
+  }, [shownKey]);
   // 讲解在控制区时，焦点等控制区解除 inert 后再落到金色按钮上
-  const armed = armedKey === controlKey;
+  const armed = armedKey === shownKey;
   // 键盘快捷键：按下的键对应控制区里哪个按钮，就点哪个。控制区换内容后 inert 的那一会儿、对话框（舞台、规则、设置）开着时都不响应
   useEffect(() => {
     if (!props.shortcuts) return;
@@ -853,6 +908,117 @@ function GameBoard(props: {
       return next;
     });
   };
+
+  // 控制区当前的内容
+  const litProps = (pick: TimeoutPick, button: { className?: string; disabled?: boolean }) => (lit === pick ? { ...button, className: 'primary timeout-pick' } : button);
+  // 自己是暗杀、偷窃的目标时，「不阻挡」的后果：气泡里画出来，读屏念出来。偷不到东西（没有金币）时不提
+  const stealLoss = Math.min(STEAL_AMOUNT, myView?.coins ?? 0);
+  const passBlockCost = tutorial || pending?.targetId !== me ? null : pending?.action === 'assassinate' ? 'influence' : pending?.action === 'steal' && stealLoss > 0 ? stealLoss : null;
+  const passBlockButton = (
+    <button {...litProps('passBlock', goldIfScripted(scripted?.type === 'passBlock', 'ghost'))} aria-keyshortcuts={key(PASS_KEY)} aria-describedby={passBlockCost === null ? undefined : 'pass-block-cost'} onClick={() => props.onIntent({ type: 'passBlock' })}>
+      {translate(props.locale, 'passBlock')}
+    </button>
+  );
+  const spectatingText = translate(props.locale, 'spectating');
+  const body = (
+      <div className="controls-body" key={controlKey} {...{ inert: armed && !lit ? undefined : '' }}>
+        {state.phase === 'choosingAction' && isMyTurn && (
+          <Actions
+            timer={timer}
+            coins={myView?.coins ?? 0}
+            selectedAction={props.selectedAction}
+            shortcuts={props.shortcuts}
+            onSelect={props.setSelectedAction}
+            targets={aliveOthers}
+            onAction={props.onAction}
+            onAim={setAimedAt}
+            lit={lit}
+            only={!tutorial ? undefined : scripted?.type === 'chooseAction' ? { action: scripted.action, targetId: scripted.target === undefined ? undefined : state.players[scripted.target]?.id } : null}
+            locale={props.locale}
+          />
+        )}
+
+        {canChallenge && (
+          <div className="row" role="group" aria-labelledby="challenge-heading">
+            <p id="challenge-heading" className="decision-heading">{translate(props.locale, 'challengePrompt')} {timer}</p>
+            {withTip(translate(props.locale, 'challengeTip'), (
+              <button {...goldIfScripted(scripted?.type === 'challenge')} aria-keyshortcuts={key(CHALLENGE_KEY)} onClick={() => props.onIntent({ type: 'challenge' })}>{translate(props.locale, 'challenge')}</button>
+            ))}
+            {withTip(translate(props.locale, 'passChallengeTip'), (
+              <button {...litProps('passChallenge', goldIfScripted(scripted?.type === 'passChallenge', 'ghost'))} aria-keyshortcuts={key(PASS_KEY)} onClick={() => props.onIntent({ type: 'passChallenge' })}>
+                {translate(props.locale, 'passChallenge')}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {canBlock && (
+          <div className="row" role="group" aria-labelledby="block-heading">
+            <p id="block-heading" className="decision-heading">{translate(props.locale, 'blockPrompt')} {timer}</p>
+            {canBlockRoles.map((r) => (
+              <Fragment key={r}>
+                {withTip(<span className={`role--${r}`}><RoleIcon role={r} /></span>, (
+                  <button {...goldIfScripted(scripted?.type === 'block' && scripted.role === r, `role-btn role--${r}`)} aria-keyshortcuts={key(BLOCK_KEYS[r])} onClick={() => props.onIntent({ type: 'block', role: r })}>
+                    {translate(props.locale, 'blockWith', { role: roleName(props.locale, r) })}
+                  </button>
+                ))}
+              </Fragment>
+            ))}
+            {tutorial ? (
+              <TipAnchor tip={translate(props.locale, 'passBlockTip')}>{passBlockButton}</TipAnchor>
+            ) : passBlockCost === null ? passBlockButton : (
+              <TipAnchor tip={passBlockCost === 'influence'
+                ? <span className="action-tip-loss"><CardIcon />−1</span>
+                : <span className="action-tip-coins"><CoinIcon />−{passBlockCost}</span>}
+              >
+                {passBlockButton}
+              </TipAnchor>
+            )}
+            {passBlockCost !== null && (
+              <span id="pass-block-cost" className="visually-hidden">
+                {passBlockCost === 'influence' ? translate(props.locale, 'passBlockLosesInfluence') : translate(props.locale, 'passBlockLosesCoins', { count: passBlockCost })}
+              </span>
+            )}
+          </div>
+        )}
+
+        {state.phase === 'gameOver' && me !== props.hostId && (
+          <div className="waiting">{translate(props.locale, 'waitingForRematch', { name: nameOf(state, props.hostId) })}</div>
+        )}
+
+        {/* 再来一局和分享战绩是同一行的两个按钮，中间留缝。教程没有再来一局：走完只回入口菜单 */}
+        {(controlMode === 'rematch' || canPostGameReveal) && (
+          <div className="row end-row">
+            {controlMode === 'rematch' && (
+              tutorial ? (
+                <button className="primary" onClick={props.onLeave}>{translate(props.locale, 'backToMenu')}</button>
+              ) : (
+                <button className="primary" aria-keyshortcuts={key(REMATCH_KEY)} onClick={() => props.onIntent({ type: 'rematch' })}>
+                  {translate(props.locale, 'rematch')}
+                </button>
+              )
+            )}
+            {canPostGameReveal && (
+              <button className="ghost" onClick={() => setPosterOpen(true)}>{translate(props.locale, 'posterOpen')}</button>
+            )}
+          </div>
+        )}
+
+        {(waiting || spectating) && (
+          <div className="waiting decision-heading">
+            <span>
+              {spectating && <span className="spectating" role="img" aria-label={spectatingText} title={spectatingText}><EyeIcon /></span>}
+              {waiting}
+            </span>
+            {waiting && timer}
+          </div>
+        )}
+      </div>
+  );
+  // 停在亮着按钮的那一刻时，画的是那一刻的控制区（已 inert，只是看）
+  if (!holding) frozenBody.current = body;
+  const decisionMine = controlMode === 'action' || controlMode === 'challenge' || controlMode === 'block';
+  const showBar = !timeoutPick && (decisionMine || !!waiting);
 
   return (
     <div className="board">
@@ -888,88 +1054,14 @@ function GameBoard(props: {
       {seats.self && renderSeat(seats.self)}
 
       <div className="controls" ref={controlsRef}>
+      {showBar && <DecisionBar key={props.clock?.snapshot?.deadlineAt} clock={props.clock} totalMs={state.phase === 'choosingAction' || state.phase === 'choosingExchange' ? ACTION_TIMEOUT_MS : WINDOW_TIMEOUT_MS} mine={decisionMine} />}
       {/* 舞台开着时讲解在舞台里，这里收起（高度 0fr ↔ 1fr） */}
       {props.lesson && (
         <div className={`collapse lesson-region${props.lessonInStage ? '' : ' open'}`} {...{ inert: props.lessonInStage ? '' : undefined }}>
           <LessonBlock lesson={props.lesson} locale={props.locale} />
         </div>
       )}
-      <div className="controls-body" key={controlKey} {...{ inert: armedKey === controlKey ? undefined : '' }}>
-        {state.phase === 'choosingAction' && isMyTurn && (
-          <Actions
-            timer={timer}
-            coins={myView?.coins ?? 0}
-            selectedAction={props.selectedAction}
-            shortcuts={props.shortcuts}
-            onSelect={props.setSelectedAction}
-            targets={aliveOthers}
-            onAction={props.onAction}
-            only={!tutorial ? undefined : scripted?.type === 'chooseAction' ? { action: scripted.action, targetId: scripted.target === undefined ? undefined : state.players[scripted.target]?.id } : null}
-            locale={props.locale}
-          />
-        )}
-
-        {canChallenge && (
-          <div className="row" role="group" aria-labelledby="challenge-heading">
-            <p id="challenge-heading" className="decision-heading">{translate(props.locale, 'challengePrompt')} {timer}</p>
-            {withTip(translate(props.locale, 'challengeTip'), (
-              <button {...goldIfScripted(scripted?.type === 'challenge')} aria-keyshortcuts={key(CHALLENGE_KEY)} onClick={() => props.onIntent({ type: 'challenge' })}>{translate(props.locale, 'challenge')}</button>
-            ))}
-            {withTip(translate(props.locale, 'passChallengeTip'), (
-              <button {...goldIfScripted(scripted?.type === 'passChallenge', 'ghost')} aria-keyshortcuts={key(PASS_KEY)} onClick={() => props.onIntent({ type: 'passChallenge' })}>
-                {translate(props.locale, 'passChallenge')}
-              </button>
-            ))}
-          </div>
-        )}
-
-        {canBlock && (
-          <div className="row" role="group" aria-labelledby="block-heading">
-            <p id="block-heading" className="decision-heading">{translate(props.locale, 'blockPrompt')} {timer}</p>
-            {canBlockRoles.map((r) => (
-              <Fragment key={r}>
-                {withTip(<span className={`role--${r}`}><RoleIcon role={r} /></span>, (
-                  <button {...goldIfScripted(scripted?.type === 'block' && scripted.role === r, `role-btn role--${r}`)} aria-keyshortcuts={key(BLOCK_KEYS[r])} onClick={() => props.onIntent({ type: 'block', role: r })}>
-                    {translate(props.locale, 'blockWith', { role: roleName(props.locale, r) })}
-                  </button>
-                ))}
-              </Fragment>
-            ))}
-            {withTip(translate(props.locale, 'passBlockTip'), (
-              <button {...goldIfScripted(scripted?.type === 'passBlock', 'ghost')} aria-keyshortcuts={key(PASS_KEY)} onClick={() => props.onIntent({ type: 'passBlock' })}>
-                {translate(props.locale, 'passBlock')}
-              </button>
-            ))}
-          </div>
-        )}
-
-        {/* 观战（CONTEXT.md）：不在这局牌局里，没有要作的决定 */}
-        {!myView && state.phase !== 'gameOver' && <div className="waiting">{translate(props.locale, 'spectating')}</div>}
-
-        {state.phase === 'gameOver' && me !== props.hostId && (
-          <div className="waiting">{translate(props.locale, 'waitingForRematch', { name: nameOf(state, props.hostId) })}</div>
-        )}
-
-        {/* 再来一局和分享战绩是同一行的两个按钮，中间留缝。教程没有再来一局：走完只回入口菜单 */}
-        {(controlMode === 'rematch' || canPostGameReveal) && (
-          <div className="row end-row">
-            {controlMode === 'rematch' && (
-              tutorial ? (
-                <button className="primary" onClick={props.onLeave}>{translate(props.locale, 'backToMenu')}</button>
-              ) : (
-                <button className="primary" aria-keyshortcuts={key(REMATCH_KEY)} onClick={() => props.onIntent({ type: 'rematch' })}>
-                  {translate(props.locale, 'rematch')}
-                </button>
-              )
-            )}
-            {canPostGameReveal && (
-              <button className="ghost" onClick={() => setPosterOpen(true)}>{translate(props.locale, 'posterOpen')}</button>
-            )}
-          </div>
-        )}
-
-        {waiting && <div className="waiting decision-heading"><span>{waiting}</span>{timer}</div>}
-      </div>
+      {holding ? frozenBody.current : body}
       </div>
 
         {posterOpen && canPostGameReveal && (
@@ -1039,6 +1131,10 @@ function Actions(props: {
   onSelect: (a: ActionType | null) => void;
   targets: { id: string; name: string }[];
   onAction: (a: ActionType, targetId?: string) => void;
+  // 选目标时悬停、键盘焦点或长按某个名字（离开时 null）：那个座位蒙上一层行动的图标
+  onAim: (targetId: string | null) => void;
+  // 时间到、服务器会替你选的那个行动：亮成金色
+  lit: TimeoutPick | null;
   // 教程：只放开这个行动（和目标），null 是一个都不放开；undefined 不在教程里
   only?: { action: ActionType; targetId?: string } | null;
   locale: Locale;
@@ -1047,6 +1143,8 @@ function Actions(props: {
   const key = (k: string) => (props.shortcuts ? k : undefined);
   const tutorial = props.only !== undefined;
   const mustCoup = props.coins >= FORCED_COUP_COINS;
+  // 键盘焦点才算对准：进选目标时第一个名字自动获得焦点，鼠标用户不该因此看到蒙层
+  const aimOnFocus = (id: string) => (event: { currentTarget: HTMLElement }) => event.currentTarget.matches(':focus-visible') && props.onAim(id);
   const label = (action: ActionType): string => {
     const name = actionName(props.locale, action);
     const claim = ACTION_CLAIM[action];
@@ -1069,9 +1167,21 @@ function Actions(props: {
         {props.targets.map((t, i) => {
           const allowed = !tutorial || props.only?.targetId === t.id;
           return (
-            <button key={t.id} autoFocus={!tutorial && i === 0} className={tutorial && allowed ? 'primary' : undefined} disabled={!allowed} aria-keyshortcuts={key(targetKey(i))} onClick={() => props.onAction(sel.type, t.id)}>
-              {t.name}
-            </button>
+            <TipAnchor key={t.id} onHold={(on) => props.onAim(on ? t.id : null)}>
+              <button
+                autoFocus={!tutorial && i === 0}
+                className={tutorial && allowed ? 'primary' : undefined}
+                disabled={!allowed}
+                aria-keyshortcuts={key(targetKey(i))}
+                onPointerEnter={(event) => event.pointerType === 'mouse' && props.onAim(t.id)}
+                onPointerLeave={(event) => event.pointerType === 'mouse' && props.onAim(null)}
+                onFocus={aimOnFocus(t.id)}
+                onBlur={() => props.onAim(null)}
+                onClick={() => props.onAction(sel.type, t.id)}
+              >
+                {t.name}
+              </button>
+            </TipAnchor>
           );
         })}
         <button className="ghost" disabled={tutorial} aria-keyshortcuts={key(CANCEL_KEY)} onClick={() => props.onSelect(null)}>
@@ -1103,7 +1213,7 @@ function Actions(props: {
             </>}
           >
             <button
-              className={allowed ? 'primary' : undefined}
+              className={props.lit === a.type ? 'primary timeout-pick' : allowed ? 'primary' : undefined}
               disabled={disabled || (tutorial && !allowed)}
               aria-label={label(a.type)}
               aria-keyshortcuts={key(ACTION_KEYS[a.type])}
@@ -1123,12 +1233,17 @@ function Actions(props: {
 
 // 按钮上方的气泡（行动的费用与声称的角色，教程里质疑、阻挡按钮的功能说明）：悬浮时显示；
 // 触屏长按显示，松手收起，这一下不算点了按钮。置灰的按钮也能看
-function TipAnchor({ tip, children }: { tip: ReactNode; children: ReactNode }) {
+// onHold：长按开始、松手时通知（选目标时用它在座位上盖蒙层，这时没有气泡）
+function TipAnchor({ tip, onHold, children }: { tip?: ReactNode; onHold?: (held: boolean) => void; children: ReactNode }) {
   const [held, setHeld] = useState(false);
   const press = useRef<{ timer?: ReturnType<typeof setTimeout>; shown?: boolean }>({});
+  const hold = (on: boolean) => {
+    setHeld(on);
+    onHold?.(on);
+  };
   const release = () => {
     clearTimeout(press.current.timer);
-    setHeld(false);
+    if (press.current.shown) hold(false);
   };
   return (
     <span
@@ -1138,7 +1253,7 @@ function TipAnchor({ tip, children }: { tip: ReactNode; children: ReactNode }) {
         press.current.shown = false;
         press.current.timer = setTimeout(() => {
           press.current.shown = true;
-          setHeld(true);
+          hold(true);
         }, LONG_PRESS_MS);
       }}
       onPointerUp={release}
@@ -1152,7 +1267,7 @@ function TipAnchor({ tip, children }: { tip: ReactNode; children: ReactNode }) {
       onContextMenu={(event) => event.preventDefault()}
     >
       {children}
-      <span className="action-tip" aria-hidden="true">{tip}</span>
+      {tip != null && <span className="action-tip" aria-hidden="true">{tip}</span>}
     </span>
   );
 }

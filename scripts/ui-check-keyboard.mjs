@@ -115,6 +115,8 @@ export default async function keyboardScenario(ui) {
 
   await press('s');
   await ui.waitFor('#target-heading');
+  await sleep(250);
+  assert(await ui.evaluate(`document.activeElement.matches(':focus-visible') && !!document.querySelector('[data-seat="${bot.state.playerId}"] .seat-aim.active')`), '键盘选目标时首个座位应保持瞄准');
   await press('Escape');
   await until('回到行动', async () => !(await ui.evaluate(`!!document.querySelector('#target-heading')`)));
   await press('s');
@@ -134,7 +136,19 @@ export default async function keyboardScenario(ui) {
   await event('challengeResolved', (e) => !e.truth);
 
   await until('Me 的回合', () => bot.state.pub?.phase === 'choosingAction' && bot.state.pub.currentPlayerId === me().id);
-  await sleep(6_500); // 对质揭晓的动画播完，舞台收起
+  await ui.waitFor('.stage-overlay[data-revealing]');
+  const space = (type) => ui.cdp('Input.dispatchKeyEvent', { type, key: ' ', code: 'Space', windowsVirtualKeyCode: 32 });
+  const rateIs = (rate) => ui.evaluate(`document.getAnimations().some(a => a.id === 'showdown-reveal' && a.playState === 'running' && a.playbackRate === ${rate})`);
+  await space('rawKeyDown');
+  await until('空格快进', () => rateIs(3));
+  await space('keyUp');
+  await until('松开恢复原速', () => rateIs(1));
+  await space('rawKeyDown');
+  await until('再次快进', () => rateIs(3));
+  await ui.evaluate("window.dispatchEvent(new Event('blur'))");
+  await until('切出窗口恢复原速', () => rateIs(1));
+  await space('keyUp');
+  await until('揭晓结束', async () => !(await ui.evaluate("!!document.querySelector('.stage-overlay')")));
   await press('i');
   await event('actionChosen', (e) => e.action === 'income' && e.actorId === me().id);
 
