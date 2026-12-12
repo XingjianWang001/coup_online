@@ -125,6 +125,15 @@ export function App() {
   nameRef.current = name;
   const [roomCode, setRoomCode] = useState(() => LINK_ROOM ?? loadRoomCode() ?? '');
   const [session, dispatchSession] = useReducer(sessionReducer, initialSession);
+  // 窄屏上提示条靠左、在页头的按钮组前截止（CONTEXT.md「提示条」）：按钮组的宽度随语言和版本变，量出来写进 CSS
+  const headerActionsRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = headerActionsRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([entry]) => document.documentElement.style.setProperty('--header-actions-w', `${entry.borderBoxSize[0].inlineSize}px`));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   const {
     roomCode: joined,
     hostId,
@@ -576,7 +585,7 @@ export function App() {
       <Wallpaper />
       <header className="header">
         <h1>{title}</h1>
-        <div className="header-actions">
+        <div className="header-actions" ref={headerActionsRef}>
           <button className="ghost" onClick={() => { setRulesSection(undefined); setShowRules((v) => !v); }}>
             {translate(locale, showRules ? 'closeRules' : 'rules')}
           </button>

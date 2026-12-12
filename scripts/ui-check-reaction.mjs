@@ -30,7 +30,8 @@ export default async function reactionScenario(ui) {
     };
   })()`);
   assert(opponent.seat === 'Van', `表态应出现在 Van 的座位，实际在 ${opponent.seat}`);
-  assert(opponent.target === 'Me', `预告目标应是 Me，实际 ${opponent.target}`);
+  // 中文里自己一律叫「你」（CONTEXT.md「叙述」「记录」），表态里的目标也是
+  assert(opponent.target === '你', `预告目标应是你，实际 ${opponent.target}`);
   assert(opponent.roles.length === 1 && opponent.roles[0].includes('role--assassin'), `只有「暗杀」上刺客色：${JSON.stringify(opponent.roles)}`);
 
   // 真人从面板发短语：自己的铭牌经服务器转发后亮起，座位尺寸不变

@@ -40,7 +40,7 @@ export default async function posterScenario(ui) {
   for (let quiet = 0; quiet < 3; quiet = (await ui.evaluate(`!!document.querySelector('.notice')`)) ? 0 : quiet + 1) await sleep(1_000); // 提示条放完
   await ui.evaluate(`document.querySelector('.seat.self button.post-game-reveal').click()`);
   await sleep(800);
-  await ui.evaluate(`document.getAnimations().forEach((a) => a.finish())`);
+  await ui.evaluate(`document.getAnimations().filter((a) => a.effect?.getComputedTiming().endTime !== Infinity).forEach((a) => a.finish())`);
   await ui.evaluate(`document.querySelector('.controls').scrollIntoView({ block: 'center' })`);
   await ui.shot('game-over');
   const open = await ui.evaluate(`[...document.querySelectorAll('.controls-body button')].some((b) => /^(Share your win|分享战绩)$/.test(b.textContent.trim()))`);
@@ -66,6 +66,6 @@ export default async function posterScenario(ui) {
   console.log('战绩图：', file.name, file.type, `${file.width}×${file.height}`, `${Math.round(file.size / 1024)} KB`);
   assert(file.type === 'image/png' && file.width === 1080 && /^coup-\d{4}-\d{2}-\d{2}\.png$/.test(file.name), `下载的图不对：${JSON.stringify({ ...file, base64: undefined })}`);
   assert(/^(Saved|已保存)$/.test(await ui.evaluate(`document.querySelector('.poster-status').textContent`)), '保存后应提示已保存');
-  await ui.evaluate(`document.getAnimations().forEach((a) => a.finish())`);
+  await ui.evaluate(`document.getAnimations().filter((a) => a.effect?.getComputedTiming().endTime !== Infinity).forEach((a) => a.finish())`);
   await ui.shot('poster-dialog');
 }

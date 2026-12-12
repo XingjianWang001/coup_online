@@ -225,7 +225,7 @@ export function reduceSession(s: Session, msg: ServerMessage, now: number): Sess
       const resolved = msg.events.find((e) => e.type === 'challengeResolved');
       const { motions, stories } = seatMotions(s, entries);
       return {
-        ...withNotices(s, eventNotices(msg.events)),
+        ...withNotices(s, eventNotices(msg.events, s.playerId)),
         stories,
         ...(resolved ? { heldMotions: withMotions(s.heldMotions, motions) } : { motions: withMotions(s.motions, motions) }),
         log: [...s.log, ...entries].slice(-500),
@@ -411,13 +411,14 @@ function seatMotions(s: Session, entries: LogEntry[]): { motions: SeatMotion[]; 
   return { motions, stories };
 }
 
-// 一批事件 → 提示条。终局由桌心的胜者和戴冠座位交代，这一批不弹；同一批里先失去影响力、再被淘汰时只报淘汰
-function eventNotices(events: GameEvent[]): NoticeDescriptor[] {
+// 一批事件 → 提示条。终局由桌心的胜者和戴冠座位交代，这一批不弹；同一批里先失去影响力、再被淘汰时只报淘汰。
+// 自己失去影响力不弹：那张牌是自己刚在舞台上弃的（或在对质舞台上被拆穿），已经看着它发生了；自己被淘汰照样弹
+function eventNotices(events: GameEvent[], me: string | null): NoticeDescriptor[] {
   if (events.some((e) => e.type === 'gameOver')) return [];
   const eliminated = (id: string) => events.some((o) => o.type === 'eliminated' && o.playerId === id);
   return events.flatMap((e): NoticeDescriptor[] => {
     if (e.type === 'eliminated') return [{ key: 'playerEliminated', playerId: e.playerId }];
-    if (e.type === 'influenceLost' && !eliminated(e.playerId)) return [{ key: 'influenceLostNotice', playerId: e.playerId }];
+    if (e.type === 'influenceLost' && e.playerId !== me && !eliminated(e.playerId)) return [{ key: 'influenceLostNotice', playerId: e.playerId }];
     return [];
   });
 }

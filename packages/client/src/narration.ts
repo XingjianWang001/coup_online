@@ -27,9 +27,16 @@ function describeChosenAction(
         role: roleSegment(locale, action.claimedRole),
         action: actionName(locale, action.action),
       })
-    : [translate(locale, 'narrationAction', { actor, action: actionName(locale, action.action) })];
+    : [translate(locale, action.action === 'income' || action.action === 'foreignAid' ? 'narrationTake' : 'narrationAction', { actor, action: actionName(locale, action.action) })];
   if (action.targetId) segments.push(translate(locale, 'narrationTarget', { target: nameOf(state, action.targetId) }));
   return segments;
+}
+
+/** 中文里自己一律叫「你」：给叙述、记录、等待行、表态用的牌局状态，自己的昵称换成「你」（座位上的名字和战绩图照旧用昵称）。
+ * 英文不换：动词要跟着变位（You takes），每条文案都得另写一份 */
+export function selfAsYou(state: PublicState, me: string | undefined, locale: Locale): PublicState {
+  if (locale !== 'zh-CN' || !me || !state.players.some((p) => p.id === me)) return state;
+  return { ...state, players: state.players.map((p) => (p.id === me ? { ...p, name: translate(locale, 'selfName') } : p)) };
 }
 
 /** 教程这一步的讲解：文案里的 {角色} 换成按角色上色的角色名 */
@@ -189,9 +196,11 @@ export interface LogGroup {
   id: number;
   action: Segment[];
   entries: { id: number; text: Segment[] }[];
+  // 这一组的行动还没结算完（没等到 turnChanged）：桌心的叙述正说着它，记录先不重复
+  open?: boolean;
 }
 
-/** 把扁平事件按行动分组：actionChosen 开组、turnChanged 收组、gameOver 独立成组。 */
+/** 把扁平事件按行动分组：actionChosen 开组、turnChanged 收组。gameOver 不进记录：胜者写在桌心、座位戴冠。 */
 export function groupLog(entries: LogEntry[], state: PublicState, locale: Locale = 'zh-CN'): LogGroup[] {
   const groups: LogGroup[] = [];
   let current: LogGroup | null = null;
@@ -207,7 +216,6 @@ export function groupLog(entries: LogEntry[], state: PublicState, locale: Locale
         break;
       case 'gameOver':
         current = null;
-        groups.push({ id, action: describeEvent(event, state, locale)!, entries: [] });
         break;
       default: {
         const text = describeEvent(event, state, locale);
@@ -217,6 +225,7 @@ export function groupLog(entries: LogEntry[], state: PublicState, locale: Locale
       }
     }
   }
+  if (current) current.open = true;
   return groups;
 }
 

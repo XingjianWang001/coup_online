@@ -164,6 +164,7 @@ const english = {
   spectating: "You're watching this Game and will get a seat in the next one",
   spectatorJoined: '{name} is watching',
   selfMarker: ' (you)',
+  selfName: 'you',
   eliminatedMarker: 'Out',
   targetedMarker: ', targeted',
   coinCount: '{count} coins',
@@ -213,7 +214,6 @@ const english = {
   cardRevealed: '{role} card (revealed)',
   cardPostGameHidden: '{role} card, not unveiled. Select it to unveil it to everyone',
   cardPostGameRevealed: '{role} card, unveiled',
-  postGameRevealHint: 'Choose a hidden card to unveil to everyone',
   posterOpen: 'Share your win',
   posterTitle: 'Victory poster',
   closePoster: 'Close',
@@ -233,6 +233,7 @@ const english = {
   expandLog: 'Expand details for {action}',
   collapseLog: 'Collapse details for {action}',
   narrationAction: '{actor} uses {action}',
+  narrationTake: '{actor} takes {action}',
   narrationClaim: '{actor} claims {role} to {action}',
   narrationTarget: ', targeting {target}',
   narrationBlock: '; {blocker} blocks with {role}',
@@ -399,6 +400,7 @@ const simplifiedChinese = {
   spectating: '你在观战，下一局开始时入座',
   spectatorJoined: '{name} 进来观战',
   selfMarker: '（你）',
+  selfName: '你',
   eliminatedMarker: '出局',
   targetedMarker: '，被针对',
   coinCount: '{count} 金币',
@@ -448,7 +450,6 @@ const simplifiedChinese = {
   cardRevealed: '{role}牌（已翻开）',
   cardPostGameHidden: '{role}牌，未揭晓，选中即向所有人揭晓',
   cardPostGameRevealed: '{role}牌，已揭晓',
-  postGameRevealHint: '选一张暗牌，向所有人揭晓',
   posterOpen: '分享战绩',
   posterTitle: '战绩图',
   closePoster: '关闭',
@@ -468,6 +469,7 @@ const simplifiedChinese = {
   expandLog: '展开{action}的详情',
   collapseLog: '收起{action}的详情',
   narrationAction: '{actor} 发动{action}',
+  narrationTake: '{actor} 拿{action}',
   narrationClaim: '{actor} 声称{role}发动{action}',
   narrationTarget: '，目标 {target}',
   narrationBlock: '；{blocker} 用{role}阻挡',
@@ -530,6 +532,7 @@ interface MessageValues {
   expandLog: { action: string };
   collapseLog: { action: string };
   narrationAction: { actor: string; action: string };
+  narrationTake: { actor: string; action: string };
   narrationClaim: { actor: string; role: string; action: string };
   narrationTarget: { target: string };
   narrationBlock: { blocker: string; role: string };
