@@ -226,6 +226,25 @@ export function QrCodeIcon() {
   );
 }
 
+// 眼睛：观战（控制区等待行开头）
+export function EyeIcon() {
+  return (
+    <Glyph size={18} className="inline-icon">
+      <path d="M2 12 Q12 3.5 22 12 Q12 20.5 2 12 Z" />
+      <circle className="f" cx="12" cy="12" r="3.2" />
+    </Glyph>
+  );
+}
+
+// 一张牌（一点影响力）：「不阻挡」的后果气泡里和银元并列
+export function CardIcon() {
+  return (
+    <Glyph size={16} className="inline-icon">
+      <rect x="6" y="2.5" width="12" height="19" rx="2.2" />
+    </Glyph>
+  );
+}
+
 // 圈中问号：设置里一项旁边的说明入口，打开规则中心对应的一节。下面的点同二维码，是零长线段
 export function HelpIcon() {
   return (

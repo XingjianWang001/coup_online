@@ -1430,12 +1430,29 @@ input:focus-visible {
 /* ---------- 行动区 ---------- */
 /* 牌桌和自己的座位是一组，控制区和表态是另一组：组间比座位之间多空 8px，表态贴着控制区 */
 .controls {
+  position: relative;
   margin-top: var(--sp-2);
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: var(--r-lg);
   padding: var(--sp-4);
 }
+
+/* 决策倒计时的进度条：压在控制区上沿那条边上，两端让开圆角。自己的决定是金色、最后几秒变红；等别人时只是一条淡线 */
+.decision-bar {
+  position: absolute;
+  top: -1px;
+  inset-inline: var(--r-lg);
+  height: 2px;
+  border-radius: 1px;
+  background: var(--text-3);
+  transform-origin: left;
+  transform: scaleX(var(--left));
+  transition: transform 250ms linear, background-color 0.3s ease;
+  pointer-events: none;
+}
+.decision-bar.mine { background: var(--gold); }
+.decision-bar.urgent { background: var(--err); }
 
 /* 没有要作的决定也没有消息（例如出局后旁观）时不显示空框；教程里有讲解就照常显示 */
 .controls:not(:has(> .lesson-region.open)):has(> .controls-body:empty) { display: none; }
@@ -1477,9 +1494,14 @@ input:focus-visible {
 
 .actions {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--sp-2);
 }
+
+/* 倒计时跟在按钮后面：行动网格里占最后一格，决定那一行里紧挨着最后一个按钮 */
+.actions > .decision-timer { justify-self: center; }
+.controls-body > .row { justify-content: center; }
+.row > .decision-timer { margin-inline-start: var(--sp-2); }
 
 /* 必须政变提示、选目标标题：占满整行 */
 .actions > p {
@@ -1538,6 +1560,16 @@ input:focus-visible {
   height: 22px;
 }
 .action-tip .rose { color: var(--gold); }
+
+/* 「不阻挡」的后果：失去一张牌（象牙色），和失去银元（金色）并列 */
+.action-tip-loss {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
 
 /* 行动的快捷键（CONTEXT.md「键盘快捷键」）：键帽样式，排在气泡最右。触屏长按看气泡时不出现：没有键盘，这一格只是噪音 */
 .action-tip-key {
@@ -1625,13 +1657,15 @@ input:focus-visible {
   justify-content: space-between;
   gap: var(--sp-2);
 }
-/* 与其他阶段的标题同字号、无额外内边距，倒计时才落在同一点 */
+/* 等待行：一行居中，倒计时紧跟在字后面；观战时开头一个眼睛 */
 .waiting.decision-heading {
-  text-align: start;
+  justify-content: center;
+  flex-wrap: wrap;
   padding: 0;
   font-size: 14px;
   overflow-wrap: anywhere;
 }
+.waiting .spectating { display: inline-flex; color: var(--text-2); }
 .controls-body > .row { margin-top: 0; }
 .actions button { overflow-wrap: anywhere; }
 /* ---------- 表态面板：记录上方，收起时只有一行 ---------- */
@@ -2526,6 +2560,31 @@ button.post-game-reveal:not([aria-disabled]) .card { box-shadow: 0 0 14px color-
   box-shadow: 0 0 0 1px color-mix(in oklch, var(--text) 35%, transparent);
 }
 
+/* 被质疑的阻挡者：边框换成他声称的角色色（被偷的人挡了偷窃时，盖过目标的象牙色） */
+.seat.claimant {
+  border-color: var(--claim);
+  box-shadow: 0 0 0 1px color-mix(in oklch, var(--claim) 45%, transparent);
+}
+
+/* 选目标时悬停的名字：那个座位整个蒙上半透明的一层，中间是这个行动的图标 */
+.seat-aim {
+  position: absolute;
+  inset: -1px;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  border-radius: inherit;
+  background: color-mix(in oklch, var(--canvas) 62%, transparent);
+  pointer-events: none;
+  animation: fade-in 120ms ease;
+}
+.seat-aim .glyph {
+  --surface: var(--canvas);
+  width: min(56%, 64px);
+  height: auto;
+  aspect-ratio: 1;
+}
+
 /* 淘汰：最后一张牌先翻开（card-flip 400ms），翻完座位再慢慢暗下去 */
 .seat.dead > :not(.nameplate) {
   transition-duration: 0.5s;
@@ -2571,12 +2630,14 @@ button.post-game-reveal:not([aria-disabled]) .card { box-shadow: 0 0 14px color-
 .controls-body { animation: slide-in 220ms cubic-bezier(0.16, 1, 0.3, 1); }
 .log { animation: slide-in 200ms cubic-bezier(0.16, 1, 0.3, 1); }
 
-/* 倒计时紧迫：金 → 琥珀呼吸 */
+/* 倒计时紧迫：变红并呼吸 */
 @keyframes urgent-pulse {
-  0%, 100% { color: var(--gold); }
-  50%      { color: var(--warn); }
+  50% { opacity: 0.55; }
 }
-.decision-timer.urgent { animation: urgent-pulse 1s ease-in-out infinite; }
+.decision-timer.urgent {
+  color: var(--err);
+  animation: urgent-pulse 1s ease-in-out infinite;
+}
 
 /* 浮层 / 模态 */
 @keyframes fade-in {
@@ -2621,8 +2682,10 @@ button.post-game-reveal:not([aria-disabled]) .card { box-shadow: 0 0 14px color-
   .cards-row .card.post-game-revealed { animation: fade-in 200ms linear; }
   button.post-game-reveal,
   button.post-game-reveal .card { transition: none; }
-  /* 不呼吸，但保留「快到时」的状态：静态琥珀 */
-  .decision-timer.urgent { animation: none; color: var(--warn); }
+  /* 不呼吸，但保留「快到时」的状态：静态的红；进度条不滑，按每次刷新跳 */
+  .decision-timer.urgent { animation: none; }
+  .decision-bar { transition: none; }
+  .seat-aim { animation: none; }
   .role-btn { transition: none; }
   .coin-delta { animation: coin-fade 600ms linear both; }
   .coin-count.bump { animation: none; }

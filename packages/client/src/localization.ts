@@ -180,6 +180,8 @@ const english = {
   challengeTip: 'Whoever is wrong loses influence',
   passChallengeTip: 'Let the claim stand',
   passBlockTip: 'Let the action go ahead',
+  passBlockLosesInfluence: 'you lose an influence',
+  passBlockLosesCoins: 'you lose {count} coins',
   challengePrompt: 'Challenge this claim?',
   blockPrompt: 'Block this action?',
   reactionToggle: 'React',
@@ -415,6 +417,8 @@ const simplifiedChinese = {
   challengeTip: '说错的一方失去影响力',
   passChallengeTip: '放过这个声称',
   passBlockTip: '让这个行动生效',
+  passBlockLosesInfluence: '你会失去一点影响力',
+  passBlockLosesCoins: '你会失去 {count} 金币',
   challengePrompt: '质疑此声称？',
   blockPrompt: '阻挡此行动？',
   reactionToggle: '表态',
@@ -527,6 +531,7 @@ interface MessageValues {
   posterPlayers: { count: number };
   posterLabel: { name: string };
   timeToAct: { time: string };
+  passBlockLosesCoins: { count: number };
   expandLog: { action: string };
   collapseLog: { action: string };
   narrationAction: { actor: string; action: string };
