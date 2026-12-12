@@ -128,7 +128,6 @@ export interface MusicSettings {
   muted: boolean;
   duelSong: boolean; // 决战曲，默认关
   effects: boolean;
-  stereo: boolean;
   piece: MusicPiece;
 }
 
@@ -136,7 +135,7 @@ const VOLUME_KEY = 'coup.musicVolume';
 const MUTED_KEY = 'coup.musicMuted';
 const DUEL_SONG_KEY = 'coup.duelSong';
 const PIECE_KEY = 'coup.musicPiece';
-const DEFAULT_SETTINGS: MusicSettings = { volume: 50, muted: false, duelSong: false, piece: DEFAULT_PIECE, effects: true, stereo: true };
+const DEFAULT_SETTINGS: MusicSettings = { volume: 50, muted: false, duelSong: false, piece: DEFAULT_PIECE, effects: true };
 
 export function loadMusicSettings(storage: LocaleStorage | null): MusicSettings {
   try {
@@ -146,7 +145,6 @@ export function loadMusicSettings(storage: LocaleStorage | null): MusicSettings 
       muted: storage?.getItem(MUTED_KEY) === '1',
       duelSong: storage?.getItem(DUEL_SONG_KEY) === '1',
       effects: storage?.getItem('coup.effects') !== '0',
-      stereo: storage?.getItem('coup.stereo') !== '0',
       piece: MUSIC_PIECES.find((piece) => piece === storage?.getItem(PIECE_KEY)) ?? DEFAULT_PIECE,
     };
   } catch {
@@ -160,7 +158,6 @@ export function persistMusicSettings(storage: LocaleStorage | null, settings: Mu
     storage?.setItem(MUTED_KEY, settings.muted ? '1' : '0');
     storage?.setItem(DUEL_SONG_KEY, settings.duelSong ? '1' : '0');
     storage?.setItem('coup.effects', settings.effects ? '1' : '0');
-    storage?.setItem('coup.stereo', settings.stereo ? '1' : '0');
     storage?.setItem(PIECE_KEY, settings.piece);
   } catch {
     // 存不进就只在这个页面生效
@@ -260,7 +257,7 @@ export function createMusic(): Music {
     const gain = ctx.createGain();
     gain.gain.value = EFFECTS[name].gain;
     source.connect(gain);
-    const seat = settings.stereo && playerId
+    const seat = playerId
       ? document.querySelector(`[data-seat="${CSS.escape(playerId)}"]`)?.getBoundingClientRect()
       : null;
     if (seat && ctx.createStereoPanner) {

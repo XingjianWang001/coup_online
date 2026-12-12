@@ -190,18 +190,15 @@ function MusicOptions({ locale, music, onMusicChange }: Pick<SettingsProps, 'loc
         />
         <span>{translate(locale, 'duelSong')}</span>
       </label>
-      {(['effects', 'stereo'] as const).map((key) => (
-        <label className="language-option" key={key}>
-          <input
-            type="checkbox"
-            name={key}
-            checked={music[key]}
-            disabled={key === 'stereo' && !music.effects}
-            onChange={(event) => onMusicChange({ ...music, [key]: event.currentTarget.checked })}
-          />
-          <span>{translate(locale, key)}</span>
-        </label>
-      ))}
+      <label className="language-option">
+        <input
+          type="checkbox"
+          name="effects"
+          checked={music.effects}
+          onChange={(event) => onMusicChange({ ...music, effects: event.currentTarget.checked })}
+        />
+        <span>{translate(locale, 'effects')}</span>
+      </label>
     </fieldset>
   );
 }

@@ -107,15 +107,15 @@ function memoryStorage(): LocaleStorage {
 describe('背景音乐的音量', () => {
   it('默认开着、音量 50；存储被禁用时也一样', () => {
     const denied: LocaleStorage = { getItem: () => { throw new Error('denied'); }, setItem: () => { throw new Error('denied'); } };
-    expect(loadMusicSettings(memoryStorage())).toEqual({ volume: 50, muted: false, duelSong: false, piece: 'jazz', effects: true, stereo: true });
-    expect(loadMusicSettings(denied)).toEqual({ volume: 50, muted: false, duelSong: false, piece: 'jazz', effects: true, stereo: true });
-    expect(() => persistMusicSettings(denied, { volume: 20, muted: true, duelSong: true, piece: 'tango', effects: false, stereo: false })).not.toThrow();
+    expect(loadMusicSettings(memoryStorage())).toEqual({ volume: 50, muted: false, duelSong: false, piece: 'jazz', effects: true });
+    expect(loadMusicSettings(denied)).toEqual({ volume: 50, muted: false, duelSong: false, piece: 'jazz', effects: true });
+    expect(() => persistMusicSettings(denied, { volume: 20, muted: true, duelSong: true, piece: 'tango', effects: false })).not.toThrow();
   });
 
   it('分开记住音量和静音，不认得的音量回到默认', () => {
     const storage = memoryStorage();
-    persistMusicSettings(storage, { volume: 20, muted: true, duelSong: true, piece: 'tango', effects: false, stereo: false });
-    expect(loadMusicSettings(storage)).toEqual({ volume: 20, muted: true, duelSong: true, piece: 'tango', effects: false, stereo: false });
+    persistMusicSettings(storage, { volume: 20, muted: true, duelSong: true, piece: 'tango', effects: false });
+    expect(loadMusicSettings(storage)).toEqual({ volume: 20, muted: true, duelSong: true, piece: 'tango', effects: false });
     storage.setItem('coup.musicVolume', '0');
     expect(loadMusicSettings(storage).volume).toBe(50);
   });
