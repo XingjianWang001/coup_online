@@ -5,6 +5,18 @@ import type { Session } from './session.ts';
 import jazz from './music/jazz/manifest.json';
 import tango from './music/tango/manifest.json';
 import duelSongUrl from './easter/rain-love-dj.mp3?url';
+import coinUrl from './sounds/fx-coin.mp3?url';
+import dealUrl from './sounds/fx-deal.mp3?url';
+import flipUrl from './sounds/fx-flip.mp3?url';
+
+// CC0，裁剪后转单声道 MP3。金币来自 Vinrax https://opengameart.org/content/coin-drop
+// 发牌和翻牌来自 Kenney https://kenney.nl/assets/casino-audio 的 card-slide-1、card-place-2
+const EFFECTS = {
+  coin: { url: coinUrl, gain: 0.26 },
+  deal: { url: dealUrl, gain: 0.39 },
+  flip: { url: flipUrl, gain: 0.55 },
+};
+type Effect = keyof typeof EFFECTS;
 
 // 背景音乐（CONTEXT.md）。./music/<曲目>/ 各由 game-music-studio 的 `render.py game` 导出：各状态的增益与优先级以那里的 manifest 为准，这里不另抄。
 // 一首曲目的所有分轨从同一时刻起同步循环，换状态只调各分轨的增益。
@@ -115,6 +127,7 @@ export interface MusicSettings {
   volume: number; // 1–100
   muted: boolean;
   duelSong: boolean; // 决战曲，默认关
+  effects: boolean;
   piece: MusicPiece;
 }
 
@@ -122,7 +135,7 @@ const VOLUME_KEY = 'coup.musicVolume';
 const MUTED_KEY = 'coup.musicMuted';
 const DUEL_SONG_KEY = 'coup.duelSong';
 const PIECE_KEY = 'coup.musicPiece';
-const DEFAULT_SETTINGS: MusicSettings = { volume: 50, muted: false, duelSong: false, piece: DEFAULT_PIECE };
+const DEFAULT_SETTINGS: MusicSettings = { volume: 50, muted: false, duelSong: false, piece: DEFAULT_PIECE, effects: true };
 
 export function loadMusicSettings(storage: LocaleStorage | null): MusicSettings {
   try {
@@ -131,6 +144,7 @@ export function loadMusicSettings(storage: LocaleStorage | null): MusicSettings 
       volume: Number.isInteger(volume) && volume >= 1 && volume <= 100 ? volume : DEFAULT_SETTINGS.volume,
       muted: storage?.getItem(MUTED_KEY) === '1',
       duelSong: storage?.getItem(DUEL_SONG_KEY) === '1',
+      effects: storage?.getItem('coup.effects') !== '0',
       piece: MUSIC_PIECES.find((piece) => piece === storage?.getItem(PIECE_KEY)) ?? DEFAULT_PIECE,
     };
   } catch {
@@ -143,6 +157,7 @@ export function persistMusicSettings(storage: LocaleStorage | null, settings: Mu
     storage?.setItem(VOLUME_KEY, String(settings.volume));
     storage?.setItem(MUTED_KEY, settings.muted ? '1' : '0');
     storage?.setItem(DUEL_SONG_KEY, settings.duelSong ? '1' : '0');
+    storage?.setItem('coup.effects', settings.effects ? '1' : '0');
     storage?.setItem(PIECE_KEY, settings.piece);
   } catch {
     // 存不进就只在这个页面生效
@@ -162,6 +177,7 @@ export interface MusicEvents {
 }
 
 export interface Music {
+  playEffect(name: Effect, playerId?: string): void;
   setState(state: MusicState): void;
   setSettings(settings: MusicSettings): void;
   setFinalDuel(on: boolean): void;
@@ -218,6 +234,40 @@ export function createMusic(): Music {
 
   // 平方曲线：听感上每一格的变化差不多大
   const level = () => (settings.muted ? 0 : (settings.volume / 100) ** 2);
+
+  // 不等下载，错过动作就跳过，避免补播。失败的样本下次开启声音时再试。
+  const samples = new Map<Effect, AudioBuffer | null>();
+  async function preload(name: Effect) {
+    if (samples.has(name)) return;
+    samples.set(name, null);
+    try {
+      const res = await fetch(EFFECTS[name].url);
+      if (!res.ok) throw new Error(res.statusText);
+      samples.set(name, await context().decodeAudioData(await res.arrayBuffer()));
+    } catch {
+      samples.delete(name);
+    }
+  }
+
+  function playEffect(name: Effect, playerId?: string) {
+    const buffer = samples.get(name);
+    if (!buffer || !settings.effects || settings.muted || document.hidden || ctx?.state !== 'running') return;
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    const gain = ctx.createGain();
+    gain.gain.value = EFFECTS[name].gain;
+    source.connect(gain);
+    const seat = playerId
+      ? document.querySelector(`[data-seat="${CSS.escape(playerId)}"]`)?.getBoundingClientRect()
+      : null;
+    if (seat && ctx.createStereoPanner) {
+      const pan = ctx.createStereoPanner();
+      const x = (seat.left + seat.width / 2) / window.innerWidth;
+      pan.pan.value = (2 * x - 1) * 0.68;
+      gain.connect(pan).connect(output);
+    } else gain.connect(output);
+    source.start();
+  }
 
   function createDeck(name: MusicPiece): Deck {
     const piece = pieceData(name);
@@ -470,11 +520,15 @@ export function createMusic(): Music {
   });
 
   return {
+    playEffect,
     setState(state) {
       wanted = state;
       playing?.apply();
     },
     setSettings(next) {
+      if (!next.muted && next.effects && (!samples.size || settings.muted || !settings.effects)) {
+        for (const name of Object.keys(EFFECTS) as Effect[]) void preload(name);
+      }
       settings = next;
       applySettings();
       choose();

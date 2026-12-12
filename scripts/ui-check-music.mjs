@@ -1,9 +1,11 @@
 // ui-check 场景：设置里的背景音乐（喇叭 + 音量滑块 + 曲目单选 + 决战曲开关，换曲目时的加载提示）与制作人员里的音乐素材，都从入口菜单打开。先截图再断言，在没有背景音乐的分支上也能截到改动前的样子。
 // 用法：pnpm ui-check scripts/ui-check-music.mjs [截图目录]
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const mp3s = `performance.getEntriesByType('resource').filter((e) => /\\/assets\\/[\\w-]+\\.mp3$/.test(e.name) && e.responseEnd > 0).length`;
+const mp3s = `performance.getEntriesByType('resource').filter((e) => /\\/assets\\/(?!fx-)[\\w-]+\\.mp3$/.test(e.name) && e.responseEnd > 0).length`;
 const duelMp3 = `performance.getEntriesByType('resource').filter((e) => /rain-love-dj-[\\w-]+\\.mp3$/.test(e.name) && e.responseEnd > 0).length`;
 const duelBox = `document.querySelector('.music-options ~ .language-option input')`;
+const effectsBox = `document.querySelector('input[name="effects"]')`;
+const samples = `performance.getEntriesByType('resource').filter((e) => e.name.includes('/assets/fx-') && e.responseEnd > 0).length`;
 const slider = (prop) => `document.querySelector('.music-volume')?.${prop}`;
 const muted = `document.querySelector('.music-mute')?.getAttribute('aria-pressed')`;
 const piece = (name) => `document.querySelector('.settings-panel input[name="musicPiece"][value="${name}"]')`;
@@ -42,6 +44,11 @@ export default async function musicScenario(ui) {
   check((await ui.evaluate(slider('getAttribute("aria-valuetext")'))) === '50%', '默认音量不是 50%');
   for (let i = 0; i < 100 && (await ui.evaluate(mp3s)) < 7; i++) await sleep(100);
   check((await ui.evaluate(mp3s)) === 7, '没有载入全部 7 条分轨');
+  check((await ui.evaluate(samples)) === 3, '没有载入金币、发牌和翻牌音效');
+  check(await ui.evaluate(`${effectsBox}.checked`), '默认没有开启牌桌音效');
+  await ui.evaluate(`${effectsBox}.scrollIntoView({ block: 'center' })`);
+  await ui.shot('settings-effects');
+  await ui.evaluate(`${effectsBox}.click()`);
 
   // 曲目默认是爵士。换成探戈：它没响起前弹加载提示，响起后收起
   check((await ui.evaluate(`${piece('jazz')}?.checked`)) === true, '默认曲目不是爵士');
@@ -88,7 +95,9 @@ export default async function musicScenario(ui) {
   await ui.waitFor('.header');
   await sleep(1000);
   check((await ui.evaluate(mp3s)) === 0, '静音时仍在下载分轨');
+  check((await ui.evaluate(samples)) === 0, '静音时仍在下载音效');
   await openSettings(ui);
+  check(await ui.evaluate(`!${effectsBox}.checked`), '刷新后没有记住音效设置');
   check((await ui.evaluate(muted)) === 'true' && (await ui.evaluate(slider('value'))) === '0', '刷新后没有记住静音');
   check((await ui.evaluate(`${duelBox}?.checked`)) === true, '刷新后没有记住决战曲开关');
   check((await ui.evaluate(`${piece('tango')}?.checked`)) === true, '刷新后没有记住选中的曲目');

@@ -193,6 +193,14 @@ export function App() {
   const closeShowcase = useCallback(() => dispatchSession({ type: 'closeShowcase' }), []);
   const finishShowdown = useCallback(() => dispatchSession({ type: 'closeShowdown' }), []);
   const finishMotion = useCallback((id: number) => dispatchSession({ type: 'motionDone', id }), []);
+  // 金币跟着座位动效走，对质收起前不提前报结果。偷窃双方同时变动，只在收钱的一侧响一次。
+  const previousMotions = useRef(motions);
+  useEffect(() => {
+    const added = motions.filter((m) => m.kind === 'coins' && !previousMotions.current.includes(m));
+    previousMotions.current = motions;
+    const coin = added.find((m) => m.kind === 'coins' && m.delta > 0) ?? added[0];
+    if (coin) music.playEffect('coin', coin.playerId);
+  }, [motions]);
   // 政变的背后灵按时长收掉，不等座位上的动画回调：发起者的座位中途卸载、页面在后台时动画播不完，
   // 而被政变的人要等它收掉才看到选牌界面（session.ts 的 openStages）
   const coupMotionId = motions.find((m) => m.kind === 'coup')?.id;
@@ -296,6 +304,11 @@ export function App() {
           break;
         case 'gameStarted':
         case 'events':
+          if (msg.type === 'events' && !msg.events.some((e) => e.type === 'challengeResolved')) {
+            // 对质由舞台在实际翻牌、补牌时播放，不能在收到结算时再响一次。
+            const card = msg.events.find((e) => e.type === 'influenceLost' || e.type === 'postGameRevealed' || e.type === 'exchangeDrew');
+            if (card) music.playEffect(card.type === 'exchangeDrew' ? 'deal' : 'flip', card.playerId);
+          }
           setError(null);
           break;
         case 'error':
@@ -634,6 +647,7 @@ export function App() {
 
       {showcase && (
         <DealShowcase
+          playEffect={music.playEffect}
           showcase={showcase}
           locale={locale}
           clock={clocks.deal ? clock : null}
@@ -644,6 +658,7 @@ export function App() {
 
       {showdown && tableState && (
         <ShowdownStage
+          playEffect={music.playEffect}
           key={`${showdown.id}:${joinCount}`}
           view={showdown}
           state={tableState}
