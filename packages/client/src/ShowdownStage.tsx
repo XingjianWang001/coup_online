@@ -81,6 +81,7 @@ const StageBack = () => <span className="card-back stage-back" aria-hidden="true
 // 对质：全场可见。被质疑者在放大的暗牌中选一张翻开，其他人看到牌背、同步的悬停和翻牌。
 // 揭晓后舞台留到动画播完再调用 onDone（会话的 showdown 由此清空）。
 export function ShowdownStage(props: {
+  playEffect: (name: 'deal' | 'flip', playerId: string) => void;
   view: ShowdownView;
   state: PublicState;
   me: string | undefined;
@@ -189,6 +190,7 @@ export function ShowdownStage(props: {
       await sleep(REVEAL_STEPS_MS.suspense);
       if (!alive) return;
       const flipper = $('.stage-flipper', slot);
+      props.playEffect('flip', view.claimantId);
       if (reduced) flipper.animate([flipTo(0)], { duration: 0, fill: 'forwards' });
       else {
         // 牌面的光带（style.css 的 .big-card::after）：这条缓动走到 27.5% 时牌面刚转过来，从那时扫起，落定后 250ms 走完
@@ -222,11 +224,13 @@ export function ShowdownStage(props: {
       if (reveal.truth) {
         // 证明牌洗回牌堆，新牌从牌堆发回：旁观者看到牌背，本人看到牌面
         const incoming = $('.stage-incoming', slot);
+        if (reduced) await animate(card, [{ opacity: 0 }], { duration: 250 });
+        else await animate(card, [{ transform: 'translateY(-80vh) rotate(14deg)' }], { duration: REVEAL_STEPS_MS.toss, easing: EASE_IN });
+        if (!alive) return;
+        props.playEffect('deal', view.claimantId);
         if (reduced) {
-          await animate(card, [{ opacity: 0 }], { duration: 250 });
           await animate(incoming, [{ opacity: 0 }, { opacity: 1 }], { duration: 250 });
         } else {
-          await animate(card, [{ transform: 'translateY(-80vh) rotate(14deg)' }], { duration: REVEAL_STEPS_MS.toss, easing: EASE_IN });
           await animate(incoming, [
             { opacity: 1, transform: 'translateY(-80vh) rotate(-16deg)', easing: 'cubic-bezier(0.16, 1, 0.3, 1)' },
             { opacity: 1, transform: 'translateY(24px) rotate(-5deg)', offset: 0.65, easing: 'cubic-bezier(0.45, 0, 0.55, 1)' },

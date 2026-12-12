@@ -63,10 +63,12 @@ export default async function victoryScenario(ui) {
   await ui.waitFor('.showcase');
   await ui.evaluate(`document.querySelector('.showcase-overlay').click()`);
   // 全部载入再开打，免得胜利曲还没解码、赢了先维持原来的配器
-  for (let i = 0; i < 100 && (await ui.evaluate(`performance.getEntriesByType('resource').filter((e) => /\\.mp3$/.test(e.name) && e.responseEnd > 0).length`)) < PIECE.files; i++) await sleep(100);
+  for (let i = 0; i < 100 && (await ui.evaluate(`performance.getEntriesByType('resource').filter((e) => /\\.mp3$/.test(e.name) && !e.name.includes('/assets/fx-') && e.responseEnd > 0).length`)) < PIECE.files; i++) await sleep(100);
   await sleep(1000);
+  const beforePlay = (await events()).length;
 
-  const clickIf = (pattern) => ui.evaluate(`[...document.querySelectorAll('.controls-body button:not(:disabled)')].find((b) => /${pattern}/.test(b.textContent.trim()))?.click()`);
+  // 脚本的 click() 能点到模态舞台背后的按钮，等舞台收起再像玩家一样操作。
+  const clickIf = (pattern) => ui.evaluate(`!document.querySelector('dialog[open]') && [...document.querySelectorAll('.controls-body button:not(:disabled)')].find((b) => /${pattern}/.test(b.textContent.trim()))?.click()`);
   for (let i = 0; i < 300 && bot.state.pub?.phase !== 'gameOver'; i++) {
     const pub = bot.state.pub;
     const id = bot.state.playerId;
@@ -83,6 +85,9 @@ export default async function victoryScenario(ui) {
   // 进胜利曲
   const enter = await waitFor('胜利曲开始', (es) => es.find((e) => e.kind === 'start' && e.loop === VICTORY));
   let es = await events();
+  // 发牌展示已经收起。两次对质各翻一张牌，中间 Me 收入一次。
+  const effects = es.slice(beforePlay).filter((e) => e.kind === 'start' && e.loop < 2);
+  assert(effects.map((e) => e.loop).join() === '0,1,0', `应依次播放翻牌、金币、翻牌：${JSON.stringify(effects)}`);
   assert(near(enter.offset, 0.5), `胜利曲没有从第 1 小节放：offset ${enter.offset}`);
   // 拍子从曲目起头的那一刻数起：第一条主循环分轨从第 1 小节开始放的时刻
   const first = es.find((e) => e.kind === 'start' && e.loop === MAIN);

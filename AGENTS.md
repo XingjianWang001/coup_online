@@ -8,6 +8,8 @@ CI runs `pnpm test`, `pnpm typecheck`, `pnpm build:client`, `pnpm ui-check` (the
 
 `VITE_SERVER_URL=https://<server> pnpm build:toy` builds the Toy Edition (ADR 0019) into `packages/client/dist-toy`; `src/edition.ts` holds what differs from the Web Edition, and `docs/deployment.md` covers publishing and updating it.
 
+The Toy platform caps the upload at 50 MB. With both soundtracks, the duel song and effects, the build is about 46.44 MB (44.29 MiB). Prefer reusing existing audio and check a fresh `dist-toy` build before adding assets.
+
 Package flow: `engine` (pure rules, no I/O) → `shared` (protocol) → `server` (authoritative) and `client` (sends Intents only).
 
 Read `CODING_STANDARDS.md` before writing or reviewing tests; it holds the judgement rules that tests and types can't enforce.
