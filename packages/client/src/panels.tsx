@@ -6,6 +6,7 @@ import { LANGUAGE_OPTIONS, translate, type Locale } from './localization.ts';
 import { CoinIcon, HelpIcon, RoleIcon, SpeakerIcon } from './icons.tsx';
 import { MUSIC_PIECES, PIECE_NAMES, slideVolume, type MusicSettings } from './music.ts';
 import { SERVER, TOY } from './edition.ts';
+import { DecisionTimer, type Clock } from './clock.tsx';
 import type { TutorialLesson } from '@coup/shared';
 
 interface SettingsProps {
@@ -21,6 +22,8 @@ interface SettingsProps {
   onShowShortcuts: () => void;
   // 加载提示：面板是模态浮层，页面里的提示条被它盖住，开着时放进浮层里
   notice?: ReactNode;
+  // 决策倒计时：面板盖住了控制区，眼下在等自己作决定时放进标题行（session.ts 的 clockPlaces）
+  clock: Clock | null;
   onClose: () => void;
 }
 
@@ -40,6 +43,7 @@ export function SettingsPanel(props: SettingsProps) {
       <div className="panel settings-panel">
         <div className="panel-heading">
           <h2 id="settings-title">{translate(props.locale, 'settingsTitle')}</h2>
+          <DecisionTimer clock={props.clock} locale={props.locale} />
           <button ref={closeButtonRef} className="ghost" onClick={props.onClose}>
             {translate(props.locale, 'closeSettings')}
           </button>
@@ -283,6 +287,7 @@ export function RulesPanel({
   onClose,
   onTutorial,
   section,
+  clock,
 }: {
   locale: Locale;
   onLocaleChange: (locale: Locale) => void;
@@ -290,6 +295,8 @@ export function RulesPanel({
   onTutorial?: () => void;
   // 打开时滚到这一节（简要和完整规则里都有的节），例如设置里的快捷键入口给 'keyboard'
   section?: string;
+  // 决策倒计时：同设置
+  clock: Clock | null;
 }) {
   const [level, setLevel] = useState<RuleLevel>('quick');
   const closeButtonRef = useRef<HTMLButtonElement>(null);
@@ -309,6 +316,7 @@ export function RulesPanel({
       <div className="panel rules">
         <div className="panel-heading rules-heading">
           <h2 id="rules-title">{translate(locale, 'rulesTitle')}</h2>
+          <DecisionTimer clock={clock} locale={locale} />
           <div className="rules-heading-actions">
             {!TOY && (
               <select

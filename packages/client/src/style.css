@@ -2059,6 +2059,12 @@ button.reaction-toggle {
   flex-shrink: 0;
 }
 
+/* 规则中心和设置里的决策倒计时：靠着右端的关闭按钮，和它对齐，标题留在左边 */
+.panel-heading .decision-timer {
+  margin-left: auto;
+  align-self: center;
+}
+
 .rules-heading-actions {
   display: flex;
   align-items: center;
@@ -3281,6 +3287,11 @@ button.stage-slot[aria-disabled='true'] { cursor: default; }
 
   .rules-heading-actions {
     max-width: 100%;
+  }
+
+  /* 窄屏的标题行放不下四样：决策倒计时在的时候语言选择让位（设置里照样能换），标题行不折行，下面的规则不跳 */
+  .rules-heading:has(.decision-timer) select {
+    display: none;
   }
 
   .rules-body {
