@@ -1,6 +1,6 @@
 import type { ActionType, Card, ClientIntent, GameEvent, LobbyPlayer, PublicState, Reaction, Role, ServerMessage } from '@coup/shared';
 import type { NoticeDescriptor } from './localization.ts';
-import type { LogEntry } from './narration.ts';
+import { awaitingMe, type LogEntry } from './narration.ts';
 import type { Identity } from './socket.ts';
 
 export interface CountdownSnapshot {
@@ -334,8 +334,9 @@ export const noticeHeld = (stages: Stages) => stages.deal || stages.showdown;
 export const lessonInStage = (stages: Stages) => stages.deal || stages.showdown || stages.loss || stages.exchange;
 
 // 决策倒计时显示在哪：发牌展示里只在轮到自己选行动或交换时（展示期间倒计时照走）；对质舞台里只在对质阶段；
-// 两个私下选牌的舞台总是显示；发牌展示或对质舞台开着时控制区不显示
-export function clockPlaces(s: Session, stages = openStages(s)): Stages & { controls: boolean } {
+// 两个私下选牌的舞台总是显示；发牌展示或对质舞台开着时控制区不显示。规则中心和设置盖住了控制区，
+// 开着时只在等自己作决定时显示：等别人的那一段和自己无关
+export function clockPlaces(s: Session, stages = openStages(s)): Stages & { controls: boolean; panel: boolean } {
   const state = s.publicState;
   const myMove = !!state && (
     (state.phase === 'choosingAction' && state.currentPlayerId === s.playerId) ||
@@ -347,6 +348,7 @@ export function clockPlaces(s: Session, stages = openStages(s)): Stages & { cont
     loss: stages.loss,
     exchange: stages.exchange,
     controls: !stages.deal && !stages.showdown,
+    panel: !!state && !!s.playerId && awaitingMe(state, s.playerId),
   };
 }
 

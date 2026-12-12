@@ -554,7 +554,7 @@ export function App() {
         </div>
       </header>
 
-      {showRules && <RulesPanel locale={locale} onLocaleChange={changeLocale} onClose={closeRules} onTutorial={joined ? undefined : openTutorialIntro} section={rulesSection} />}
+      {showRules && <RulesPanel locale={locale} onLocaleChange={changeLocale} onClose={closeRules} onTutorial={joined ? undefined : openTutorialIntro} section={rulesSection} clock={clocks.panel ? clock : null} />}
 
       {showTutorialIntro && <TutorialIntro locale={locale} onStart={startTutorial} onClose={closeTutorialIntro} />}
 
@@ -570,6 +570,7 @@ export function App() {
           onShortcutsChange={changeShortcuts}
           onShowShortcuts={() => { setRulesSection('keyboard'); setShowRules(true); }}
           notice={musicNoticeRegion}
+          clock={clocks.panel ? clock : null}
           onClose={closeSettings}
         />
       )}

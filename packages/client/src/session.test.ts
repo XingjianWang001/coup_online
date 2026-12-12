@@ -231,8 +231,8 @@ describe('舞台', () => {
 
 describe('决策倒计时', () => {
   it('发牌展示里只在轮到自己时显示，开着时控制区不显示', () => {
-    expect(clockPlaces(run(received('duel', 'a', 'a 开局')))).toEqual({ deal: true, showdown: false, loss: false, exchange: false, controls: false });
-    expect(clockPlaces(run(received('duel', 'b', 'a 开局')))).toEqual({ deal: false, showdown: false, loss: false, exchange: false, controls: false });
+    expect(clockPlaces(run(received('duel', 'a', 'a 开局')))).toEqual({ deal: true, showdown: false, loss: false, exchange: false, controls: false, panel: true });
+    expect(clockPlaces(run(received('duel', 'b', 'a 开局')))).toEqual({ deal: false, showdown: false, loss: false, exchange: false, controls: false, panel: false });
     expect(clockPlaces(act(run(received('duel', 'b', 'a 开局')), { type: 'closeShowcase' }))).toMatchObject({ controls: true });
   });
 
@@ -244,7 +244,16 @@ describe('决策倒计时', () => {
 
   it('私下选牌的舞台总是显示，控制区照常显示', () => {
     const choosing = act(run(received('bystander', 'b', 'b 不阻挡暗杀')), { type: 'closeShowcase' });
-    expect(clockPlaces(choosing)).toEqual({ deal: false, showdown: false, loss: true, exchange: false, controls: true });
+    expect(clockPlaces(choosing)).toEqual({ deal: false, showdown: false, loss: true, exchange: false, controls: true, panel: true });
+  });
+
+  it('规则中心和设置里只在等自己作决定时显示', () => {
+    const panel = (viewer: string, until: string) => clockPlaces(run(received('bystander', viewer, until))).panel;
+    expect(panel('a', 'b 加入')).toBe(false); // 大厅阶段
+    expect([panel('a', 'a 开局'), panel('b', 'a 开局')]).toEqual([true, false]); // 轮到 a 选行动
+    expect([panel('a', 'a 暗杀 b'), panel('b', 'a 暗杀 b'), panel('c', 'a 暗杀 b')]).toEqual([false, true, true]); // 问询窗口不等声称者
+    expect([panel('b', 'b 不质疑暗杀'), panel('c', 'b 不质疑暗杀')]).toEqual([false, true]); // 已放弃的不再等
+    expect([panel('b', 'b 不阻挡暗杀'), panel('c', 'b 不阻挡暗杀')]).toEqual([true, false]); // b 选失去的影响力
   });
 });
 

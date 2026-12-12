@@ -302,7 +302,7 @@ _Avoid_: 操作区、行动栏
 _Avoid_: 热键
 
 **决策倒计时 Decision Clock**
-眼下这个决定还剩的时间：平时钉在控制区当前一行的右端，发牌展示、对质和私下选牌时在放大展示里。
+眼下这个决定还剩的时间：平时钉在控制区当前一行的右端，发牌展示、对质和私下选牌时在放大展示里。规则中心或设置开着时控制区被盖住，眼下在等自己作决定的话，它也出现在它们的标题行里、关闭按钮旁边；等别人时不出现。
 
 **标签页提醒 Tab Alert**
 页面在后台时轮到自己作决定（选行动、质疑或阻挡、对质翻牌、选失去的影响力、交换选牌），浏览器标签页的标题在「轮到你了」和原标题之间每秒换一次；切回页面或这个决定过去即恢复。页面开着时标题不变。
@@ -358,7 +358,7 @@ _Avoid_: 雨爱模式
 | 战绩图 | `.poster-panel`（预览 `.poster-frame`，按钮 `.poster-actions`，保存结果 `.poster-status`） | poster |
 | 控制区 | `.controls`（行动与目标按钮在 `.actions`；按钮的快捷键是 `aria-keyshortcuts`，行动气泡里的键帽是 `.action-tip-key`） | block-switch、decision-clock、table、motion、coup、spectate-rematch、tutorial、keyboard、spectate |
 | 讲解 | `.lesson`（文字 `.lesson-text`；控制区里包在 `.lesson-region` 中，舞台开着时收起） | tutorial、tutorial-offline |
-| 决策倒计时 | `[role="timer"]` | decision-clock、table、tutorial |
+| 决策倒计时 | `[role="timer"]`（规则中心和设置里的在 `.panel-heading`） | decision-clock、table、tutorial、panel-clock |
 | 对质舞台 | `.stage-overlay:has(.stage-spot)` | showdown-hesitation、dialog、tutorial、card-light |
 | 表态面板 | `.reaction` | reaction、reply、tutorial |
 | 记录 | `.log`（每组的标题行 `.log-header`） | announce、computer |
