@@ -198,8 +198,6 @@ export function EntryForm(props: {
   roomError: boolean;
   /** 已有一条进房请求在路上，或正在自动回原房间：创建、快速加入、加入都停用 */
   busy: boolean;
-  /** 正在自动回原房间：停用的按钮要有个说法 */
-  restoring: boolean;
 }) {
   // 挂载时定下：点返回清空房间码的那一下表单还在，不能先闪成普通入口。
   // 唯一的例外是链接里的房间码无效：只读的房间码没法改，就地变成普通入口（昵称是 App 的状态，原样保留）
@@ -247,7 +245,6 @@ export function EntryForm(props: {
   if (invited) {
     return (
       <div className="entry-form">
-        {props.restoring && <p className="entry-restoring" role="status">{translate(props.locale, 'restoringNotice')}</p>}
         <p className="entry-invite">{translate(props.locale, 'joinRoom')} <b>{props.roomCode}</b></p>
         {nickname}
         <button className="primary" onClick={props.onJoin} disabled={!canJoin}>
@@ -268,7 +265,6 @@ export function EntryForm(props: {
   return (
     <div className="entry-form">
       {nickname}
-      {props.restoring && <p className="entry-restoring" role="status">{translate(props.locale, 'restoringNotice')}</p>}
       <button className={joining ? 'ghost' : 'primary'} onClick={props.onCreate} disabled={!canSubmit}>
         {translate(props.locale, 'createRoom')}
       </button>

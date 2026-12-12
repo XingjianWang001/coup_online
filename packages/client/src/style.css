@@ -628,13 +628,6 @@ input:focus-visible {
   color: var(--text-2);
 }
 
-/* 自动回原房间时入口按钮停用，这一行说明原因 */
-.entry-restoring {
-  margin: 0;
-  color: var(--text-2);
-  text-align: center;
-}
-
 .entry-invite b {
   color: var(--text);
   font-size: 20px;

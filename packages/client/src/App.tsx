@@ -33,7 +33,7 @@ const OFFLINE = { id: 0 };
 interface TransientErrorState {
   id: number;
   // 离开房间/座位被接管不是服务器错误，但与错误共用同一条红色提示。
-  error: ServerError | { notice: 'leftRoomNotice' | 'leftGameNotice' | 'replacedRoomNotice' | 'kickedRoomNotice' | 'refreshNotice' | 'updatingNotice' | 'restoreFailedNotice' | 'retryDecisionNotice' | 'retryEntryNotice' };
+  error: ServerError | { notice: 'leftRoomNotice' | 'leftGameNotice' | 'replacedRoomNotice' | 'kickedRoomNotice' | 'refreshNotice' | 'updatingNotice' | 'restoreFailedNotice' | 'retryEntryNotice' };
 }
 
 interface PendingEntry {
@@ -493,15 +493,6 @@ export function App() {
   const clock = useMemo<Clock>(() => ({ snapshot: countdownSnapshot, serverOffsetMs }), [countdownSnapshot, serverOffsetMs]);
 
   const me = identity?.playerId;
-  // 断线时点下的选择没发出去，重连后对话框重新挂载、回到可选状态：房间状态一回来，就明说让玩家重新选
-  const wasSuspended = useRef(false);
-  useEffect(() => {
-    if (suspended) wasSuspended.current = true;
-    else if (wasSuspended.current) {
-      wasSuspended.current = false;
-      if (me && publicState && awaitingMe(publicState, me)) showError({ notice: 'retryDecisionNotice' });
-    }
-  }, [suspended]);
   const clocks = clockPlaces(session, stages);
   // 选牌舞台标题里的原因
   const loss = stages.loss ? lossCause(session) : null;
@@ -827,7 +818,6 @@ export function App() {
                 invite={pendingLinkRoom}
                 roomError={missingRoom !== null && missingRoom === roomCode}
                 busy={entryBusy || restoring}
-                restoring={restoring}
                 onBack={() => switchEntryView('menu')}
               />
             )}
