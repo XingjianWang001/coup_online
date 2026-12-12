@@ -14,7 +14,9 @@ const targetsMe = (s: PublicState | null, me: string) =>
 const challengesMe = (s: PublicState | null, me: string) => s?.phase === 'showdown' && s.showdown?.claimantId === me;
 
 // 两份相邻的牌局状态之间该不该震：只看刚成立的，同一件事不震第二次。prev 为 null 是刚进房（开局、重连）
-export function buzzFor(prev: PublicState | null, next: PublicState, me: string): boolean {
+export function buzzFor(prev: PublicState | null, next: PublicState, me: string, remainingMs: number | null): boolean {
+  // 时限和公开状态一起到。教程没有时限，不能等下一条手牌消息里的教程标记。
+  if (remainingMs == null || remainingMs <= 0) return false;
   if (!next.players.find((p) => p.id === me)?.alive) return false;
   return [myTurn, targetsMe, challengesMe].some((now) => now(next, me) && !now(prev, me));
 }

@@ -376,9 +376,9 @@ export function App() {
   useEffect(() => {
     const prev = lastTable.current;
     lastTable.current = publicState;
-    if (!publicState || !me || tutorial || !vibrate) return;
-    if (buzzFor(prev, publicState, me)) navigator.vibrate(BUZZ_MS);
-  }, [publicState, me, tutorial, vibrate]);
+    if (!publicState || !me || !vibrate) return;
+    if (buzzFor(prev, publicState, me, countdownSnapshot?.remainingMs ?? null)) navigator.vibrate(BUZZ_MS);
+  }, [publicState, me, countdownSnapshot, vibrate]);
 
   // 教程不带昵称，服务器给你的名字固定是「你」：座位、叙述和记录里按当前界面语言显示，换语言跟着换
   const tableState = useMemo(

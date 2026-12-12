@@ -13,7 +13,7 @@ function buzzes(flow: keyof MessageFlows, viewer: string): string[] {
   for (const { step, to } of flows[flow]) {
     for (const msg of to[viewer] ?? []) {
       if (msg.type !== 'publicState') continue;
-      if (buzzFor(prev, msg.state, viewer)) out.push(step);
+      if (buzzFor(prev, msg.state, viewer, msg.remainingMs)) out.push(step);
       prev = msg.state;
     }
   }
@@ -21,6 +21,10 @@ function buzzes(flow: keyof MessageFlows, viewer: string): string[] {
 }
 
 describe('震动提醒', () => {
+  it('只收到公开状态、还没收到手牌时，教程先手也不震', () => {
+    expect(buzzes('tutorial', 'a')).toEqual([]);
+  });
+
   it('被指定为暗杀目标时震；放弃质疑、放弃阻挡、选失去哪张都不再震；之后轮到自己再震', () => {
     expect(buzzes('bystander', 'b')).toEqual(['a 收入', 'a 暗杀 b', 'b 失去公爵']);
   });
