@@ -204,7 +204,9 @@ export function ShowdownStage(props: {
         for (const lit of flipper.querySelectorAll('.big-card-lit')) {
           animate(lit, [{ opacity: 1 }, { opacity: 1, offset: 0.375 }, { opacity: 0 }], { duration: 640, fill: 'none' });
         }
+        flipper.classList.add('flipping');
         await animate(flipper, [flipTo(0)], { duration: REVEAL_STEPS_MS.flip, easing: 'cubic-bezier(0.3, 0, 0.1, 1)' });
+        flipper.classList.remove('flipping');
       }
       animate(heat, [{ opacity: 0 }], { duration: 500 });
       if (reveal.truth) {
