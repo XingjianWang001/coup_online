@@ -2,9 +2,9 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type Rea
 import { flushSync } from 'react-dom';
 import { COUP_GHOST_MS, parseServerError, TUTORIAL_STEPS, VERSION_MISMATCH, type ActionType, type ServerError, type TutorialLesson } from '@coup/shared';
 import { clearIdentity, clearRoomCode, connect, forgetStaleRoomCode, loadIdentity, loadRoomCode, onMessage, saveIdentity, saveRoomCode, send, type ServerMessage } from './socket.ts';
-import { awaitingMe, estimateServerOffset } from './narration.ts';
+import { awaitingMe, estimateServerOffset, nameOf } from './narration.ts';
 import { scheduleAutoDismiss, TRANSIENT_MS } from './transient.ts';
-import { clockPlaces, initialSession, lessonInStage, lossFromCoup, noticeHeld, openStages, rejoinIntent, sessionReducer } from './session.ts';
+import { clockPlaces, initialSession, lessonInStage, lossCause, lossFromCoup, noticeHeld, openStages, rejoinIntent, sessionReducer } from './session.ts';
 import { loadCardStyle, persistCardStyle, preloadCardStyle, type CardStyle } from './cardStyle.ts';
 import { hasKeyboard, loadShortcuts, persistShortcuts } from './shortcuts.ts';
 import { createMusic, finalDuel, loadMusicSettings, musicStateFor, persistMusicSettings, PIECE_NAMES, type MusicPiece, type MusicSettings } from './music.ts';
@@ -412,6 +412,8 @@ export function App() {
 
   const me = identity?.playerId;
   const clocks = clockPlaces(session, stages);
+  // 选牌舞台标题里的原因
+  const loss = stages.loss ? lossCause(session) : null;
 
   // 教程不带昵称，服务器给你的名字固定是「你」：座位、叙述和记录里按当前界面语言显示，换语言跟着换
   const tableState = useMemo(
@@ -655,6 +657,8 @@ export function App() {
           onLose={(cardId) => send(socket, { type: 'resolveLoss', cardId })}
           lesson={lesson}
           coup={lossFromCoup(publicState)}
+          cause={loss}
+          byName={loss && loss.kind !== 'challenge' ? nameOf(publicState, loss.by) : undefined}
         />
       )}
 

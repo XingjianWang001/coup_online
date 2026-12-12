@@ -2981,6 +2981,17 @@ button.post-game-reveal:not([aria-disabled]) .card { box-shadow: 0 0 14px color-
   gap: 0.2em;
 }
 .stage-claim .glyph { width: 1.05em; height: 1.05em; }
+/* 选牌舞台标题里的政变：纹章玫瑰用金色，同发起者座位上的背后灵 */
+.stage-claim--coup { color: var(--gold); }
+
+/* 舞台开着时，遮罩下面透出来的叙述、表态和记录不抢视线（遮罩本身不加深：牌桌和座位仍要隐约看得见） */
+body:has(.stage-overlay[open]) :is(.narration, .reaction, .log) { visibility: hidden; }
+
+/* 揭晓开始后按住舞台快进：长按不选中文字、不弹系统菜单 */
+.stage-overlay[data-revealing] {
+  user-select: none;
+  -webkit-touch-callout: none;
+}
 
 .stage-cards {
   --w: min(168px, 38vw);

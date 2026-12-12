@@ -327,6 +327,22 @@ export function openStages(s: Session): Stages {
 // 只看公开状态，所以断线重连后也成立
 export const lossFromCoup = (state: PublicState) => state.phase === 'choosingLoss' && state.pending === null;
 
+// 选牌舞台的标题说为什么要失去影响力：这次质疑输了（之后还没为它丢过牌）、被政变、被暗杀。
+// 认不出时（例如重连后记录不全，又不是政变或暗杀）为 null，标题退回泛泛的一句
+export type LossCause = { kind: 'coup' | 'assassinate'; by: string } | { kind: 'challenge'; role: Role };
+export function lossCause(s: Pick<Session, 'publicState' | 'log' | 'playerId'>): LossCause | null {
+  const state = s.publicState;
+  if (state?.phase !== 'choosingLoss' || state.lossPlayerId !== s.playerId) return null;
+  for (let i = s.log.length - 1; i >= 0; i--) {
+    const e = s.log[i].event;
+    if (e.type === 'challengeResolved' && e.loserId === s.playerId) return { kind: 'challenge', role: e.role };
+    if (e.type === 'challengeResolved' || e.type === 'actionChosen' || (e.type === 'influenceLost' && e.playerId === s.playerId)) break;
+  }
+  if (lossFromCoup(state)) return { kind: 'coup', by: state.currentPlayerId! };
+  if (state.pending?.action === 'assassinate') return { kind: 'assassinate', by: state.pending.actorId };
+  return null;
+}
+
 // 提示条被压住：发牌展示或对质舞台挡着牌桌（CONTEXT.md「提示条」）
 export const noticeHeld = (stages: Stages) => stages.deal || stages.showdown;
 
