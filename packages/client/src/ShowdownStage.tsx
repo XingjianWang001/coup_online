@@ -198,6 +198,10 @@ export function ShowdownStage(props: {
           duration: REVEAL_STEPS_MS.flip * 0.725 + 250,
           easing: 'ease-out',
         });
+        // 线条的立体光（style.css 的 .big-card-lit）：同发牌翻面，从翻起就亮着，240ms 后用 400ms 淡回；不留终值，之后悬停照样能点亮
+        for (const lit of flipper.querySelectorAll('.big-card-lit')) {
+          animate(lit, [{ opacity: 1 }, { opacity: 1, offset: 0.375 }, { opacity: 0 }], { duration: 640, fill: 'none' });
+        }
         await animate(flipper, [flipTo(0)], { duration: REVEAL_STEPS_MS.flip, easing: 'cubic-bezier(0.3, 0, 0.1, 1)' });
       }
       animate(heat, [{ opacity: 0 }], { duration: 500 });
