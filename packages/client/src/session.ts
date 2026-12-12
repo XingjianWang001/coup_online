@@ -234,6 +234,11 @@ export function reduceSession(s: Session, msg: ServerMessage, now: number): Sess
         showdown: s.showdown && !s.showdown.reveal && resolved ? { ...s.showdown, reveal: { slot: resolved.slot, role: resolved.role, truth: resolved.truth } } : s.showdown,
       };
     }
+    case 'history': {
+      // 进房时服务器补发的本局事件：整段换掉记录（编号和一路收到的一致），声称过的角色照样记下，但不弹提示、不播动效
+      const entries = msg.events.map((event, i) => ({ id: i, event })).slice(-500);
+      return { ...s, log: entries, nextLogId: msg.events.length, stories: seatMotions({ ...s, stories: {} }, entries).stories };
+    }
     case 'showdownFocus':
       return s.showdown && !s.showdown.reveal ? { ...s, showdown: { ...s.showdown, focus: msg.slot } } : s;
     case 'error':

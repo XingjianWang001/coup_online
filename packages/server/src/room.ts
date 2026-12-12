@@ -178,6 +178,8 @@ export class Room {
   // ponytail: 离开房间的玩家不删条目；一个房间至多几位玩家、空房 5 分钟后整个回收，不值得在每条移除路径上清理
   private lastReactionAt = new Map<string, number>();
   private deadlineAt: number | null = null;
+  // 最近一次对质揭晓的动画播到几时：这之前有人出招（例如开了减弱动效，舞台早收起），下一段计时也等别人的动画播完才算
+  private revealUntil = 0;
   // 本局摘要开局时就有的部分，写出后清空：同一局不会写第二条
   private summaryStart: Pick<GameSummary, 'startedAt' | 'humans' | 'computers'> | null = null;
   private emptyTimer: ReturnType<typeof setTimeout> | null = null;
@@ -467,6 +469,7 @@ export class Room {
     this.summaryStart = tutorial ? null : { startedAt: new Date().toISOString(), humans: entries.length - computers.length, computers: computers.map((p) => p.strength!) };
     this.temperaments = new Map(computers.map((p) => [p.id, drawTemperament(this.computerRandom, TUNINGS[p.strength!])]));
     this.gameEvents = [];
+    this.revealUntil = 0;
     this.heard = [];
     this.offTurnHeld.clear();
     this.returned = new Map(computers.map((p) => [p.id, []]));
@@ -527,7 +530,9 @@ export class Room {
     this.handOffOfflineHost();
     // 教程（ADR 0018）：没有时限，电脑玩家只按剧本出招，不表态
     if (this.tutorialStep !== null) return;
-    const reveal = events.some((e) => e.type === 'challengeResolved') ? REVEAL_MS : 0;
+    const now = Date.now();
+    if (events.some((e) => e.type === 'challengeResolved')) this.revealUntil = now + REVEAL_MS;
+    const reveal = Math.max(0, this.revealUntil - now);
     // 政变：被政变的人等发起者座位的背后灵播完才看到选牌界面，确认后还要播完落印才发出意图；电脑玩家没有落印，只等背后灵
     const coup = events.some((e) => e.type === 'actionChosen' && e.action === 'coup');
     // 时限从进入阶段起算：有人放弃回应、已淘汰者弃权等不换阶段也不换行动者的变化不重新计时
@@ -766,6 +771,11 @@ export class Room {
     } catch (e) {
       console.error('computer move error', e);
     }
+  }
+
+  // 本局到此为止推给全房间的事件，进房（刷新、重连、中途观战）时补发一次，记录才不从半截开始。开局只单独推 gameStarted，不在其中
+  get history(): GameEvent[] {
+    return this.game ? this.gameEvents.filter((e) => e.type !== 'started') : [];
   }
 
   // 权威剩余时间（毫秒）供客户端渲染倒计时；无计时窗口时为 null。
