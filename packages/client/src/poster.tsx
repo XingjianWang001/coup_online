@@ -55,7 +55,7 @@ const POSTER_CSS = `
 .poster .divider { stroke: var(--line-2); stroke-width: 2; }
 .poster .name { fill: var(--text); font-size: 42px; font-weight: 600; }
 .poster .name.out { fill: var(--text-2); }
-.poster .robot { color: var(--text-3); stroke-width: 1.5; }
+.poster .g.robot { color: var(--text-3); stroke-width: 1.5; }
 .poster .robot.advanced { color: var(--gold-pale); }
 .poster .g { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .poster .g .f { fill: currentColor; }
