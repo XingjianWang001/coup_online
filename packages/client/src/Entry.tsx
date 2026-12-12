@@ -1,4 +1,4 @@
-import { useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { isValidNickname, MAX_PLAYERS, parseClientIntent, STRENGTHS, type Role, type Strength } from '@coup/shared';
 import { BigCard, followPointer, leavePointer } from './icons.tsx';
 import { translate, type Locale } from './localization.ts';
@@ -108,7 +108,16 @@ function RoomCodeCells(props: {
   onChange: (v: string) => void;
   onEnter: (event: ReactKeyboardEvent<HTMLInputElement>) => void;
   placeholder: string;
+  /** 这个房间码被服务器认为不存在：标 aria-invalid 并把焦点放回来，改正前不再提示 */
+  invalid: boolean;
 }) {
+  const input = useRef<HTMLInputElement>(null);
+  // 出错时把焦点交回房间码：手机上页面滚到底时，焦点会连带把错误滚进视口，读屏也停在这里
+  useEffect(() => {
+    if (!props.invalid) return;
+    input.current?.focus();
+    input.current?.select(); // 选中无效的码：直接敲或粘贴就是替换
+  }, [props.invalid]);
   // 组字期间框里放输入法的原样文本，不清洗：中途改写受控值会打断输入法。六格先显示其中的字母
   const [composing, setComposing] = useState<string | null>(null);
   const typed = useRef('');
@@ -117,6 +126,9 @@ function RoomCodeCells(props: {
   return (
     <span className="code-cells">
       <input
+        ref={input}
+        aria-invalid={props.invalid || undefined}
+        aria-describedby={props.invalid ? 'room-code-error' : undefined}
         value={composing ?? props.value}
         onChange={(e) => (composing === null ? props.onChange(normalizeRoomCode(e.target.value)) : setComposing(e.target.value))}
         onCompositionStart={(e) => {
@@ -182,21 +194,33 @@ export function EntryForm(props: {
    *  回菜单时清掉房间码，再进多人就是普通入口，可以创建房间或另填房间码 */
   invite: string | null;
   onBack: () => void;
+  /** 当前填的房间码服务器说不存在。改动房间码后由调用方清掉 */
+  roomError: boolean;
+  /** 已有一条进房请求在路上，或正在自动回原房间：创建、快速加入、加入都停用 */
+  busy: boolean;
 }) {
-  // 挂载时定下，之后不变：点返回清空房间码的那一下表单还在，不能先闪成普通入口
-  const [invited] = useState(() => props.invite?.length === 6 && props.roomCode === props.invite);
+  // 挂载时定下：点返回清空房间码的那一下表单还在，不能先闪成普通入口。
+  // 唯一的例外是链接里的房间码无效：只读的房间码没法改，就地变成普通入口（昵称是 App 的状态，原样保留）
+  const [invited, setInvited] = useState(() => props.invite?.length === 6 && props.roomCode === props.invite);
+  if (invited && props.roomError) setInvited(false);
+  // 手机上错误可能落在折线下面：出错时连同房间码一起滚进视口
+  const roomErrorLine = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (props.roomError) roomErrorLine.current?.scrollIntoView({ block: 'center' });
+  }, [props.roomError]);
   const canCreate = isValidNickname(props.name);
   const invalid = !!props.name && !canCreate;
   // 开始填房间码，主按钮就换成「加入」：金色的那个按钮就是回车会做的事，房间码没填满时两边都不亮、回车也不做
   const joining = !!props.roomCode;
-  const canJoin = canCreate && props.roomCode.length === 6;
+  const canSubmit = canCreate && !props.busy;
+  const canJoin = canSubmit && props.roomCode.length === 6;
   // 输入法确认候选词的回车不算：Safari 先派发 compositionend，
   // 这时 isComposing 已是 false，只能靠 keyCode 229 认出来（WebKit bug 165004）
   const onEnter = (event: ReactKeyboardEvent<HTMLInputElement>) => {
     if (event.key !== 'Enter' || event.nativeEvent.isComposing || event.keyCode === 229) return;
     if (joining) {
       if (canJoin) props.onJoin();
-    } else if (canCreate) props.onCreate();
+    } else if (canSubmit) props.onCreate();
   };
   // Toy 版不能自己填昵称（ADR 0019）：名字在点创建或加入时取 B站 昵称，这里传进来的是取不到时用的那个
   const nickname = TOY ? null : (
@@ -211,7 +235,7 @@ export function EntryForm(props: {
           aria-invalid={invalid || undefined}
           aria-describedby={invalid ? 'nickname-error' : undefined}
           // 链接进来就把键盘交给昵称
-          autoFocus={!!props.invite}
+          autoFocus={!!props.invite && !props.roomError}
           enterKeyHint="go"
         />
       </label>
@@ -241,11 +265,11 @@ export function EntryForm(props: {
   return (
     <div className="entry-form">
       {nickname}
-      <button className={joining ? 'ghost' : 'primary'} onClick={props.onCreate} disabled={!canCreate}>
+      <button className={joining ? 'ghost' : 'primary'} onClick={props.onCreate} disabled={!canSubmit}>
         {translate(props.locale, 'createRoom')}
       </button>
       {/* 没约朋友：进一个正在等人的公开房间，没有就开一个 */}
-      <button className="ghost" onClick={props.onQuickJoin} disabled={!canCreate}>
+      <button className="ghost" onClick={props.onQuickJoin} disabled={!canSubmit}>
         {translate(props.locale, 'quickJoin')}
       </button>
       <div className="divider">{translate(props.locale, 'or')}</div>
@@ -256,8 +280,10 @@ export function EntryForm(props: {
           onChange={props.setRoomCode}
           onEnter={onEnter}
           placeholder={translate(props.locale, 'roomCodePlaceholder')}
+          invalid={props.roomError}
         />
       </label>
+      {props.roomError && <span ref={roomErrorLine} id="room-code-error" className="field-error" role="alert">{translate(props.locale, 'errorRoomNotFound')}</span>}
       <button className={joining ? 'primary' : 'ghost'} onClick={props.onJoin} disabled={!canJoin}>
         {translate(props.locale, 'joinRoom')}
       </button>

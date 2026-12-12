@@ -14,6 +14,8 @@ export function ReactionTray(props: {
   state: PublicState;
   me: string | undefined;
   locale: Locale;
+  // 断线暂停：整块压暗并 inert，不发表态
+  suspended: boolean;
   onReact: (reaction: Reaction) => void;
 }) {
   type Tab = Reaction['kind'];
@@ -127,7 +129,7 @@ export function ReactionTray(props: {
   };
 
   return (
-    <section className={`reaction${open ? ' open' : ''}`} onKeyDown={(e) => { if (e.key === 'Escape' && open) { e.preventDefault(); close(); } }}>
+    <section className={`reaction${open ? ' open' : ''}`} data-suspended={props.suspended || undefined} {...{ inert: props.suspended ? '' : undefined }} onKeyDown={(e) => { if (e.key === 'Escape' && open) { e.preventDefault(); close(); } }}>
       <button
         ref={toggleRef}
         className="reaction-toggle"
