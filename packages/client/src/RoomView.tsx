@@ -836,7 +836,7 @@ function GameBoard(props: {
     });
   };
 
-  // 控制区当前的内容。决定类的标题只给读屏（桌心的叙述已经说了眼下在问什么），倒计时跟在按钮后面
+  // 控制区当前的内容
   const litProps = (pick: TimeoutPick, button: { className?: string; disabled?: boolean }) => (lit === pick ? { ...button, className: 'primary timeout-pick' } : button);
   // 自己是暗杀、偷窃的目标时，「不阻挡」的后果：气泡里画出来，读屏念出来。偷不到东西（没有金币）时不提
   const stealLoss = Math.min(STEAL_AMOUNT, myView?.coins ?? 0);
@@ -866,7 +866,8 @@ function GameBoard(props: {
         )}
 
         {canChallenge && (
-          <div className="row" role="group" aria-label={translate(props.locale, 'challengePrompt')}>
+          <div className="row" role="group" aria-labelledby="challenge-heading">
+            <p id="challenge-heading" className="decision-heading">{translate(props.locale, 'challengePrompt')} {timer}</p>
             {withTip(translate(props.locale, 'challengeTip'), (
               <button {...goldIfScripted(scripted?.type === 'challenge')} aria-keyshortcuts={key(CHALLENGE_KEY)} onClick={() => props.onIntent({ type: 'challenge' })}>{translate(props.locale, 'challenge')}</button>
             ))}
@@ -875,12 +876,12 @@ function GameBoard(props: {
                 {translate(props.locale, 'passChallenge')}
               </button>
             ))}
-            {timer}
           </div>
         )}
 
         {canBlock && (
-          <div className="row" role="group" aria-label={translate(props.locale, 'blockPrompt')}>
+          <div className="row" role="group" aria-labelledby="block-heading">
+            <p id="block-heading" className="decision-heading">{translate(props.locale, 'blockPrompt')} {timer}</p>
             {canBlockRoles.map((r) => (
               <Fragment key={r}>
                 {withTip(<span className={`role--${r}`}><RoleIcon role={r} /></span>, (
@@ -905,7 +906,6 @@ function GameBoard(props: {
                 {passBlockCost === 'influence' ? translate(props.locale, 'passBlockLosesInfluence') : translate(props.locale, 'passBlockLosesCoins', { count: passBlockCost })}
               </span>
             )}
-            {timer}
           </div>
         )}
 
@@ -935,8 +935,10 @@ function GameBoard(props: {
 
         {(waiting || spectating) && (
           <div className="waiting decision-heading">
-            {spectating && <span className="spectating" role="img" aria-label={spectatingText} title={spectatingText}><EyeIcon /></span>}
-            {waiting && <span>{waiting}</span>}
+            <span>
+              {spectating && <span className="spectating" role="img" aria-label={spectatingText} title={spectatingText}><EyeIcon /></span>}
+              {waiting}
+            </span>
             {waiting && timer}
           </div>
         )}
@@ -1086,7 +1088,6 @@ function Actions(props: {
       sel.type === 'coup' ? 'chooseCoupTarget' : sel.type === 'assassinate' ? 'chooseAssassinateTarget' : 'chooseStealTarget';
     return (
       <div className="actions" role="group" aria-labelledby="target-heading">
-        {/* 选目标的标题留着（它说明是谁的目标，桌心没写），倒计时钉在它右端，免得在窄屏上单占一行 */}
         <p id="target-heading" className="decision-heading">{translate(props.locale, heading)} {props.timer}</p>
         {props.targets.map((t, i) => {
           const allowed = !tutorial || props.only?.targetId === t.id;
@@ -1115,7 +1116,8 @@ function Actions(props: {
     );
   }
   return (
-    <div className="actions" role="group" aria-label={translate(props.locale, 'chooseAction')}>
+    <div className="actions">
+      <p className="decision-heading">{translate(props.locale, 'chooseAction')} {props.timer}</p>
       {mustCoup && <p role="status">{translate(props.locale, 'mandatoryCoup')}</p>}
       {ACTIONS.map((a) => {
         const disabled =
@@ -1150,7 +1152,6 @@ function Actions(props: {
           </TipAnchor>
         );
       })}
-      {props.timer}
     </div>
   );
 }
