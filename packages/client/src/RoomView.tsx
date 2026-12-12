@@ -625,8 +625,10 @@ function GameBoard(props: {
   const timer = <DecisionTimer clock={props.clock} locale={props.locale} />;
   // 选目标时悬停（键盘焦点、长按）的那个名字：它的座位蒙上一层，中间是这个行动的图标
   const [aimedAt, setAimedAt] = useState<string | null>(null);
-  const aim = aimedAt && props.selectedAction ? AIM_ICONS[props.selectedAction] : undefined;
-  useEffect(() => setAimedAt(null), [props.selectedAction, state.phase]);
+  const aim = props.selectedAction ? AIM_ICONS[props.selectedAction] : undefined;
+  useEffect(() => {
+    if (!props.selectedAction || !isMyTurn) setAimedAt(null);
+  }, [props.selectedAction, isMyTurn]);
 
   const narration = describePending(state, props.locale);
   // 终局：胜者写在桌心，座位戴冠、挂金环；不再另起横幅
@@ -742,8 +744,8 @@ function GameBoard(props: {
         {renderNameplate(p.id)}
         {ghost?.kind === 'ghost' && <SeatGhost key={ghost.id} motion={ghost} onDone={props.onMotionDone} />}
         {coup && <SeatCoup key={coup.id} />}
-        {aim && aimedAt === p.id && (
-          <span className="seat-aim" style={{ color: aim.color }} aria-hidden="true">
+        {aim && p.id !== me && p.alive && (
+          <span className={`seat-aim${aimedAt === p.id ? ' active' : ''}`} style={{ color: aim.color }} aria-hidden="true">
             {aim.icon}
           </span>
         )}
@@ -765,21 +767,23 @@ function GameBoard(props: {
   const mustCoup = (myView?.coins ?? 0) >= FORCED_COUP_COINS;
   const defaultPick: TimeoutPick | null =
     controlMode === 'action' ? (mustCoup ? 'coup' : 'income') : controlMode === 'challenge' ? 'passChallenge' : controlMode === 'block' ? 'passBlock' : null;
-  const [timeoutPick, setTimeoutPick] = useState<{ key: string; pick: TimeoutPick } | null>(null);
+  const [timeoutPick, setTimeoutPick] = useState<{ key: string; pick: TimeoutPick; until: number } | null>(null);
   useEffect(() => {
     const left = remainingOf(props.clock);
     if (!defaultPick || tutorial || left == null) return;
     const timer = setTimeout(() => {
       props.setSelectedAction(null); // 正在选目标：先退回行动网格，亮的是「收入」
-      setTimeoutPick((cur) => (cur?.key === controlKey ? cur : { key: controlKey, pick: defaultPick }));
+      const until = performance.now() + TIMEOUT_PICK_MS;
+      setTimeoutPick((cur) => (cur?.key === controlKey ? cur : { key: controlKey, pick: defaultPick, until }));
     }, Math.max(0, left - TIMEOUT_LEAD_MS));
     return () => clearTimeout(timer);
-  }, [controlKey, defaultPick, props.clock?.snapshot]);
+  }, [controlKey, defaultPick, props.clock?.snapshot, props.clock?.serverOffsetMs, tutorial]);
+  // 高亮至少保留 800ms。新决策到得晚时，旧按钮一直锁到新决策到达。
   useEffect(() => {
-    if (!timeoutPick) return;
-    const timer = setTimeout(() => setTimeoutPick(null), TIMEOUT_PICK_MS);
+    if (!timeoutPick || timeoutPick.key === controlKey) return;
+    const timer = setTimeout(() => setTimeoutPick(null), Math.max(0, timeoutPick.until - performance.now()));
     return () => clearTimeout(timer);
-  }, [timeoutPick]);
+  }, [timeoutPick, controlKey]);
   // 亮起的那一下按钮不再收输入；服务器的新状态先到了，控制区先停在亮着按钮的那一刻，到点再换
   const lit = timeoutPick?.key === controlKey ? timeoutPick.pick : null;
   const holding = !!timeoutPick && timeoutPick.key !== controlKey;
@@ -979,7 +983,7 @@ function GameBoard(props: {
       {seats.self && renderSeat(seats.self)}
 
       <div className="controls" ref={controlsRef}>
-      {showBar && <DecisionBar clock={props.clock} totalMs={state.phase === 'choosingAction' || state.phase === 'choosingExchange' ? ACTION_TIMEOUT_MS : WINDOW_TIMEOUT_MS} mine={decisionMine} />}
+      {showBar && <DecisionBar key={props.clock?.snapshot?.deadlineAt} clock={props.clock} totalMs={state.phase === 'choosingAction' || state.phase === 'choosingExchange' ? ACTION_TIMEOUT_MS : WINDOW_TIMEOUT_MS} mine={decisionMine} />}
       {/* 舞台开着时讲解在舞台里，这里收起（高度 0fr ↔ 1fr） */}
       {props.lesson && (
         <div className={`collapse lesson-region${props.lessonInStage ? '' : ' open'}`} {...{ inert: props.lessonInStage ? '' : undefined }}>

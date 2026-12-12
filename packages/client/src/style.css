@@ -2576,8 +2576,10 @@ button.post-game-reveal:not([aria-disabled]) .card { box-shadow: 0 0 14px color-
   border-radius: inherit;
   background: color-mix(in oklch, var(--canvas) 62%, transparent);
   pointer-events: none;
-  animation: fade-in 120ms ease;
+  opacity: 0;
+  transition: opacity 100ms ease;
 }
+.seat-aim.active { opacity: 1; }
 .seat-aim .glyph {
   --surface: var(--canvas);
   width: min(56%, 64px);
@@ -2634,10 +2636,8 @@ button.post-game-reveal:not([aria-disabled]) .card { box-shadow: 0 0 14px color-
 @keyframes urgent-pulse {
   50% { opacity: 0.55; }
 }
-.decision-timer.urgent {
-  color: var(--err);
-  animation: urgent-pulse 1s ease-in-out infinite;
-}
+.decision-timer.urgent { color: var(--err); }
+.decision-timer.urgent .inline-icon { animation: urgent-pulse 1s ease-in-out infinite; }
 
 /* 浮层 / 模态 */
 @keyframes fade-in {
@@ -2683,9 +2683,9 @@ button.post-game-reveal:not([aria-disabled]) .card { box-shadow: 0 0 14px color-
   button.post-game-reveal,
   button.post-game-reveal .card { transition: none; }
   /* 不呼吸，但保留「快到时」的状态：静态的红；进度条不滑，按每次刷新跳 */
-  .decision-timer.urgent { animation: none; }
+  .decision-timer.urgent .inline-icon { animation: none; }
   .decision-bar { transition: none; }
-  .seat-aim { animation: none; }
+  .seat-aim { transition: none; }
   .role-btn { transition: none; }
   .coin-delta { animation: coin-fade 600ms linear both; }
   .coin-count.bump { animation: none; }
@@ -2981,6 +2981,8 @@ button.post-game-reveal:not([aria-disabled]) .card { box-shadow: 0 0 14px color-
 }
 
 /* 等别人的决定（控制区的等待行、对质舞台上的旁观）：倒计时只是状态，不占金色，也不催 */
+.waiting .decision-timer .inline-icon,
+.stage-status:has(> p) .decision-timer .inline-icon { animation: none; }
 .waiting .decision-timer,
 .stage-status:has(> p) .decision-timer {
   color: var(--text-2);
