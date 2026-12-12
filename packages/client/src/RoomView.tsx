@@ -36,6 +36,7 @@ function InviteLink(props: {
   url: string | null;
   loading: boolean;
   onStart: () => void;
+  suspended: boolean;
   locale: Locale;
 }) {
   const [copied, setCopied] = useState(false);
@@ -68,7 +69,7 @@ function InviteLink(props: {
   }
   return (
     <div className="invite">
-      <button onClick={props.onStart} disabled={props.loading}>
+      <button onClick={props.onStart} disabled={props.loading || props.suspended}>
         {translate(props.locale, props.loading ? 'tunnelStarting' : 'generateInviteLink')}
       </button>
     </div>
@@ -132,8 +133,15 @@ function RoomQrCode(props: { roomCode: string; load: (roomCode: string) => Promi
   );
 }
 
+// 断线时要服务器接收的操作不能点（也不响应快捷键）：inert 一并封住子树里的按钮、焦点和读屏，样式让它看得出是暂停了
+export function Suspendable({ suspended, children }: { suspended: boolean; children: ReactNode }) {
+  return <div className="suspendable" {...{ inert: suspended ? '' : undefined }}>{children}</div>;
+}
+
 interface RoomViewProps {
   roomCode: string;
+  // 断线到重新拿到房间状态之间：要服务器接收的操作暂停，规则、设置、离开房间照常
+  suspended: boolean;
   solo: boolean;
   lesson: Lesson | null;
   lessonInStage: boolean;
@@ -181,6 +189,7 @@ export function RoomView(props: RoomViewProps) {
             url={isLocal ? props.tunnelUrl : window.location.origin}
             loading={props.tunnelLoading}
             onStart={props.onStartTunnel}
+            suspended={props.suspended}
             locale={props.locale}
           />
         )}
@@ -195,6 +204,7 @@ export function RoomView(props: RoomViewProps) {
                     key={String(open)}
                     className={props.open === open ? 'selected' : ''}
                     aria-pressed={props.open === open}
+                    disabled={props.suspended}
                     onClick={() => props.open !== open && send(props.socket, { type: 'setRoomOpen', open })}
                   >
                     {translate(props.locale, open ? 'openRoom' : 'privateRoom')}
@@ -206,7 +216,7 @@ export function RoomView(props: RoomViewProps) {
                 aria-label={translate(props.locale, 'addComputer')}
                 title={translate(props.locale, 'addComputer')}
                 onClick={() => send(props.socket, { type: 'addComputer' })}
-                disabled={props.players.length >= MAX_PLAYERS}
+                disabled={props.players.length >= MAX_PLAYERS || props.suspended}
               >
                 <AddComputerIcon />
               </button>
@@ -236,6 +246,7 @@ export function RoomView(props: RoomViewProps) {
                           key={strength}
                           className={p.strength === strength ? 'selected' : ''}
                           aria-pressed={p.strength === strength}
+                          disabled={props.suspended}
                           onClick={() => p.strength !== strength && send(props.socket, { type: 'setComputerStrength', playerId: p.id, strength })}
                         >
                           {translate(props.locale, strength === 'strong' ? 'strongStrength' : 'standardStrength')}
@@ -247,6 +258,7 @@ export function RoomView(props: RoomViewProps) {
                     className="ghost icon-button"
                     aria-label={translate(props.locale, p.isComputer ? 'removeComputer' : 'kickPlayer', { name: p.name })}
                     title={translate(props.locale, p.isComputer ? 'removeComputer' : 'kickPlayer', { name: p.name })}
+                    disabled={props.suspended}
                     onClick={() => send(props.socket, { type: p.isComputer ? 'removeComputer' : 'kickPlayer', playerId: p.id })}
                   >
                     <Glyph size={18}>
@@ -261,7 +273,7 @@ export function RoomView(props: RoomViewProps) {
         </ul>
         {me === props.hostId ? (
           // 两段文字叠在同一格里，按钮取较宽的那段，人数变化时宽度不跳
-          <button className="primary start-game" onClick={props.onStart} disabled={props.players.length < 2}>
+          <button className="primary start-game" onClick={props.onStart} disabled={props.players.length < 2 || props.suspended}>
             <span aria-hidden={props.players.length < 2}>{translate(props.locale, 'startGame')}</span>
             <span aria-hidden={props.players.length >= 2}>{translate(props.locale, 'notEnoughPlayers')}</span>
           </button>
@@ -277,6 +289,7 @@ export function RoomView(props: RoomViewProps) {
       state={publicState}
       solo={props.solo}
       shortcuts={props.shortcuts}
+      suspended={props.suspended}
       hand={props.hand}
       me={me}
       hostId={props.hostId}
@@ -626,6 +639,7 @@ function GameBoard(props: {
   state: PublicState;
   solo: boolean;
   shortcuts: boolean;
+  suspended: boolean;
   hand: Card[];
   me: string | undefined;
   hostId: string;
@@ -791,9 +805,9 @@ function GameBoard(props: {
                   <button
                     key={c.id}
                     className="post-game-reveal"
-                    aria-disabled={revealedNow || undefined}
+                    aria-disabled={revealedNow || props.suspended || undefined}
                     aria-label={translate(props.locale, revealedNow ? 'cardPostGameRevealed' : 'cardPostGameHidden', { role: roleName(props.locale, c.role) })}
-                    onClick={revealedNow ? undefined : () => props.onIntent({ type: 'revealPostGameCard', cardId: c.id })}
+                    onClick={revealedNow || props.suspended ? undefined : () => props.onIntent({ type: 'revealPostGameCard', cardId: c.id })}
                   >
                     <CardView role={c.role} locale={props.locale} peekable={false} />
                   </button>
@@ -921,7 +935,7 @@ function GameBoard(props: {
   );
   const spectatingText = translate(props.locale, 'spectating');
   const body = (
-      <div className="controls-body" key={controlKey} {...{ inert: armed && !lit ? undefined : '' }}>
+      <div className="controls-body" key={controlKey} {...{ inert: armed && !lit && !props.suspended ? undefined : '' }}>
         {state.phase === 'choosingAction' && isMyTurn && (
           <Actions
             timer={timer}
@@ -1053,7 +1067,7 @@ function GameBoard(props: {
 
       {seats.self && renderSeat(seats.self)}
 
-      <div className="controls" ref={controlsRef}>
+      <div className="controls" ref={controlsRef} data-suspended={props.suspended || undefined}>
       {showBar && <DecisionBar key={props.clock?.snapshot?.deadlineAt} clock={props.clock} totalMs={state.phase === 'choosingAction' || state.phase === 'choosingExchange' ? ACTION_TIMEOUT_MS : WINDOW_TIMEOUT_MS} mine={decisionMine} />}
       {/* 舞台开着时讲解在舞台里，这里收起（高度 0fr ↔ 1fr） */}
       {props.lesson && (
@@ -1070,7 +1084,11 @@ function GameBoard(props: {
 
         {/* 教程不教表态，也不让电脑的表态被误读成规则信号 */}
         {/* 观战的人没有座位，表态没处显示 */}
-        {!tutorial && myView && <ReactionTray state={state} me={me} locale={props.locale} onReact={(reaction) => props.onIntent({ type: 'react', reaction })} />}
+        {!tutorial && myView && (
+          <Suspendable suspended={props.suspended}>
+            <ReactionTray state={state} me={me} locale={props.locale} onReact={(reaction) => props.onIntent({ type: 'react', reaction })} />
+          </Suspendable>
+        )}
 
         {/* 别人的表态读给读屏用户；自己的不读 */}
         <div className="visually-hidden" aria-live="polite">

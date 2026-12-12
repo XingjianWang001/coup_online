@@ -1,4 +1,4 @@
-// ui-check 场景：掉线提示（CONTEXT.md）。真人玩家在牌局里断网：约 2 秒后屏幕上沿出现「正在重连…」，
+// ui-check 场景：掉线提示（CONTEXT.md）。真人玩家在牌局里断网：屏幕上沿当场出现「正在重连」（入口页仍等约 2 秒），
 // 打开规则中心它仍盖在上面，网络恢复、自动回到原座位后收起。页面刚打开和连着的时候不弹。
 // 用 CDP 模拟断网（同 tutorial-offline）：浏览器的 offline 事件让 socket.io 断开。
 // 用法：pnpm ui-check scripts/ui-check-offline.mjs [截图目录]；手机布局加 MOBILE=1 W=390 H=844
@@ -36,11 +36,9 @@ export default async function offlineScenario(ui) {
   for (let i = 0; i < 80 && (await ui.evaluate(`!!document.querySelector('.board > .notice-region')`)); i++) await sleep(100);
 
   await offline(true);
-  await sleep(800);
-  check(!(await shown()), '刚断线的一瞬间不弹');
-  await ui.waitFor(NOTICE, 5000);
+  await ui.waitFor(NOTICE, 1500);
   await sleep(500);
-  check(/正在重连|Reconnecting/.test(await ui.evaluate(`document.querySelector(${JSON.stringify(NOTICE)}).textContent`)), '断网约 2 秒后出现掉线提示');
+  check(/正在重连|Reconnecting/.test(await ui.evaluate(`document.querySelector(${JSON.stringify(NOTICE)}).textContent`)), '在房间里断网当场出现掉线提示');
   await ui.shot('offline-table');
 
   await ui.click('^(规则|Rules)$', '.header');

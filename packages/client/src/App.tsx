@@ -15,7 +15,7 @@ import { Wallpaper } from './icons.tsx';
 import { EntryForm, EntryHand, EntryMenu, FilingFooter, loadSoloChoice, normalizeRoomCode, saveSoloChoice, SoloForm, type EntryView, type Filing, type SoloChoice } from './Entry.tsx';
 import { CreditsPanel, LeaveConfirmation, RulesPanel, SettingsPanel, TutorialIntro, TutorialRuleTip } from './panels.tsx';
 import { TUTORIAL_RULE_TIPS } from './rules.ts';
-import { RoomView, TransientMessage, type Lesson } from './RoomView.tsx';
+import { RoomView, Suspendable, TransientMessage, type Lesson } from './RoomView.tsx';
 import { followToySafeArea, randomNickname, SERVER, TITLE, TOY, toyNickname } from './edition.ts';
 import { ExchangeStage, LossStage, ShowdownStage } from './ShowdownStage.tsx';
 
@@ -292,6 +292,8 @@ export function App() {
   useEffect(() => {
     const off = onMessage(socket, (msg: ServerMessage) => {
       dispatchSession({ type: 'message', msg, now: performance.now() });
+      // 断线后服务器重新给出房间状态才算回来；重新加入被拒、已离开则不会再有状态，也不再停用
+      if (['lobby', 'publicState', 'gameStarted', 'error', 'left'].includes(msg.type)) setLive(true);
       switch (msg.type) {
         case 'joined':
           setError(null);
@@ -352,11 +354,17 @@ export function App() {
   const [outdated, setOutdated] = useState(false);
   // 掉线提示：连不上的这段时间里点下的选择不会发出（socket.ts 的 send），得让玩家知道不是按钮坏了
   const [offline, setOffline] = useState(false);
+  // 房内断线：当场停用要服务器接收的操作，直到重新连上、服务器再给出房间状态（connect 只是连上，座位还没回来）
+  const [live, setLive] = useState(true);
   useEffect(() => {
     let offlineTimer: ReturnType<typeof setTimeout> | undefined;
     const onDisconnect = () => {
       clearTimeout(offlineTimer);
       offlineTimer = setTimeout(() => setOffline(true), OFFLINE_NOTICE_MS);
+    };
+    const onLinkLost = () => {
+      setLive(false);
+      onDisconnect();
     };
     const onConnect = () => {
       clearTimeout(offlineTimer);
@@ -368,14 +376,14 @@ export function App() {
       if (error.message === VERSION_MISMATCH) setOutdated(true);
     };
     socket.on('connect', onConnect);
-    socket.on('disconnect', onDisconnect);
+    socket.on('disconnect', onLinkLost);
     socket.on('connect_error', onConnectError);
     // 页面刚打开时还没连上，也从这里起算
     if (!socket.connected) onDisconnect();
     return () => {
       clearTimeout(offlineTimer);
       socket.off('connect', onConnect);
-      socket.off('disconnect', onDisconnect);
+      socket.off('disconnect', onLinkLost);
       socket.off('connect_error', onConnectError);
     };
   }, [socket]);
@@ -583,7 +591,9 @@ export function App() {
   if (musicNotice) lastMusicNotice.current = musicNotice;
   const musicFailed = !!lastMusicNotice.current?.failed;
   // 版本对不上时连接不再重试，那条更新提示已经说明了；牌局的提示条在放时也让它先放
-  const offlineNotice = offline && !outdated && !notice;
+  // 在房间里断线当场提示（不等 OFFLINE_NOTICE_MS，也不让牌局提示让路）：停用的按钮要有个说法
+  const suspended = !!joined && !live;
+  const offlineNotice = (suspended || (offline && !notice)) && !outdated;
   const musicNoticeRegion = (
     <TransientMessage
       value={notice ? null : musicNotice}
@@ -657,6 +667,7 @@ export function App() {
       )}
 
       {showdown && tableState && (
+        <Suspendable suspended={suspended}>
         <ShowdownStage
           playEffect={music.playEffect}
           key={`${showdown.id}:${joinCount}`}
@@ -670,9 +681,11 @@ export function App() {
           onDone={finishShowdown}
           lesson={lesson}
         />
+        </Suspendable>
       )}
 
       {stages.loss && publicState && (
+        <Suspendable suspended={suspended}>
         <LossStage
           key={`${publicState.lossPlayerId}:${joinCount}`}
           hand={hand}
@@ -684,9 +697,11 @@ export function App() {
           cause={loss}
           byName={loss && loss.kind !== 'challenge' ? nameOf(publicState, loss.by) : undefined}
         />
+        </Suspendable>
       )}
 
       {stages.exchange && publicState && (
+        <Suspendable suspended={suspended}>
         <ExchangeStage
           key={joinCount}
           hand={hand}
@@ -696,6 +711,7 @@ export function App() {
           onKeep={(keepIds) => send(socket, { type: 'resolveExchange', keepIds })}
           lesson={lesson}
         />
+        </Suspendable>
       )}
 
       {/* 发牌这一步的说明叠在发牌展示里，等牌翻开才弹 */}
@@ -763,6 +779,7 @@ export function App() {
           open={session.open}
           publicState={tableState}
           shortcuts={shortcuts}
+          suspended={suspended}
           hand={hand}
           notice={notice}
           reactions={reactions}
