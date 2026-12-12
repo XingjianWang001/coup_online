@@ -854,7 +854,7 @@ input:focus-visible {
 
 /* 提示条浮在页头那一行上，不占牌桌的位置：出现、收起都不推动座位和控制区，
    决策倒计时里按钮不会在手指下挪动。点击穿透到下面的页头按钮 */
-:is(.board > .notice-region, .music-notice) {
+:is(.board > .notice-region, .music-notice, .offline-notice) {
   position: fixed;
   top: max(var(--sp-4), var(--toy-safe-top));
   left: 50%;
@@ -864,24 +864,40 @@ input:focus-visible {
   max-width: calc(100vw - 2 * var(--sp-4));
   pointer-events: none;
 }
-:is(.board > .notice-region, .music-notice) .transient-message { box-shadow: 0 8px 24px oklch(0.08 0.01 155 / 0.55); }
+:is(.board > .notice-region, .music-notice, .offline-notice) .transient-message { box-shadow: 0 8px 24px oklch(0.08 0.01 155 / 0.55); }
 /* 抽屉：从屏幕上沿滑下，到点原路滑回；滑出期间不淡、不收高度（收高度会把条剪掉），滑完再收。
    滑出时长与 App.tsx 的 NOTICE_GAP_MS 对齐：下一条等这一条滑完才进来 */
-:is(.board > .notice-region, .music-notice) {
+:is(.board > .notice-region, .music-notice, .offline-notice) {
   --notice-exit-duration: 240ms;
   --drawer-off: translateY(calc(-100% - var(--sp-4) - 24px)); /* 连同阴影一起出屏 */
   transition: grid-template-rows 1ms linear var(--notice-exit-duration);
 }
-:is(.board > .notice-region, .music-notice) .notice-region-inner { overflow: visible; }
-:is(.board > .notice-region, .music-notice) .transient-message { animation: drawer-in 320ms cubic-bezier(0.16, 1, 0.3, 1); }
-:is(.board > .notice-region, .music-notice) .transient-message { transition: transform var(--notice-exit-duration) cubic-bezier(0.4, 0, 1, 1); }
-:is(.board > .notice-region, .music-notice).exiting .transient-message { opacity: 1; transform: var(--drawer-off); }
+:is(.board > .notice-region, .music-notice, .offline-notice) .notice-region-inner { overflow: visible; }
+:is(.board > .notice-region, .music-notice, .offline-notice) .transient-message { animation: drawer-in 320ms cubic-bezier(0.16, 1, 0.3, 1); }
+:is(.board > .notice-region, .music-notice, .offline-notice) .transient-message { transition: transform var(--notice-exit-duration) cubic-bezier(0.4, 0, 1, 1); }
+:is(.board > .notice-region, .music-notice, .offline-notice).exiting .transient-message { opacity: 1; transform: var(--drawer-off); }
 @keyframes drawer-in {
   from { transform: var(--drawer-off); }
 }
+/* 掉线提示的宿主（App.tsx 的 TopLayer）：进了 top layer 也不占地方、不挡点击，里面的提示条照常钉在屏幕上沿。
+   display 写死：浏览器给没打开的 popover 的是 display: none */
+.top-layer {
+  display: block;
+  position: fixed;
+  inset: 0 auto auto 0;
+  width: 0;
+  height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: visible;
+  background: none;
+  color: inherit;
+  pointer-events: none;
+}
 /* 窄屏页头两端都占满：整条盖住页头，而不是压住半个按钮 */
 @media (width <= 768px) {
-  :is(.board > .notice-region, .music-notice) {
+  :is(.board > .notice-region, .music-notice, .offline-notice) {
     left: calc(var(--sp-4) + var(--toy-safe-left));
     right: calc(var(--sp-4) + var(--toy-safe-right));
     translate: none;
@@ -2621,9 +2637,9 @@ button.post-game-reveal:not([aria-disabled]) .card { box-shadow: 0 0 14px color-
     transform: none;
   }
   /* 抽屉不滑：淡入淡出 */
-  :is(.board > .notice-region, .music-notice) .transient-message { animation: fade-in 120ms linear; }
-  :is(.board > .notice-region, .music-notice) .transient-message { transition: opacity 120ms linear; }
-  :is(.board > .notice-region, .music-notice).exiting .transient-message { opacity: 0; transform: none; }
+  :is(.board > .notice-region, .music-notice, .offline-notice) .transient-message { animation: fade-in 120ms linear; }
+  :is(.board > .notice-region, .music-notice, .offline-notice) .transient-message { transition: opacity 120ms linear; }
+  :is(.board > .notice-region, .music-notice, .offline-notice).exiting .transient-message { opacity: 0; transform: none; }
 }
 
 /* ---------- 发牌展示：从屏幕上方的牌堆依次发牌、落定、翻开 ---------- */

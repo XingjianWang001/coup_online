@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { COUP_GHOST_MS, parseServerError, TUTORIAL_STEPS, VERSION_MISMATCH, type ActionType, type ServerError, type TutorialLesson } from '@coup/shared';
 import { clearIdentity, clearRoomCode, connect, forgetStaleRoomCode, loadIdentity, loadRoomCode, onMessage, saveIdentity, saveRoomCode, send, type ServerMessage } from './socket.ts';
@@ -26,6 +26,9 @@ const NOTICE_GAP_MS = 300;
 const MUSIC_WAIT_MS = 400;
 // 后台标签页的计时器至多每秒跑一次，再快也闪不起来
 const TITLE_BLINK_MS = 1000;
+// 连不上服务器这么久才弹掉线提示（CONTEXT.md）：页面刚打开、一闪而过的断线（socket.io 约 1 秒后第一次重试）都不弹
+const OFFLINE_NOTICE_MS = 2000;
+const OFFLINE = { id: 0 };
 
 interface TransientErrorState {
   id: number;
@@ -84,6 +87,27 @@ function useAutoDismiss<T extends { id: number }>(
     if (!value) return;
     return scheduleAutoDismiss(value, setValue);
   }, [setValue, value]);
+}
+
+// 掉线提示要盖在舞台和对话框上面：它们是模态 <dialog>，在 top layer 里，页面里的东西 z-index 再高也被压在下面。
+// 所以提示的宿主也进 top layer（popover）；之后再打开的对话框又压到它上面，每开关一个就重新放一次，回到最上层。
+// ponytail: 不支持 popover 的浏览器里宿主留在页面里，舞台和对话框开着时提示被遮住；模态对话框开着时宿主是 inert 的，读屏不念这一条
+function TopLayer({ raised, children }: { raised: boolean; children: ReactNode }) {
+  const hostRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!raised || !host || !('showPopover' in host)) return;
+    host.popover = 'manual';
+    const raise = () => {
+      if (host.matches(':popover-open')) host.hidePopover();
+      host.showPopover();
+    };
+    raise();
+    const observer = new MutationObserver(raise);
+    observer.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['open'] });
+    return () => observer.disconnect();
+  }, [raised]);
+  return <div ref={hostRef} className="top-layer">{children}</div>;
 }
 
 export function App() {
@@ -304,8 +328,17 @@ export function App() {
 
   // 重连：socket 重新连接后，若本地有身份与房间码，自动重新加入
   const [outdated, setOutdated] = useState(false);
+  // 掉线提示：连不上的这段时间里点下的选择不会发出（socket.ts 的 send），得让玩家知道不是按钮坏了
+  const [offline, setOffline] = useState(false);
   useEffect(() => {
+    let offlineTimer: ReturnType<typeof setTimeout> | undefined;
+    const onDisconnect = () => {
+      clearTimeout(offlineTimer);
+      offlineTimer = setTimeout(() => setOffline(true), OFFLINE_NOTICE_MS);
+    };
     const onConnect = () => {
+      clearTimeout(offlineTimer);
+      setOffline(false);
       const intent = rejoinIntent(loadIdentity(), loadRoomCode(), pendingLinkRoom, replaced);
       if (intent) send(socket, intent);
     };
@@ -313,9 +346,14 @@ export function App() {
       if (error.message === VERSION_MISMATCH) setOutdated(true);
     };
     socket.on('connect', onConnect);
+    socket.on('disconnect', onDisconnect);
     socket.on('connect_error', onConnectError);
+    // 页面刚打开时还没连上，也从这里起算
+    if (!socket.connected) onDisconnect();
     return () => {
+      clearTimeout(offlineTimer);
       socket.off('connect', onConnect);
+      socket.off('disconnect', onDisconnect);
       socket.off('connect_error', onConnectError);
     };
   }, [socket]);
@@ -520,6 +558,8 @@ export function App() {
   const lastMusicNotice = useRef(musicNotice);
   if (musicNotice) lastMusicNotice.current = musicNotice;
   const musicFailed = !!lastMusicNotice.current?.failed;
+  // 版本对不上时连接不再重试，那条更新提示已经说明了；牌局的提示条在放时也让它先放
+  const offlineNotice = offline && !outdated && !notice;
   const musicNoticeRegion = (
     <TransientMessage
       value={notice ? null : musicNotice}
@@ -642,6 +682,16 @@ export function App() {
       />
       {/* 设置开着时这一条在浮层里 */}
       {!showSettings && musicNoticeRegion}
+      <TopLayer raised={offlineNotice}>
+        <TransientMessage
+          value={offlineNotice ? OFFLINE : null}
+          className="error"
+          regionClassName="offline-notice"
+          role="alert"
+          ariaLive="assertive"
+          render={() => translate(locale, 'offlineNotice')}
+        />
+      </TopLayer>
 
       {!joined ? (
         <>
