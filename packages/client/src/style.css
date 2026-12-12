@@ -545,6 +545,18 @@ input:focus-visible {
 
 .entry-form .divider { padding-block: var(--sp-2); }
 
+/* 表单里的节奏：错误贴着它说的字段（4px），字段和它的提交按钮之间空出一档（24px），按钮之间照常 12px */
+.entry-form > :is(.field-error, #nickname-error) { margin-top: calc(var(--sp-1) - var(--sp-3)); }
+.entry-form > :is(label, .entry-choice, .field-error, #nickname-error) + button:not(.entry-switch) { margin-top: var(--sp-3); }
+
+/* 横向的矮屏（768 高的笔记本、横握的手机）：标题和牌扇收小，多人表单的「加入房间」「返回」不被挤出首屏。
+   竖屏手机本来就要滚动，不收。菜单、单人、多人一起收，切页时标题和牌扇不跳 */
+@media (max-height: 820px) and (orientation: landscape) {
+  .app--entry h1 { margin-top: 0; font-size: clamp(48px, 13vw, 56px); }
+  .entry-hand { --w: 64px; margin-top: var(--sp-4); }
+  .entry-form { margin-top: var(--sp-5); }
+}
+
 /* 表单项下面就地的错误：不靠颜色单独传达，文字本身说明问题，红色只是强调 */
 .field-error {
   color: var(--err);
@@ -815,6 +827,11 @@ input:focus-visible {
 /* 带移除按钮的行：按钮保留 44px 触控高度，行内边距收紧，免得名单被撑高 */
 .playerlist li:has(button) {
   padding-block: var(--sp-1);
+}
+
+/* 房主视角（名单里有按钮）：每行按最高的电脑行定高（强度切换 50px + 上下 4px + 分隔线），自己那行、真人行不比它矮一截 */
+.playerlist:has(button) li {
+  min-height: calc(50px + 2 * var(--sp-1) + 1px);
 }
 
 /* 电脑玩家徽标：细线条；进阶电脑只变成淡金色，图形不变 */
