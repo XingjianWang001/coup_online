@@ -11,11 +11,11 @@ export function connect(): Socket {
 }
 
 export function send(socket: Socket, intent: ClientIntent): void {
-  // 断线时 socket.io 会缓存 emit，重连后先于自动重新加入补发：服务器把它当成不在房间的连接（roomNotFound 清掉会话）。只有进房意图（含单人开局、开始教程）可以等重连；
-  // 离开房间也等重连：服务器对不在房间的连接照样回 left，客户端借此退回入口（房间号已先清掉，不会自动重新加入）
-  if (socket.connected || intent.type === 'createRoom' || intent.type === 'quickJoin' || intent.type === 'startSolo' || intent.type === 'startTutorial' || intent.type === 'joinRoom' || intent.type === 'leaveRoom') socket.emit('intent', intent);
+  // 断线时 socket.io 会缓存 emit，重连后先于自动重新加入补发：服务器把它当成不在房间的连接（roomNotFound 清掉会话）。
+  // 只有离开房间可以等重连：服务器对不在房间的连接照样回 left，客户端借此退回入口（房间号已先清掉，不会自动重新加入）。
+  // 进房意图断线时不在这里缓存，由 App 记下、连上后让位于自动重新加入（见 App 的 queuedEntry）
+  if (socket.connected || intent.type === 'leaveRoom') socket.emit('intent', intent);
 }
-
 // 注册消息监听，返回清理函数（移除全部监听）
 export function onMessage(socket: Socket, handler: (msg: ServerMessage) => void): () => void {
   const events = ['joined', 'lobby', 'gameStarted', 'publicState', 'privateState', 'events', 'history', 'showdownFocus', 'reaction', 'error', 'tunnelUrl', 'left'] as const;
