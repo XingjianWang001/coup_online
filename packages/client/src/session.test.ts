@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { MessageFlows, ServerMessage } from '@coup/shared';
 import recorded from '@coup/shared/fixtures/message-flows.json';
-import { clockPlaces, closeShowdown, dropMotion, initialSession, lossFromCoup, openStages, reduceSession, rejoinIntent, sessionReducer, type Session, type SessionAction } from './session.ts';
+import { clockPlaces, closeShowdown, dropMotion, initialSession, lossCause, lossFromCoup, openStages, reduceSession, rejoinIntent, sessionReducer, type Session, type SessionAction } from './session.ts';
 
 // 服务端真实推送的消息序列，由 server/src/message-flows.test.ts 录下（`pnpm fixtures` 重新生成）。
 // 各流程演的是什么见那里的注释
@@ -507,5 +507,13 @@ describe('政变', () => {
     const caught = closeShowdown(run(received('duel', 'b', 'a 翻开公爵')));
     expect(openStages(caught).loss).toBe(true);
     expect(lossFromCoup(caught.publicState!)).toBe(false);
+  });
+
+  it('选牌舞台的标题按原因：被政变、被暗杀、质疑失败', () => {
+    expect(lossCause(struck)).toEqual({ kind: 'coup', by: 'a' });
+    expect(lossCause(run(received('bystander', 'b', 'b 不阻挡暗杀')))).toEqual({ kind: 'assassinate', by: 'a' });
+    expect(lossCause(closeShowdown(run(received('duel', 'b', 'a 翻开公爵'))))).toEqual({ kind: 'challenge', role: 'duke' });
+    // 不是自己在选牌时没有原因
+    expect(lossCause(run(received('bystander', 'a', 'b 不阻挡暗杀')))).toBeNull();
   });
 });

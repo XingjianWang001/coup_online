@@ -155,10 +155,13 @@ const english = {
   showdownTitleYou: '{challenger} challenges your',
   showdownTitleByYou: 'You challenge {claimant}’s',
   revealThis: 'Reveal this card',
-  showdownRevealOther: 'You have {role}. Reveal the other card anyway?',
-  revealAnyway: 'Reveal anyway',
+  discardThis: 'Discard this card',
+  showdownRevealOther: 'You have {role}. Discard the other card anyway?',
+  discardAnyway: 'Discard anyway',
   back: 'Back',
   lossTitle: 'Choose an influence to lose',
+  lossTitleCoup: '{name}’s coup',
+  lossTitleAssassinate: '{name} assassinates you',
   rematch: 'Rematch',
   waitingForRematch: 'Host {name} has not started a rematch yet',
   spectating: "You're watching this Game and will get a seat in the next one",
@@ -392,10 +395,13 @@ const simplifiedChinese = {
   showdownTitleYou: '{challenger} 质疑你的',
   showdownTitleByYou: '你质疑 {claimant} 的',
   revealThis: '翻开这张',
-  showdownRevealOther: '你有{role}，仍要翻开另一张？',
-  revealAnyway: '仍然翻开',
+  discardThis: '弃掉这张',
+  showdownRevealOther: '你有{role}，仍要弃掉另一张？',
+  discardAnyway: '仍然弃掉',
   back: '返回',
   lossTitle: '选择要失去的影响力',
+  lossTitleCoup: '{name} 发动政变',
+  lossTitleAssassinate: '{name} 暗杀你',
   rematch: '再来一局',
   waitingForRematch: '房主 {name} 尚未发起再来一局',
   spectating: '你在观战，下一局开始时入座',
@@ -515,6 +521,8 @@ interface MessageValues {
   showdownTitleYou: { challenger: string };
   showdownTitleByYou: { claimant: string };
   showdownRevealOther: { role: string };
+  lossTitleCoup: { name: string };
+  lossTitleAssassinate: { name: string };
   waitingForRematch: { name: string };
   spectatorJoined: { name: string };
   coinCount: { count: number };
