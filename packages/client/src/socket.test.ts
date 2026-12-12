@@ -47,14 +47,15 @@ describe('send', () => {
     expect(socket.emit).not.toHaveBeenCalled();
   });
 
-  it('创建、加入或离开房间、单人开局和开始教程在断线时照常发出，等连上后补发', () => {
+  it('断线时只有离开房间照常发出等连上后补发；进房意图由 App 记下，不进 socket.io 的缓存', () => {
     const socket = fakeSocket(false);
     send(socket, { type: 'createRoom', name: '张三' });
     send(socket, { type: 'startSolo', name: '张三', seats: 4, strength: 'standard' });
     send(socket, { type: 'startTutorial', lesson: 0 });
     send(socket, { type: 'joinRoom', roomCode: 'ABC123', name: '张三' });
+    expect(socket.emit).not.toHaveBeenCalled();
     send(socket, { type: 'leaveRoom' }); // 服务器对不在房间的连接也回 left，客户端退回入口
-    expect(socket.emit).toHaveBeenCalledTimes(5);
+    expect(socket.emit).toHaveBeenCalledTimes(1);
   });
 
   it('在线时直接发出', () => {

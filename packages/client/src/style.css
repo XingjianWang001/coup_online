@@ -545,6 +545,28 @@ input:focus-visible {
 
 .entry-form .divider { padding-block: var(--sp-2); }
 
+/* 表单里的节奏：错误贴着它说的字段（4px），字段和它的提交按钮之间空出一档（24px），按钮之间照常 12px */
+.entry-form > :is(.field-error, #nickname-error) { margin-top: calc(var(--sp-1) - var(--sp-3)); }
+.entry-form > :is(label, .entry-choice, .field-error, #nickname-error) + button:not(.entry-switch) { margin-top: var(--sp-3); }
+
+/* 横向的矮屏（768 高的笔记本、横握的手机）：标题和牌扇收小，多人表单的「加入房间」「返回」不被挤出首屏。
+   竖屏手机本来就要滚动，不收。菜单、单人、多人一起收，切页时标题和牌扇不跳 */
+@media (max-height: 820px) and (orientation: landscape) {
+  .app--entry h1 { margin-top: 0; font-size: clamp(48px, 13vw, 56px); }
+  .entry-hand { --w: 64px; margin-top: var(--sp-4); }
+  .entry-form { margin-top: var(--sp-5); }
+}
+
+/* 表单项下面就地的错误：不靠颜色单独传达，文字本身说明问题，红色只是强调 */
+.field-error {
+  color: var(--err);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.code-cells:has(input[aria-invalid]) .cell {
+  border-color: var(--err);
+}
+
 /* 房间码六格：透明的真输入框盖满整排，六格只显示字符和下一格的位置 */
 .code-cells {
   position: relative;
@@ -805,6 +827,11 @@ input:focus-visible {
 /* 带移除按钮的行：按钮保留 44px 触控高度，行内边距收紧，免得名单被撑高 */
 .playerlist li:has(button) {
   padding-block: var(--sp-1);
+}
+
+/* 房主视角（名单里有按钮）：每行按最高的电脑行定高（强度切换 50px + 上下 4px + 分隔线），自己那行、真人行不比它矮一截 */
+.playerlist:has(button) li {
+  min-height: calc(50px + 2 * var(--sp-1) + 1px);
 }
 
 /* 电脑玩家徽标：细线条；进阶电脑只变成淡金色，图形不变 */
@@ -2755,6 +2782,8 @@ body:has(.stage-overlay[open]) .seat.winner .seat-crown { visibility: hidden; }
   to   { opacity: 1; transform: translateY(0); }
 }
 .controls-body { animation: slide-in 220ms cubic-bezier(0.16, 1, 0.3, 1); }
+/* 断线暂停（RoomView 的 inertWhen）：暂停时控制区和表态面板压暗，和顶上的重连提示对得上 */
+:is(.controls[data-suspended] > .controls-body, .reaction[data-suspended]) { opacity: 0.45; transition: opacity 160ms linear; }
 .log { animation: slide-in 200ms cubic-bezier(0.16, 1, 0.3, 1); }
 
 /* 倒计时紧迫：变红并呼吸 */
@@ -3388,6 +3417,9 @@ button.stage-slot[aria-disabled='true'] { cursor: default; }
   transform-origin: top left;
 }
 .stage-flipper.flipping .stage-up .big-card { width: 100%; }
+/* WebKit（iOS Safari 和 iOS 上的内嵌网页）在 zoom 下会把容器查询单位再放大一遍：牌名的 12cqi 翻转时变成两倍大，翻完又跳回。
+   翻转期间改用牌宽算出的 px，与 12cqi 等值（cqi 量的是内容宽，扣掉两侧 2px 边框）；px 在各家的 zoom 里都只放大一次 */
+.stage-flipper.flipping .stage-up .big-card-name { font-size: calc((var(--w) - 4px) * 0.12); }
 
 /* 双类选择器：压过移动端对 .card-back 的座位尺寸 */
 .card-back.stage-back {

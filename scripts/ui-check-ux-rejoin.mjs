@@ -1,0 +1,42 @@
+// ui-check 场景：刷新时连不上服务器，玩家在入口点了「创建房间」又返回——重新连上后必须先回到原房间，
+// 不能补发那条过期的创建（否则多出一个新房间，还报「无效请求」）。
+// 连不上用 CDP 拦截 socket.io 的请求（页面本身照常加载，和断网刷新时服务器没回应一样）。
+// 用法：pnpm ui-check scripts/ui-check-ux-rejoin.mjs [截图目录]；手机布局加 MOBILE=1 W=390 H=844；英文加 LOCALE=en
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function check(ok, what) {
+  if (!ok) throw new Error(`断言失败：${what}`);
+  console.log('✔', what);
+}
+
+export default async function uxRejoinScenario(ui) {
+  await ui.cdp('Network.enable');
+  const block = (on) => ui.cdp('Network.setBlockedURLs', { urls: on ? ['*socket.io*'] : [] });
+  const text = (selector) => ui.evaluate(`document.querySelector(${JSON.stringify(selector)})?.textContent ?? ''`);
+
+  const host = ui.bot();
+  host.intent({ type: 'createRoom', name: 'Bot' });
+  const { roomCode } = await host.next('joined');
+  await ui.joinAs('Me', roomCode);
+  check((await text('.roomcode')).includes(roomCode), '玩家在原房间里');
+
+  await block(true);
+  await ui.cdp('Page.reload');
+  await ui.waitFor('.entry-form');
+  await sleep(1500); // 入口的点灯动画
+  await ui.click('^(多人|Multiplayer)$', '.entry-form');
+  await ui.waitFor('input');
+  await ui.type('input', 'Me');
+  await ui.click('^(创建房间|Create room)$', '.entry-form');
+  await sleep(300);
+  await ui.click('^(返回|Back)$', '.entry-form');
+  await ui.waitFor('.entry-form');
+  await ui.shot('rejoin-offline-entry');
+
+  await block(false);
+  await ui.waitFor('.roomcode', 20_000);
+  await sleep(1500); // 过期的创建若被补发，新房间和错误提示这时已经到了
+  check((await text('.roomcode')).includes(roomCode), '重新连上后回到原房间，没有多出新房间');
+  check(!(await text('.error-region')).trim(), '重新连上后没有「无效请求」之类的错误提示');
+  await ui.shot('rejoin-restored');
+}

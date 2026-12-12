@@ -8,7 +8,7 @@ import type { LossCause, ShowdownView } from './session.ts';
 import { translate, translateParts, type Locale } from './localization.ts';
 import { DecisionTimer, type Clock } from './clock.tsx';
 import { BigCard, RoleIcon, RoseIcon } from './icons.tsx';
-import { LessonBlock, useLessonFocus, type Lesson } from './RoomView.tsx';
+import { inertWhen, LessonBlock, useLessonFocus, type Lesson } from './RoomView.tsx';
 
 // ---------- 对质舞台与私下选牌（动效：聚光、静止的牌带发热边框、快速翻牌、盖章；原型分支未归档） ----------
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -91,6 +91,7 @@ export function ShowdownStage(props: {
   onReveal: (cardId: string) => void;
   onDone: () => void;
   lesson?: Lesson | null;
+  suspended: boolean;
 }) {
   const { view, state, locale, lesson } = props;
   const mine = view.claimantId === props.me;
@@ -303,6 +304,7 @@ export function ShowdownStage(props: {
       aria-label={`${title} ${roleLabel}`}
       tabIndex={-1}
       data-revealing={sent || !!view.reveal || undefined}
+      {...inertWhen(props.suspended)}
       onPointerDown={(event) => {
         if (!played.current) return;
         event.currentTarget.setPointerCapture(event.pointerId);
@@ -396,7 +398,7 @@ export function ShowdownStage(props: {
 const SEAL_SPARKS = 9;
 
 // cause、byName：标题说为什么要失去（谁政变、谁暗杀了你，或你的质疑失败了），认不出时退回泛泛的一句
-export function LossStage(props: { hand: Card[]; locale: Locale; clock: Clock | null; onLose: (cardId: string) => void; lesson?: Lesson | null; coup?: boolean; cause?: LossCause | null; byName?: string }) {
+export function LossStage(props: { hand: Card[]; locale: Locale; clock: Clock | null; onLose: (cardId: string) => void; lesson?: Lesson | null; suspended: boolean; coup?: boolean; cause?: LossCause | null; byName?: string }) {
   const { hand, locale, lesson } = props;
   // 被政变时倒计时不显示留给落印的那一段：归零前点了确认，落印播完时服务器还没超时
   const clock = useMemo(() => {
@@ -494,7 +496,7 @@ export function LossStage(props: { hand: Card[]; locale: Locale; clock: Clock | 
   const titleParts = !cause || cause.kind === 'challenge' ? title : translateParts<ReactNode>(locale, byKey, { name: <span key="name" className="stage-name">{byName}</span> });
   const causeRole = cause?.kind === 'assassinate' ? 'assassin' : cause?.kind === 'challenge' ? cause.role : null;
   return (
-    <dialog ref={root} className="overlay stage-overlay" aria-label={title}>
+    <dialog ref={root} className="overlay stage-overlay" aria-label={title} {...inertWhen(props.suspended)}>
       <div className="stage-backdrop" />
       <div className="stage">
         <h2 className="stage-title">
@@ -550,6 +552,7 @@ export function ExchangeStage(props: {
   clock: Clock | null;
   onKeep: (cardIds: string[]) => void;
   lesson?: Lesson | null;
+  suspended: boolean;
 }) {
   const { hand, keepCount, locale, lesson } = props;
   const [chosen, setChosen] = useState<string[]>([]);
@@ -602,7 +605,7 @@ export function ExchangeStage(props: {
 
   const title = translate(locale, 'exchangePrompt', { count: keepCount });
   return (
-    <dialog ref={root} className="overlay stage-overlay" aria-label={title}>
+    <dialog ref={root} className="overlay stage-overlay" aria-label={title} {...inertWhen(props.suspended)}>
       <div className="stage-backdrop" />
       <div className="stage">
         <h2 className="stage-title">{title}</h2>
