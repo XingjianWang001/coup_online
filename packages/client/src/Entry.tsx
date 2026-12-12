@@ -1,6 +1,6 @@
 import { useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { isValidNickname, MAX_PLAYERS, parseClientIntent, STRENGTHS, type Role, type Strength } from '@coup/shared';
-import { BigCard, followPointer } from './icons.tsx';
+import { BigCard, followPointer, leavePointer } from './icons.tsx';
 import { translate, type Locale } from './localization.ts';
 import { TOY } from './edition.ts';
 
@@ -269,7 +269,7 @@ export function EntryForm(props: {
 // 入口的开场：五个角色摊成一手牌，跟着设置里的牌面风格走；纯装饰，读屏跳过
 const HAND: Role[] = ['duke', 'assassin', 'captain', 'ambassador', 'contessa'];
 // 指针悬在哪张牌上，那张就在原来的层次上朝指针压下去，被别的牌挡着也照样倾斜，高光跟着指针走（见 style.css 的 .entry-slot）。
-// 读数取自牌位：牌位只摊扇形、不倾斜，倾斜不会反过来干扰读数。离开后摆幅归零，读数留着也不碍事，高光就在原地淡出
+// 读数取自牌位：牌位只摊扇形、不倾斜，倾斜不会反过来干扰读数。离开后摆幅归零，读数留着也不碍事，高光就在原地淡出，外框的灯回到顶灯
 export function EntryHand({ locale }: { locale: Locale }) {
   // 单击把一张牌抽出来放到最上层；再点它放回去，点别的牌就换那张
   const [picked, setPicked] = useState<Role | null>(null);
@@ -280,6 +280,7 @@ export function EntryHand({ locale }: { locale: Locale }) {
           key={role}
           className={role === picked ? 'entry-slot picked' : 'entry-slot'}
           onPointerMove={followPointer}
+          onPointerLeave={leavePointer}
           onClick={() => setPicked(role === picked ? null : role)}
         >
           <BigCard role={role} locale={locale} className="entry-card" />

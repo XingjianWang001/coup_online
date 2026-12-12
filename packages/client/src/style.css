@@ -480,6 +480,9 @@ input:focus-visible {
     rotateY(calc((var(--px, 0.5) - 0.5) * var(--tilt)));
   transition: transform 600ms cubic-bezier(0.16, 1, 0.3, 1);
 }
+/* 手牌是小牌，悬停时只有外框打光：打光层只留外框 */
+.entry-card .big-card-lit > *,
+.entry-card .big-card-lit::before { display: none; }
 @media (hover: hover) and (pointer: fine) {
   /* 悬停只倾斜、不改层次：指针处朝里压，最多 15°，被别的牌挡着的也照样倾斜。
      跟手用短过渡，挡掉鼠标采样的毛刺；单击时的起跳也走这条，干脆利落 */
@@ -493,6 +496,7 @@ input:focus-visible {
   }
   /* 牌不接指针，悬停落在牌位上：大牌自带的高光（.big-card::after）由牌位点亮，位置也读牌位的 --px / --py */
   .entry-slot:hover .entry-card::after { --glow: 1; }
+  .entry-slot:hover .big-card-lit { opacity: 1; transition-duration: 250ms; }
 }
 /* 入场动画挂在表单外层：菜单、单人、多人之间切页时表单整块换掉，挂在表单上会每次都空等 550ms 再浮上来 */
 .entry-stage,
@@ -2905,6 +2909,10 @@ body:has(.stage-overlay[open]) .seat.winner .seat-crown { visibility: hidden; }
 .showcase-flipper.dealt .big-card::after {
   animation: card-sheen 580ms ease-out calc(var(--landed) + var(--order) * 150ms + 90ms);
 }
+/* 线条从翻起就立体，240ms 后用 400ms 淡回 */
+.showcase-flipper.dealt .big-card-lit {
+  animation: card-lit 640ms linear calc(var(--landed) + var(--order) * 150ms);
+}
 
 .showcase-face,
 .showcase-face:hover:not(:disabled),
@@ -2976,9 +2984,50 @@ body:has(.stage-overlay[open]) .seat.winner .seat-crown { visibility: hidden; }
 }
 @media (hover: hover) and (pointer: fine) {
   .big-card:hover::after { --glow: 1; }
+  .big-card:hover .big-card-lit { opacity: 1; transition-duration: 250ms; }
 }
 @keyframes card-sheen {
   to { background-position: 0 0, 0 0; }
+}
+
+/* 线条的立体光（见 icons.tsx 的 BigCard）：同样的线条再叠一层，由 SVG 滤镜打光成凸起的金属线。
+   平时透明，牌面和打光前一模一样；悬停时渐显，翻牌时从翻起就亮着、到 240ms 开始淡回原样（card-lit）。
+   这层的版式照抄 .big-card，内框、外框画在它自己的伪元素上 */
+.big-card-lit {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 9%;
+  opacity: 0;
+  transition: opacity 400ms ease-out;
+}
+.big-card-lit::before {
+  content: '';
+  position: absolute;
+  inset: 6px;
+  border: 1px solid color-mix(in srgb, currentColor 35%, transparent);
+  border-radius: var(--r-md);
+}
+.big-card-lit::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border: 2px solid;
+  border-radius: var(--r-lg);
+}
+.big-card-light {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+/* 高光带四成线条本色，像有色金属 */
+.big-card-light feSpecularLighting { lighting-color: color-mix(in srgb, currentColor 40%, white); }
+@keyframes card-lit {
+  0%, 37.5% { opacity: 1; }
+  to { opacity: 0; }
 }
 
 .big-card .glyph { stroke-width: 1.6; }
@@ -3013,6 +3062,7 @@ body:has(.stage-overlay[open]) .seat.winner .seat-crown { visibility: hidden; }
 .big-card .pip .d { stroke-width: 2.2; }
 .big-card .pip.tl { top: 7%; left: 8%; }
 .big-card .pip.br { bottom: 7%; right: 8%; rotate: 180deg; }
+.big-card-lit .pip.br { rotate: none; }
 
 .big-card-name {
   font-family: 'Noto Serif SC', 'Noto Serif', Georgia, serif;
@@ -3033,6 +3083,7 @@ body:has(.stage-overlay[open]) .seat.winner .seat-crown { visibility: hidden; }
 :root[data-card-style='totem'] .big-card.card--ambassador { background-image: url('./card-styles/totem/ambassador.webp'); }
 :root[data-card-style='totem'] .big-card.card--contessa   { background-image: url('./card-styles/totem/contessa.webp'); }
 :root[data-card-style='totem'] .big-card::before,
+:root[data-card-style='totem'] .big-card-lit,
 :root[data-card-style='totem'] .big-card > .glyph,
 :root[data-card-style='totem'] .big-card > .medallion { display: none; }
 :root[data-card-style='totem'] .big-card > .big-card-name {
@@ -3115,7 +3166,8 @@ body:has(.stage-overlay[open]) .seat.winner .seat-crown { visibility: hidden; }
 
 @media (prefers-reduced-motion: reduce) {
   .showcase-flipper.dealt { animation: fade-in 200ms linear var(--lead) both; }
-  .showcase-flipper.dealt .big-card::after { animation: none; }
+  .showcase-flipper.dealt .big-card::after,
+  .showcase-flipper.dealt .big-card-lit { animation: none; }
   .showcase-tip { translate: none; }
 }
 

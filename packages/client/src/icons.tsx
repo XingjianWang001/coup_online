@@ -1,4 +1,4 @@
-import type { PointerEvent, ReactNode } from 'react';
+import { useId, type PointerEvent, type ReactNode } from 'react';
 import type { Role, Strength } from '@coup/shared';
 import { roleName, ROLES } from './rules.ts';
 import { translate, type Locale } from './localization.ts';
@@ -124,23 +124,88 @@ export function Wallpaper() {
   );
 }
 
-// 高光跟指针走：把指针在元素里的位置写成 --px / --py（0–1），大牌的光团据此定位（见 style.css 的 .big-card::after）。
-// offsetX/Y 相对事件目标、且已换算进它的变换，所以元素里面的东西都不能接指针。触屏没有悬停，不跟
+// 高光跟指针走：把指针在元素里的位置写成 --px / --py（0–1），大牌的光团据此定位（见 style.css 的 .big-card::after），
+// 线条的点光源也移到指针正上方。offsetX/Y 相对事件目标、且已换算进它的变换，所以元素里面的东西都不能接指针。触屏没有悬停，不跟
 export function followPointer(e: PointerEvent<HTMLElement>) {
   if (e.pointerType === 'touch') return;
   const el = e.currentTarget;
+  const { offsetX, offsetY } = e.nativeEvent;
   const clamp = (v: number) => Math.min(1, Math.max(0, v));
-  el.style.setProperty('--px', String(clamp(e.nativeEvent.offsetX / el.clientWidth)));
-  el.style.setProperty('--py', String(clamp(e.nativeEvent.offsetY / el.clientHeight)));
+  el.style.setProperty('--px', String(clamp(offsetX / el.clientWidth)));
+  el.style.setProperty('--py', String(clamp(offsetY / el.clientHeight)));
+  aimLight(el, [offsetX, offsetY, el.clientWidth * 0.45], 150);
 }
 
+// 指针离开：光团在原地淡出（CSS），线条的灯回到顶灯的位置
+export function leavePointer(e: PointerEvent<HTMLElement>) {
+  if (e.pointerType !== 'touch') aimLight(e.currentTarget, LIGHT_HOME, 400);
+}
+
+// 大牌线条的点光源，坐标是牌面上的 CSS 像素。平时在牌左上方的高处，大小牌都是左上来光；
+// 每次都缓动过去，跟手又不会跳。线条落的影子背着灯，灯越低影子越长，最多 1.5px
+const LIGHT_HOME = [-20, -80, 160];
+const AXES = ['x', 'y', 'z'];
+const lightMoves = new WeakMap<Element, number>();
+
+function aimLight(el: HTMLElement, to: number[], ms: number) {
+  const lit = el.querySelector<HTMLElement>('.big-card-lit');
+  const lights = el.querySelectorAll('fePointLight');
+  const shadow = el.querySelector('feOffset');
+  if (!lit || !lights.length || !shadow) return;
+  cancelAnimationFrame(lightMoves.get(el) ?? 0);
+  const from = AXES.map((a) => Number(lights[0].getAttribute(a)));
+  const start = performance.now();
+  const frame = (now: number) => {
+    const t = Math.min(1, (now - start) / ms);
+    const [x, y, z] = t < 1 ? from.map((f, i) => f + (to[i] - f) * (1 - (1 - t) ** 3)) : to;
+    for (const light of lights) AXES.forEach((a, i) => light.setAttribute(a, String([x, y, z][i])));
+    const cast = (d: number) => String(Math.min(1.5, Math.max(-1.5, (d / z) * 1.2)));
+    shadow.setAttribute('dx', cast(lit.clientWidth / 2 - x));
+    shadow.setAttribute('dy', cast(lit.clientHeight / 2 - y));
+    if (t < 1) lightMoves.set(el, requestAnimationFrame(frame));
+  };
+  lightMoves.set(el, requestAnimationFrame(frame));
+}
+
+// 线条的立体光：牌面原样不动，上面叠一层同样的线条（.big-card-lit，读屏不读），平时透明，悬停、翻牌时才显出来（style.css）。
+// 这层由 SVG 滤镜打光：线条的不透明度糊开一点当高度，成一道圆脊；漫反射乘到线条本色上，迎光的半边亮、背光的半边暗
+// （k2 是底光，离灯远的线也不发黑）；镜面高光只留在线条上、带一点线条本色，再朝背光方向落一道淡影。
+// 这层右下角标的 180° 转在图形里：转元素的话，滤镜的光照会跟着转反
 export function BigCard({ role, locale, className = '' }: { role: Role; locale: Locale; className?: string }) {
-  return (
-    <span className={`big-card card--${role} ${className}`} onPointerMove={followPointer}>
+  const relief = `relief${useId().replace(/:/g, '')}`;
+  const lines = (lit: boolean) => (
+    <>
       <Glyph className="pip tl">{ROLE_GLYPHS[role]}</Glyph>
       <span className="medallion"><Glyph>{ROLE_GLYPHS[role]}</Glyph></span>
       <span className="big-card-name">{roleName(locale, role)}</span>
-      <Glyph className="pip br">{ROLE_GLYPHS[role]}</Glyph>
+      <Glyph className="pip br">{lit ? <g transform="rotate(180 12 12)">{ROLE_GLYPHS[role]}</g> : ROLE_GLYPHS[role]}</Glyph>
+    </>
+  );
+  return (
+    <span className={`big-card card--${role} ${className}`} onPointerMove={followPointer} onPointerLeave={leavePointer}>
+      {lines(false)}
+      <span className="big-card-lit" style={{ filter: `url(#${relief})` }} aria-hidden="true">{lines(true)}</span>
+      <svg className="big-card-light" aria-hidden="true">
+        <filter id={relief} x="-5%" y="-5%" width="110%" height="110%" colorInterpolationFilters="sRGB">
+          <feGaussianBlur in="SourceAlpha" stdDeviation="0.7" result="height" />
+          <feDiffuseLighting in="height" surfaceScale="3" result="diffuse">
+            <fePointLight x={LIGHT_HOME[0]} y={LIGHT_HOME[1]} z={LIGHT_HOME[2]} />
+          </feDiffuseLighting>
+          <feComposite in="SourceGraphic" in2="diffuse" operator="arithmetic" k1="0.6" k2="0.5" result="shaded" />
+          <feSpecularLighting in="height" surfaceScale="3" specularConstant="0.9" specularExponent="14" result="specular">
+            <fePointLight x={LIGHT_HOME[0]} y={LIGHT_HOME[1]} z={LIGHT_HOME[2]} />
+          </feSpecularLighting>
+          <feComposite in="specular" in2="SourceAlpha" operator="in" result="glint" />
+          <feComposite in="shaded" in2="glint" operator="arithmetic" k2="1" k3="0.85" result="lines" />
+          <feOffset in="SourceAlpha" dx="0.8" dy="1.4" />
+          <feGaussianBlur stdDeviation="0.8" />
+          <feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0.6 0" />
+          <feMerge>
+            <feMergeNode />
+            <feMergeNode in="lines" />
+          </feMerge>
+        </filter>
+      </svg>
     </span>
   );
 }

@@ -1,5 +1,6 @@
-// ui-check 场景：大牌的亚光反光。指针悬在入口手牌、发牌展示、对质舞台的大牌上时，那张看得见的牌面要亮起高光；
-// 发牌翻面时每张牌有一次扫光，减少动态时没有。Me 声称公爵征税、机器人质疑，Me 才能在舞台上看到自己的牌面。
+// ui-check 场景：大牌的亚光反光和线条的立体光。指针悬在入口手牌、发牌展示、对质舞台的大牌上时，那张看得见的牌面要亮起高光；
+// 打光的线条层平时透明、悬停时显出来（入口手牌只有外框），线条的点光源移到指针处、离开后回到顶灯；
+// 发牌翻面时每张牌有一次扫光、线条亮一下，减少动态时都没有。Me 声称公爵征税、机器人质疑，Me 才能在舞台上看到自己的牌面。
 // 用法：pnpm ui-check scripts/ui-check-card-light.mjs [截图目录]；减少动态加 REDUCED=1
 export default async function cardLightScenario(ui) {
   const assert = (ok, message) => { if (!ok) throw new Error(message); };
@@ -28,7 +29,11 @@ export default async function cardLightScenario(ui) {
   await ui.goto('/');
   await ui.waitFor('.entry-hand');
   await ui.evaluate('document.getAnimations().forEach((a) => a.finish())');
+  // 打光的线条层：平时透明，牌面和打光前一样；悬停时显出来
+  const relief = (card) => ui.evaluate(`getComputedStyle(document.querySelector(${JSON.stringify(card)}).querySelector('.big-card-lit')).opacity`);
+  assert((await relief('.entry-slot:nth-child(3)')) === '0', '入口：没悬停时手牌的线条就打了光');
   assert((await lit('.entry-slot:nth-child(3)', '.entry-slot:nth-child(3) .entry-card')) === '1', '入口：悬停的牌没有亮起高光');
+  assert((await relief('.entry-slot:nth-child(3)')) === '1', '入口：悬停的牌外框没有打光');
   await ui.shot('card-light-entry');
 
   const host = ui.bot();
@@ -39,9 +44,27 @@ export default async function cardLightScenario(ui) {
   await ui.waitFor('.showcase');
   const sweeps = await ui.evaluate(`document.getAnimations().filter((a) => a.animationName === 'card-sheen').length`);
   assert(sweeps === (process.env.REDUCED ? 0 : 2), `发牌：两张牌应各扫光一次，减少动态时不扫，实际 ${sweeps} 次`);
+  const flashes = await ui.evaluate(`document.getAnimations().filter((a) => a.animationName === 'card-lit').length`);
+  assert(flashes === (process.env.REDUCED ? 0 : 2), `发牌：两张牌翻面时线条应各亮一次，减少动态时不亮，实际 ${flashes} 次`);
   await ui.evaluate('document.getAnimations().forEach((a) => a.finish())');
+  await ui.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 });
+  await sleep(500);
+  assert((await relief('.showcase-slot')) === '0', '发牌展示：翻完以后线条没淡回原样');
   assert((await lit('.showcase-slot .big-card')) === '1', '发牌展示：悬停的牌没有亮起高光');
+  assert((await relief('.showcase-slot')) === '1', '发牌展示：悬停的牌线条没有打光');
   await ui.shot('card-light-deal');
+  // 线条的点光源：悬停时在指针上方（指针停在牌宽 30% 处），离开后回到左上方的顶灯
+  const lamp = () => ui.evaluate(`(() => {
+    const card = document.querySelector('.showcase-slot .big-card');
+    const l = card.querySelector('fePointLight');
+    return { x: +l.getAttribute('x'), y: +l.getAttribute('y'), w: card.clientWidth };
+  })()`);
+  const over = await lamp();
+  assert(Math.abs(over.x - over.w * 0.3) < 3, `发牌展示：线条的灯没跟到指针处，x=${over.x}`);
+  await ui.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 });
+  await sleep(600);
+  const home = await lamp();
+  assert(home.x === -20 && home.y === -80, `发牌展示：指针离开后线条的灯没回到顶灯，(${home.x}, ${home.y})`);
   await ui.evaluate(`document.querySelector('.showcase-overlay').click()`);
   await ui.waitFor('.seat.self .nameplate');
 
