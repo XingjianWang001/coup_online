@@ -185,11 +185,10 @@ async function main() {
       console.log('📸', file);
       return file;
     },
-    // 截图本身要几百毫秒，实时截不到动画中间帧：先暂停全部动画并定位到各时间点再截。
-    // 无限循环的（倒计时紧迫时的呼吸、赛后揭晓的暗牌呼吸）收不了尾，最后 finish 时跳过
+    // 只定位和结束有限时长的动画，不改变倒计时、赛后暗牌等循环动效的播放状态。
     frames: async (prefix, times) => {
       for (const t of times) {
-        await evaluate(`document.getAnimations().forEach((a) => { a.pause(); a.currentTime = ${t}; })`);
+        await evaluate(`document.getAnimations().filter((a) => a.effect?.getComputedTiming().endTime !== Infinity).forEach((a) => { a.pause(); a.currentTime = ${t}; })`);
         await sleep(50);
         await ui.shot(`${prefix}-${t}`);
       }

@@ -62,6 +62,14 @@ export default async function victoryScenario(ui) {
   bot.intent({ type: 'startGame' });
   await ui.waitFor('.showcase');
   await ui.evaluate(`document.querySelector('.showcase-overlay').click()`);
+  await ui.evaluate(`(() => {
+    window.__celebration = [];
+    document.addEventListener('animationstart', (event) => {
+      if (['crown-drop', 'winner-flash'].includes(event.animationName)) {
+        window.__celebration.push([event.animationName, !!document.querySelector('.stage-overlay[open]')]);
+      }
+    });
+  })()`);
   // 全部载入再开打，免得胜利曲还没解码、赢了先维持原来的配器
   for (let i = 0; i < 100 && (await ui.evaluate(`performance.getEntriesByType('resource').filter((e) => /\\.mp3$/.test(e.name) && e.responseEnd > 0).length`)) < PIECE.files; i++) await sleep(100);
   await sleep(1000);
@@ -99,6 +107,11 @@ export default async function victoryScenario(ui) {
   // 再来一局：下一拍起交叉淡变，主循环在那一拍从第 1 小节重新起。先等胜利曲真的响起来（最多一小节加一拍之后）
   await sleep((BAR + 1) * 1000);
   const before = es.length;
+  if (await ui.evaluate("matchMedia('(prefers-reduced-motion: no-preference)').matches")) {
+    for (let i = 0; i < 50 && (await ui.evaluate('window.__celebration.length')) < 2; i++) await sleep(100);
+    const started = await ui.evaluate('window.__celebration');
+    assert(started.length === 2 && new Set(started.map(([name]) => name)).size === 2 && started.every(([, covered]) => !covered), '皇冠和金环应在对质舞台关闭后各播一次');
+  }
   bot.intent({ type: 'rematch' });
   const out = await waitFor('胜利曲退场', (all) => all.slice(before).find((e) => e.kind === 'linearRampToValueAtTime' && e.loop === VICTORY && e.v === 0));
   es = (await events()).slice(before);

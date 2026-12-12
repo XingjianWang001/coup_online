@@ -441,10 +441,11 @@ function CardName({ name, short }: { name: string; short?: string }) {
 }
 
 // 座位上的昵称放不下时截断：桌面悬浮看全名（title），触屏长按在上方弹出全名
-function SeatName({ name, children }: { name: string; children: ReactNode }) {
+function SeatName({ name, winnerLabel, children }: { name: string; winnerLabel?: string; children: ReactNode }) {
   const hold = useLongPress();
   return (
     <span className={`name-anchor${hold.held ? ' open' : ''}`}>
+      {winnerLabel && <span className="seat-crown" role="img" aria-label={winnerLabel}><CrownIcon /></span>}
       <span className="name" title={name} {...hold.handlers} onPointerUp={hold.release}>{children}</span>
       <span className="name-full" aria-hidden="true">{name}</span>
     </span>
@@ -731,8 +732,7 @@ function GameBoard(props: {
         style={angle == null ? undefined : ({ '--seat-angle': `${angle}deg` } as CSSProperties)}
       >
         <div className="seat-head">
-          <SeatName name={p.name}>
-            {isWinner && <span className="seat-crown" role="img" aria-label={translate(props.locale, 'winnerMarker')}><CrownIcon /></span>}
+          <SeatName name={p.name} winnerLabel={isWinner ? translate(props.locale, 'winnerMarker') : undefined}>
             {props.computers.has(p.id) && <ComputerBadge strength={props.computers.get(p.id)!} locale={props.locale} />}
             {p.name}
             {p.id === me && <span className="visually-hidden">{translate(props.locale, 'selfMarker')}</span>}

@@ -37,6 +37,9 @@ export default async function posterScenario(ui) {
   await sleep(500);
   bot.intent({ type: 'leaveRoom' });
   await ui.waitFor('.seat.self.winner');
+  if (await ui.evaluate("matchMedia('(prefers-reduced-motion: reduce)').matches")) {
+    assert(await ui.evaluate("!document.getAnimations().some(a => a.animationName === 'reveal-breathe')"), '减弱动效下暗牌不应呼吸');
+  }
   for (let quiet = 0; quiet < 3; quiet = (await ui.evaluate(`!!document.querySelector('.notice')`)) ? 0 : quiet + 1) await sleep(1_000); // 提示条放完
   await ui.evaluate(`document.querySelector('.seat.self button.post-game-reveal').click()`);
   await sleep(800);
