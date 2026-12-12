@@ -20,6 +20,7 @@ const FOCUS_SEND_MS = 100;
 
 // 揭晓开始后按住舞台（或按住空格）就这么多倍速播，松手回到原速。服务器的计时不变，只是自己这边早点看完
 const FAST_FORWARD = 3;
+const REVEAL_ANIMATION = 'showdown-reveal';
 
 // 放大展示的一张牌：down 是翻开前朝外的一面，up 是翻开后的牌面；incoming 是质疑失败后换来的新牌
 function StageCard(props: {
@@ -140,7 +141,9 @@ export function ShowdownStage(props: {
   const fastForward = (on: boolean) => {
     if (!played.current || rate.current === (on ? FAST_FORWARD : 1)) return;
     rate.current = on ? FAST_FORWARD : 1;
-    root.current?.getAnimations({ subtree: true }).forEach((a) => a.updatePlaybackRate(rate.current));
+    for (const animation of root.current?.getAnimations({ subtree: true }) ?? []) {
+      if (animation.id === REVEAL_ANIMATION && animation.playState === 'running') animation.updatePlaybackRate(rate.current);
+    }
   };
 
   // 揭晓：暗场 → 牌静止、牌框升温 → 快翻 → 盖印 → 换牌或落回座位
@@ -158,7 +161,7 @@ export function ShowdownStage(props: {
     }
     const $ = (sel: string, from: Element = el) => from.querySelector<HTMLElement>(sel)!;
     const animate = (target: Element, frames: Keyframe[], options: KeyframeAnimationOptions) => {
-      const run = target.animate(frames, { fill: 'forwards', ...options });
+      const run = target.animate(frames, { id: REVEAL_ANIMATION, fill: 'forwards', ...options });
       run.playbackRate = rate.current;
       return run.finished;
     };
@@ -169,6 +172,10 @@ export function ShowdownStage(props: {
     const reduced = prefersReducedMotion();
     // 焦点从牌上移回舞台本身，免得已不可选的牌还留着焦点外圈
     el.focus();
+    // 切到别的窗口后松开空格，舞台收不到 keyup。
+    const resetRate = () => fastForward(false);
+    window.addEventListener('blur', resetRate);
+    document.addEventListener('visibilitychange', resetRate);
 
     (async () => {
       const r = slot.getBoundingClientRect();
@@ -251,6 +258,8 @@ export function ShowdownStage(props: {
     })();
     return () => {
       alive = false;
+      window.removeEventListener('blur', resetRate);
+      document.removeEventListener('visibilitychange', resetRate);
     };
   }, [view.reveal]);
 
@@ -284,7 +293,12 @@ export function ShowdownStage(props: {
       aria-label={`${title} ${roleLabel}`}
       tabIndex={-1}
       data-revealing={sent || !!view.reveal || undefined}
-      onPointerDown={() => fastForward(true)}
+      onPointerDown={(event) => {
+        if (!played.current) return;
+        event.currentTarget.setPointerCapture(event.pointerId);
+        fastForward(true);
+      }}
+      onLostPointerCapture={() => fastForward(false)}
       onPointerUp={() => fastForward(false)}
       onPointerCancel={() => fastForward(false)}
       onContextMenu={(event) => played.current && event.preventDefault()}
@@ -546,10 +560,14 @@ export function ExchangeStage(props: {
   // 选满后再点未选的牌：不换，那张轻晃一下表示已经选满，须先取消一张
   const toggle = (id: string, i: number) => {
     if (!chosen.includes(id) && chosen.length >= keepCount) {
-      const card = slots.current[i]?.querySelector('.stage-card');
-      if (card && !prefersReducedMotion()) {
-        const shake = [0, -5, 5, -3, 0].map((deg) => ({ transform: `rotate(${deg}deg)` }));
-        animate(card, shake, { duration: 360, easing: 'ease-in-out', fill: 'none' });
+      const slot = slots.current[i];
+      if (prefersReducedMotion()) {
+        const ring = slot?.querySelector('.stage-ring');
+        if (ring) animate(ring, [{ opacity: 1, borderColor: 'var(--err)' }, { opacity: 1, borderColor: 'var(--err)' }], { duration: 500, fill: 'none' });
+      } else {
+        const card = slot?.querySelector('.stage-card');
+        const shake = [0, -3, 3, -2, 0].map((deg) => ({ transform: `rotate(${deg}deg)` }));
+        if (card) animate(card, shake, { duration: 260, easing: 'ease-in-out', fill: 'none' });
       }
       return;
     }
