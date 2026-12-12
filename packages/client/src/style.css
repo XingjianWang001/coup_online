@@ -3417,6 +3417,9 @@ button.stage-slot[aria-disabled='true'] { cursor: default; }
   transform-origin: top left;
 }
 .stage-flipper.flipping .stage-up .big-card { width: 100%; }
+/* WebKit（iOS Safari 和 iOS 上的内嵌网页）在 zoom 下会把容器查询单位再放大一遍：牌名的 12cqi 翻转时变成两倍大，翻完又跳回。
+   翻转期间改用牌宽算出的 px，与 12cqi 等值（cqi 量的是内容宽，扣掉两侧 2px 边框）；px 在各家的 zoom 里都只放大一次 */
+.stage-flipper.flipping .stage-up .big-card-name { font-size: calc((var(--w) - 4px) * 0.12); }
 
 /* 双类选择器：压过移动端对 .card-back 的座位尺寸 */
 .card-back.stage-back {
