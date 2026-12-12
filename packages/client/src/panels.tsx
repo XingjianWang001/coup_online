@@ -78,6 +78,7 @@ export function LeaderboardPanel({ locale, load, onClose }: { locale: Locale; lo
   useModalDialog(onClose, dialogRef, closeButtonRef);
   const [board, setBoard] = useState<Leaderboard | null>(null);
   const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let open = true;
     load().then(
@@ -85,7 +86,16 @@ export function LeaderboardPanel({ locale, load, onClose }: { locale: Locale; lo
       () => open && setFailed(true),
     );
     return () => void (open = false);
-  }, [load]);
+  }, [load, attempt]);
+
+  const retry = () => {
+    setFailed(false);
+    setBoard(null);
+    setAttempt((n) => n + 1);
+  };
+  const mine = board?.mine;
+  const rank = mine && mine !== 'unavailable' ? mine : null;
+  const retryButton = <button className="ghost" onClick={retry}>{translate(locale, 'leaderboardRetry')}</button>;
 
   return (
     <dialog
@@ -103,21 +113,25 @@ export function LeaderboardPanel({ locale, load, onClose }: { locale: Locale; lo
         </div>
         <p className="leaderboard-rule">{translate(locale, 'leaderboardRule')}</p>
         {failed ? (
-          <p role="status">{translate(locale, 'leaderboardUnavailable')}</p>
+          <p role="status">{translate(locale, 'leaderboardUnavailable')} {retryButton}</p>
         ) : !board ? (
           <p role="status">{translate(locale, 'leaderboardLoading')}</p>
         ) : (
           <>
-            <p className="leaderboard-mine">
-              {board.mine ? translate(locale, 'leaderboardMine', board.mine) : translate(locale, 'leaderboardUnranked')}
+            <p className="leaderboard-mine" role="status">
+              {rank ? translate(locale, 'leaderboardMine', rank) : mine === 'unavailable'
+                ? <>{translate(locale, 'leaderboardMineUnavailable')} {retryButton}</>
+                : translate(locale, 'leaderboardUnranked')}
             </p>
             {board.top.length ? (
               <ol className="leaderboard-list">
                 {board.top.map((row) => (
-                  <li key={row.rank}>
+                  <li key={row.rank} className={rank?.rank === row.rank && rank.score === row.score ? 'my-rank' : undefined}>
                     <span className="leaderboard-rank">{row.rank}</span>
                     {/* B站 的图床认来源页，不带来源才取得到 */}
-                    {row.avatar ? <img src={row.avatar} alt="" referrerPolicy="no-referrer" onError={(event) => (event.currentTarget.style.visibility = 'hidden')} /> : <span />}
+                    <span className="leaderboard-avatar" aria-hidden="true">
+                      {row.avatar && <img src={row.avatar} alt="" referrerPolicy="no-referrer" onError={(event) => (event.currentTarget.hidden = true)} />}
+                    </span>
                     <span className="leaderboard-name">{row.nickname}</span>
                     <span className="leaderboard-score">{translate(locale, 'leaderboardScore', { score: row.score })}</span>
                   </li>

@@ -93,7 +93,7 @@ export interface RankRow {
 }
 export interface Leaderboard {
   top: RankRow[];
-  mine: { rank: number; score: number } | null; // 没上榜或没登录读不到
+  mine: { rank: number; score: number } | null | 'unavailable'; // null 只表示平台确认未上榜
 }
 
 // 记进阶胜场的一局：单人模式（教程不算），全桌电脑都是进阶，这批事件里牌局以自己获胜结束。
@@ -131,6 +131,8 @@ export async function toyLeaderboard(sdk: Pick<ToyRank, 'getMyRank' | 'getRankLi
     const { rank, score, nickname, avatar } = row ?? {};
     return finite(rank) && finite(score) && typeof nickname === 'string' ? [{ rank, score, nickname, avatar: typeof avatar === 'string' ? avatar : '' }] : [];
   });
-  return { top, mine: mine?.ranked ? { rank: mine.rank, score: mine.score } : null };
+  if (mine?.ranked === false) return { top, mine: null };
+  if (mine?.ranked !== true || !finite(mine.rank) || !finite(mine.score)) return { top, mine: 'unavailable' };
+  return { top, mine: { rank: mine.rank, score: mine.score } };
 }
 const finite = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);

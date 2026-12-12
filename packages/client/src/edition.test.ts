@@ -106,7 +106,7 @@ it('赢一局交的是总榜上的分加 1；平台不支持或读不到自己�
   expect(submitted).toEqual([1001, 1008]);
 });
 
-it('排行榜丢掉形状不对的行；没上榜或读不到自己的名次时没有自己那一行', async () => {
+it('排行榜丢掉形状不对的行，区分未上榜和个人名次读取失败', async () => {
   const rows = [{ rank: 1, score: 9, nickname: '维和丶生存', avatar: '//i0.hdslb.com/a.jpg' }, { rank: 2, score: 4, nickname: '无头像' }, { rank: 3, nickname: '没分数' }, null];
   const sdk = (mine: () => Promise<{ ranked: boolean; rank: number; score: number }>, list: unknown = rows) => ({ getRankList: async () => list, getMyRank: mine });
   expect(await toyLeaderboard(sdk(async () => ({ ranked: true, rank: 2, score: 4 })))).toEqual({
@@ -117,7 +117,10 @@ it('排行榜丢掉形状不对的行；没上榜或读不到自己的名次时�
     mine: { rank: 2, score: 4 },
   });
   expect((await toyLeaderboard(sdk(async () => ({ ranked: false, rank: 0, score: 0 })))).mine).toBeNull();
-  expect((await toyLeaderboard(sdk(() => Promise.reject(new Error('not_logged_in'))))).mine).toBeNull();
+  const partial = await toyLeaderboard(sdk(() => Promise.reject(new Error('not_logged_in'))));
+  expect(partial.mine).toBe('unavailable');
+  expect(partial.top).toHaveLength(2);
+  expect((await toyLeaderboard(sdk(async () => ({ ranked: true, rank: NaN, score: 4 })))).mine).toBe('unavailable');
   await expect(toyLeaderboard(sdk(async () => ({ ranked: false, rank: 0, score: 0 }), { list: rows }))).rejects.toThrow();
   await expect(toyLeaderboard(undefined)).rejects.toThrow();
 });

@@ -1940,6 +1940,17 @@ button.reaction-toggle {
   border-bottom: 0;
 }
 
+.leaderboard-list .my-rank {
+  background: color-mix(in oklch, var(--gold) 9%, transparent);
+}
+
+.leaderboard-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--line);
+}
+
 .leaderboard-list img {
   width: 28px;
   height: 28px;
