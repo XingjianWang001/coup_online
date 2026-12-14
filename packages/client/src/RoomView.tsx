@@ -876,6 +876,8 @@ function GameBoard(props: {
   // 错过不了限时窗口。教程的讲解在控制区里，不收；等待行本来就只有一行
   const collapsible = !tutorial && (controlMode === 'action' || controlMode === 'challenge' || controlMode === 'block');
   const [collapsedKey, setCollapsedKey] = useState<string | null>(null);
+  // 决定一换就忘掉收起：键会再来（每次轮到自己都是 action:<我>::，同一人每次声称的质疑窗口也同键），留着下次就收着来
+  if (collapsedKey !== null && collapsedKey !== shownKey) setCollapsedKey(null);
   const collapsed = collapsible && collapsedKey === shownKey;
   const headingId = controlMode === 'action' ? (ACTIONS.find((a) => a.type === props.selectedAction)?.needsTarget ? 'target-heading' : 'action-heading') : `${controlMode}-heading`;
   const headTimer = collapsible ? (

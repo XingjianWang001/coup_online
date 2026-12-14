@@ -1,7 +1,7 @@
 // ui-check 场景：控制区吸底时的抽屉。机器人 Bot 建房，真人 Me 加入，Me 先手。
 // 吸住时（手机布局一直吸底）：标题行末端有箭头；点控制区上沿收起，只剩标题行；再点展开；在标题行上下滑开合，滑不到门槛弹回原样；
-// 收着时照样能出手（等同快捷键按到藏起来的按钮）；Bot 征税，质疑窗口到来时抽屉是展开的。
-// 没吸住时（桌面高视口）：不出现箭头，作对照。截图：展开、收起、新决定到来。
+// 收着时照样能出手（等同快捷键按到藏起来的按钮）；Bot 征税，质疑窗口到来时抽屉是展开的；放过后再轮到我（和收起时同一个键），也是展开的。
+// 没吸住时（桌面高视口）：不出现箭头，作对照。截图：展开、收起、新决定到来、再轮到我。
 // 用法：MOBILE=1 W=390 H=844 pnpm ui-check scripts/ui-check-drawer.mjs [截图目录]；横屏手机 MOBILE=1 W=844 H=390；不加环境变量是桌面对照
 export const serverEnv = { STARTING_PLAYER_RANDOM: '0.99' };
 
@@ -115,5 +115,13 @@ export default async function drawerScenario(ui) {
   s = await state();
   assert(s.expanded === 'true' && s.buttons === 2, `新的决定应展开着来 ${JSON.stringify(s)}`);
   await ui.shot('drawer-new-decision');
+
+  // 再轮到我：和上次收起时是同一个键（action:<我>::），也要展开着来
+  await ui.click('^(不质疑|Do not challenge)$', '.controls');
+  await ui.waitFor('.controls .actions button');
+  await sleep(700);
+  s = await state();
+  await ui.shot('drawer-next-turn');
+  assert(s.expanded === 'true' && s.buttons >= 7, `再轮到我时抽屉应展开 ${JSON.stringify(s)}`);
   console.log('抽屉：点按、下滑、上滑、弹回、新决定展开都对', JSON.stringify({ open: open.height, closed: closed.height }));
 }
