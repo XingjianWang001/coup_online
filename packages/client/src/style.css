@@ -1523,15 +1523,20 @@ input:focus-visible {
 }
 
 /* ---------- 行动区 ---------- */
-/* 牌桌和自己的座位是一组，控制区和表态是另一组：组间比座位之间多空 8px，表态贴着控制区 */
+/* 牌桌和自己的座位是一组，控制区和表态是另一组：组间比座位之间多空 8px，表态贴着控制区。
+   首屏放不下时吸在视口底边（横屏手机、矮笔记本），限时的决定不落到屏外；放得下时停在原位 */
 .controls {
-  position: relative;
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
   margin-top: var(--sp-2);
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: var(--r-lg);
-  padding: var(--sp-4);
+  padding: var(--sp-4) var(--sp-4) calc(var(--sp-4) + var(--env-safe-bottom) + var(--toy-safe-bottom));
 }
+/* 吸住时浮在滚动的内容上（RoomView 标 data-stuck）。手机的底栏一直浮着，阴影写在移动端那段 */
+.controls[data-stuck] { box-shadow: 0 -8px 24px oklch(0.08 0.01 155 / 0.55); }
 
 /* 决策倒计时的进度条：压在控制区上沿那条边上，两端让开圆角。自己的决定是金色、最后几秒变红；等别人时只是一条淡线 */
 .decision-bar {
@@ -3777,15 +3782,12 @@ button.stage-slot[aria-disabled='true'] { cursor: default; }
   }
 
   .controls {
-    /* sticky 而非 fixed：滚到底时回到记录之后，不遮挡最后几行 */
-    position: sticky;
-    bottom: 0;
+    /* 吸底用 sticky 而非 fixed：滚到底时回到记录之后，不遮挡最后几行 */
     order: 1;
     margin: var(--sp-2) calc(-1 * var(--sp-4)) 0;
     border-radius: var(--r-lg) var(--r-lg) 0 0;
     border-bottom: none;
     padding: var(--sp-3) var(--sp-4) calc(var(--sp-3) + var(--env-safe-bottom) + var(--toy-safe-bottom));
-    z-index: 5;
     /* 不设 overflow：滚动容器会裁掉第一排行动按钮的气泡。
        ponytail: 视口矮于控制区（约 260px）时栏顶看不全；真遇到再加 max-height + 气泡朝下。 */
     box-shadow: 0 -8px 24px oklch(0.08 0.01 155 / 0.55);

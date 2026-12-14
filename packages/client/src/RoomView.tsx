@@ -873,6 +873,14 @@ function GameBoard(props: {
   const controlsRef = useRef<HTMLDivElement>(null);
   const frozenBody = useRef<ReactNode>(null);
   useSmoothHeight(controlsRef, [shownKey, props.selectedAction, waiting, props.locale, props.lesson?.step.id]);
+  // 吸在视口底边时才浮起来（Flat-By-Default）：视口底边让出 1px，整块看不全就是吸住了
+  useEffect(() => {
+    const el = controlsRef.current;
+    if (!el) return;
+    const io = new IntersectionObserver(([entry]) => el.toggleAttribute('data-stuck', entry.intersectionRatio < 1), { rootMargin: '0px 0px -1px 0px', threshold: 1 });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
   // 教程里只放开剧本上的那一个选择：它换成金色主按钮，其余照常显示但禁用，悬浮或长按看功能说明（同行动气泡）。
   // 这一步的规则说明关掉之前一个也不放开
   const scripted: TutorialMove | null = props.lesson && !props.lesson.ruleTip && 'you' in props.lesson.step ? props.lesson.step.you : null;
