@@ -119,6 +119,7 @@ export default async function keyboardScenario(ui) {
   assert(await ui.evaluate(`document.activeElement.matches(':focus-visible') && !!document.querySelector('[data-seat="${bot.state.playerId}"] .seat-aim.active')`), '键盘选目标时首个座位应保持瞄准');
   await press('Escape');
   await until('回到行动', async () => !(await ui.evaluate(`!!document.querySelector('#target-heading')`)));
+  assert(await ui.evaluate(`/^(Steal|偷窃)$/.test(document.activeElement.textContent.trim())`), 'Esc 取消后焦点应回到偷窃');
   await press('s');
   await ui.waitFor('#target-heading');
   await press('1');

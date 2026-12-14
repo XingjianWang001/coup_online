@@ -1163,6 +1163,8 @@ function Actions(props: {
   locale: Locale;
 }) {
   const sel = ACTIONS.find((a) => a.type === props.selectedAction);
+  // 打开选目标的那个行动：退回网格（取消，或时间快到被收回）时焦点回到它，不掉到 body
+  const opener = useRef<ActionType | null>(null);
   const key = (k: string) => (props.shortcuts ? k : undefined);
   const tutorial = props.only !== undefined;
   const mustCoup = props.coins >= FORCED_COUP_COINS;
@@ -1214,8 +1216,8 @@ function Actions(props: {
     );
   }
   return (
-    <div className="actions">
-      <p className="decision-heading">{translate(props.locale, 'chooseAction')} {props.timer}</p>
+    <div className="actions" role="group" aria-labelledby="action-heading">
+      <p id="action-heading" className="decision-heading">{translate(props.locale, 'chooseAction')} {props.timer}</p>
       {mustCoup && <p role="status">{translate(props.locale, 'mandatoryCoup')}</p>}
       {ACTIONS.map((a) => {
         const disabled =
@@ -1240,9 +1242,12 @@ function Actions(props: {
               disabled={disabled || (tutorial && !allowed)}
               aria-label={label(a.type)}
               aria-keyshortcuts={key(ACTION_KEYS[a.type])}
+              autoFocus={a.type === opener.current}
               onClick={() => {
-                if (a.needsTarget) props.onSelect(a.type);
-                else props.onAction(a.type);
+                if (a.needsTarget) {
+                  opener.current = a.type;
+                  props.onSelect(a.type);
+                } else props.onAction(a.type);
               }}
             >
               {actionName(props.locale, a.type)}
