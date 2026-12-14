@@ -73,7 +73,7 @@ export default async function decisionClockScenario(ui) {
   await ui.waitFor('.controls .role-btn');
   await capture('block', deadline);
   bots.find(b => b !== next).intent({ type: 'block', role: 'duke' });
-  await ui.waitFor('.controls .row button:not(.role-btn):not(.ghost)');
+  await ui.waitFor('.controls .row button:not(.role-btn):not(.ghost):not(.drawer-toggle)');
   const challengeDeadline = deadline;
   await capture('challenge', challengeDeadline);
   await ui.click('^(不质疑|Do not challenge)$', '.controls');

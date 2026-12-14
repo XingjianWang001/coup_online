@@ -1768,6 +1768,52 @@ input:focus-visible {
 }
 .controls-body > .row { margin-top: 0; }
 .actions button { overflow-wrap: anywhere; }
+
+/* 抽屉（控制区吸底时）：箭头跟在倒计时后面，点击区（::before）铺满标题行连同控制区的上、左右内边距，上沿再往外让一点，凑够 44px。
+   手机布局一直吸底；宽屏吸住时（RoomView 标 data-stuck）或已经收起时才出现 */
+.decision-end {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+button.drawer-toggle {
+  display: none;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-3);
+  touch-action: none; /* 在标题行上下滑是开合抽屉，不滚页面 */
+}
+.controls:is([data-stuck], [data-collapsed]) button.drawer-toggle { display: inline-flex; }
+@media (width < 720px) {
+  button.drawer-toggle { display: inline-flex; }
+}
+.decision-heading:has(> .decision-end > .drawer-toggle) { position: relative; }
+.drawer-toggle::before {
+  content: '';
+  position: absolute;
+  inset: -20px calc(-1 * var(--sp-4)) calc(-1 * var(--sp-1));
+  touch-action: none;
+}
+/* 收起时只剩这一行，底下的内边距也算进点击区 */
+.controls[data-collapsed] .drawer-toggle::before { bottom: calc(-1 * var(--sp-3)); }
+@media (hover: hover) {
+  button.drawer-toggle:hover:not(:disabled) { background: none; color: var(--text); }
+}
+/* 焦点框画在整行上，不画在小箭头上 */
+.drawer-toggle:focus-visible { outline: none; }
+.decision-heading:has(.drawer-toggle:focus-visible) {
+  outline: 2px solid var(--gold);
+  outline-offset: 4px;
+  border-radius: var(--r-sm);
+}
+/* 箭头指向点了以后去的方向：展开时朝下，收着时朝上 */
+.drawer-toggle .log-chevron { transform: rotate(90deg); }
+.drawer-toggle[aria-expanded='false'] .log-chevron { transform: rotate(-90deg); }
+/* 收起：每组只留标题行。快捷键照样按得到藏起来的按钮（RoomView 的 onKey），Tab 和读屏碰不到 */
+.controls[data-collapsed] :is(.actions, .row) > :not(.decision-heading) { display: none; }
 /* ---------- 表态面板：记录上方，收起时只有一行 ---------- */
 .reaction {
   display: flex;
