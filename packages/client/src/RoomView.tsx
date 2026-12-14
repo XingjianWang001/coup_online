@@ -6,7 +6,7 @@ import { describeLesson, describePending, describeReaction, describeWaiting, gro
 import { copyToClipboard } from './clipboard.ts';
 import { inviteLink, TOY, toyQrCode, toyShare } from './edition.ts';
 import { useModalDialog } from './dialog.ts';
-import { prefersReducedMotion, useSmoothHeight } from './motion.ts';
+import { EASE_OUT, prefersReducedMotion, useSmoothHeight } from './motion.ts';
 import type { LatestReaction, ReactionBubble, SeatMotion, TransientNoticeState } from './session.ts';
 import { placeSeats, type PlacedSeat, type SeatSide } from './seating.ts';
 import { localizeCoinCount, localizeNotice, translate, translateParts, type Locale } from './localization.ts';
@@ -872,7 +872,27 @@ function GameBoard(props: {
   // 控制区外壳常驻，换内容（换模式、进出选目标、等待提示变化）时高度平滑过渡；内层按 controlKey 重挂载播入场动画
   const controlsRef = useRef<HTMLDivElement>(null);
   const frozenBody = useRef<ReactNode>(null);
-  useSmoothHeight(controlsRef, [shownKey, props.selectedAction, waiting, props.locale, props.lesson?.step.id]);
+  // 抽屉：控制区吸在底边时可以收成标题行（提示 + 倒计时）。收起只对眼下这个决定有效，新的决定总是展开着来，
+  // 错过不了限时窗口。教程的讲解在控制区里，不收；等待行本来就只有一行
+  const collapsible = !tutorial && (controlMode === 'action' || controlMode === 'challenge' || controlMode === 'block');
+  const [collapsedKey, setCollapsedKey] = useState<string | null>(null);
+  const collapsed = collapsible && collapsedKey === shownKey;
+  const headingId = controlMode === 'action' ? (ACTIONS.find((a) => a.type === props.selectedAction)?.needsTarget ? 'target-heading' : 'action-heading') : `${controlMode}-heading`;
+  const headTimer = collapsible ? (
+    <span className="decision-end">
+      {timer}
+      <DrawerToggle collapsed={collapsed} labelledBy={headingId} target={controlsRef} onToggle={() => setCollapsedKey(collapsed ? null : shownKey)} />
+    </span>
+  ) : timer;
+  useSmoothHeight(controlsRef, [shownKey, props.selectedAction, waiting, props.locale, props.lesson?.step.id, collapsed]);
+  // 吸在视口底边时才浮起来（Flat-By-Default）：视口底边让出 1px，整块看不全就是吸住了
+  useEffect(() => {
+    const el = controlsRef.current;
+    if (!el) return;
+    const io = new IntersectionObserver(([entry]) => el.toggleAttribute('data-stuck', entry.intersectionRatio < 1), { rootMargin: '0px 0px -1px 0px', threshold: 1 });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
   // 教程里只放开剧本上的那一个选择：它换成金色主按钮，其余照常显示但禁用，悬浮或长按看功能说明（同行动气泡）。
   // 这一步的规则说明关掉之前一个也不放开
   const scripted: TutorialMove | null = props.lesson && !props.lesson.ruleTip && 'you' in props.lesson.step ? props.lesson.step.you : null;
@@ -934,10 +954,10 @@ function GameBoard(props: {
   );
   const spectatingText = translate(props.locale, 'spectating');
   const body = (
-      <div className="controls-body" key={controlKey} {...{ inert: armed && !lit && !props.suspended ? undefined : '' }}>
+      <div className="controls-body" id="controls-body" key={controlKey} {...{ inert: armed && !lit && !props.suspended ? undefined : '' }}>
         {state.phase === 'choosingAction' && isMyTurn && (
           <Actions
-            timer={timer}
+            timer={headTimer}
             coins={myView?.coins ?? 0}
             selectedAction={props.selectedAction}
             shortcuts={props.shortcuts}
@@ -953,7 +973,7 @@ function GameBoard(props: {
 
         {canChallenge && (
           <div className="row" role="group" aria-labelledby="challenge-heading">
-            <p id="challenge-heading" className="decision-heading">{translate(props.locale, 'challengePrompt')} {timer}</p>
+            <p id="challenge-heading" className="decision-heading">{translate(props.locale, 'challengePrompt')} {headTimer}</p>
             {withTip(translate(props.locale, 'challengeTip'), (
               <button {...goldIfScripted(scripted?.type === 'challenge')} aria-keyshortcuts={key(CHALLENGE_KEY)} onClick={() => props.onIntent({ type: 'challenge' })}>{translate(props.locale, 'challenge')}</button>
             ))}
@@ -967,7 +987,7 @@ function GameBoard(props: {
 
         {canBlock && (
           <div className="row" role="group" aria-labelledby="block-heading">
-            <p id="block-heading" className="decision-heading">{translate(props.locale, 'blockPrompt')} {timer}</p>
+            <p id="block-heading" className="decision-heading">{translate(props.locale, 'blockPrompt')} {headTimer}</p>
             {canBlockRoles.map((r) => (
               <Fragment key={r}>
                 {withTip(<span className={`role--${r}`}><RoleIcon role={r} /></span>, (
@@ -1066,7 +1086,7 @@ function GameBoard(props: {
 
       {seats.self && renderSeat(seats.self)}
 
-      <div className="controls" ref={controlsRef} data-suspended={props.suspended || undefined}>
+      <div className="controls" ref={controlsRef} data-suspended={props.suspended || undefined} data-collapsed={collapsed || undefined}>
       {showBar && <DecisionBar key={props.clock?.snapshot?.deadlineAt} clock={props.clock} totalMs={state.phase === 'choosingAction' || state.phase === 'choosingExchange' ? ACTION_TIMEOUT_MS : WINDOW_TIMEOUT_MS} mine={decisionMine} />}
       {/* 舞台开着时讲解在舞台里，这里收起（高度 0fr ↔ 1fr） */}
       {props.lesson && (
@@ -1155,6 +1175,8 @@ function Actions(props: {
   locale: Locale;
 }) {
   const sel = ACTIONS.find((a) => a.type === props.selectedAction);
+  // 打开选目标的那个行动：退回网格（取消，或时间快到被收回）时焦点回到它，不掉到 body
+  const opener = useRef<ActionType | null>(null);
   const key = (k: string) => (props.shortcuts ? k : undefined);
   const tutorial = props.only !== undefined;
   const mustCoup = props.coins >= FORCED_COUP_COINS;
@@ -1206,8 +1228,8 @@ function Actions(props: {
     );
   }
   return (
-    <div className="actions">
-      <p className="decision-heading">{translate(props.locale, 'chooseAction')} {props.timer}</p>
+    <div className="actions" role="group" aria-labelledby="action-heading">
+      <p id="action-heading" className="decision-heading">{translate(props.locale, 'chooseAction')} {props.timer}</p>
       {mustCoup && <p role="status">{translate(props.locale, 'mandatoryCoup')}</p>}
       {ACTIONS.map((a) => {
         const disabled =
@@ -1232,9 +1254,12 @@ function Actions(props: {
               disabled={disabled || (tutorial && !allowed)}
               aria-label={label(a.type)}
               aria-keyshortcuts={key(ACTION_KEYS[a.type])}
+              autoFocus={a.type === opener.current}
               onClick={() => {
-                if (a.needsTarget) props.onSelect(a.type);
-                else props.onAction(a.type);
+                if (a.needsTarget) {
+                  opener.current = a.type;
+                  props.onSelect(a.type);
+                } else props.onAction(a.type);
               }}
             >
               {actionName(props.locale, a.type)}
@@ -1284,5 +1309,71 @@ function TipAnchor({ tip, onHold, children }: { tip?: ReactNode; onHold?: (held:
       {children}
       {tip != null && <span className="action-tip" aria-hidden="true">{tip}</span>}
     </span>
+  );
+}
+
+// 抽屉的开合把手：控制区标题行末端一个箭头，点击区铺满整个标题行（CSS 的 ::before）。点按开合；
+// 上下滑时整块控制区跟着手指走（往开合的方向走一半，反方向只给一点阻力），松手滑过门槛就开合，没过就弹回
+const DRAWER_SWIPE_PX = 24;
+function DrawerToggle({ collapsed, labelledBy, target, onToggle }: { collapsed: boolean; labelledBy: string; target: RefObject<HTMLElement>; onToggle: () => void }) {
+  const drag = useRef<{ y: number; shift: number; moved: boolean } | null>(null);
+  // 点按、滑动在 pointerup 里开合，不等 click：触屏时 Chrome 会把点按的 click 修正到外层元素上，按钮自己收不到
+  const pointerAt = useRef(0);
+  // 滑到一半控制区换了内容（新的决定到了），把手被卸掉：控制区回原位
+  useEffect(() => () => {
+    if (drag.current && target.current) target.current.style.translate = '';
+  }, [target]);
+  const release = (toggle: boolean) => {
+    const d = drag.current;
+    const el = target.current;
+    drag.current = null;
+    if (!d || !el) return;
+    // 从手指停下的地方回到原位，和开合的高度过渡同一条曲线，看起来是一个动作。
+    // 等一帧再起：开合要先重渲染，useSmoothHeight 会取消元素上已有的动画
+    requestAnimationFrame(() => {
+      el.style.translate = '';
+      if (d.shift && !prefersReducedMotion()) el.animate([{ translate: `0 ${d.shift}px` }, { translate: '0 0' }], { duration: 280, easing: EASE_OUT });
+    });
+    if (toggle) onToggle();
+  };
+  return (
+    <button
+      type="button"
+      className="drawer-toggle"
+      aria-expanded={!collapsed}
+      aria-controls="controls-body"
+      aria-labelledby={labelledBy}
+      onPointerDown={(event) => {
+        if (event.button !== 0) return;
+        drag.current = { y: event.clientY, shift: 0, moved: false };
+        event.currentTarget.setPointerCapture(event.pointerId);
+      }}
+      onPointerMove={(event) => {
+        const d = drag.current;
+        if (!d || !target.current) return;
+        const dy = event.clientY - d.y;
+        if (Math.abs(dy) > 6) d.moved = true;
+        const toward = collapsed ? -dy : dy; // 往开合的方向为正：收起往下，展开往上
+        const reach = collapsed ? 16 : 64; // 收着时只剩一行，往上提太多底下会露出空当
+        const shift = toward > 0 ? Math.min(toward * 0.5, reach) : Math.max(toward * 0.15, -6);
+        d.shift = collapsed ? -shift : shift;
+        target.current.style.translate = `0 ${d.shift}px`;
+      }}
+      onPointerUp={(event) => {
+        const d = drag.current;
+        if (!d) return;
+        pointerAt.current = performance.now();
+        release(!d.moved || (collapsed ? d.y - event.clientY : event.clientY - d.y) > DRAWER_SWIPE_PX);
+      }}
+      onPointerCancel={() => release(false)}
+      // 触屏不再补发 click：触摸修正可能把它挪到下面的行动按钮上，误出一手
+      onTouchEnd={(event) => event.preventDefault()}
+      onClick={() => {
+        // 键盘的回车、空格和读屏的激活走这里。指针的点按、滑动在 pointerup 里已经算过，紧跟着的 click 是同一下
+        if (performance.now() - pointerAt.current > 500) onToggle();
+      }}
+    >
+      <span className="log-chevron" aria-hidden="true">▸</span>
+    </button>
   );
 }
