@@ -54,16 +54,27 @@ describe('bilingual rules center', () => {
     expect(sectionIds('en', 'quick')).toEqual(expect.arrayContaining([
       'objective', 'influence-and-turns', 'actions', 'claims', 'challenges', 'blocks', 'mandatory-coup', 'online-play',
     ]));
+    // 通用行动列在这一节，四种角色行动在紧挨着的角色速查上
     const actions = rulesFor('en', 'quick').find((section) => section.id === 'actions')!;
-    expect(actions.items).toEqual(expect.arrayContaining([
-      expect.stringContaining('Income'),
-      expect.stringContaining('Foreign Aid'),
-      expect.stringContaining('Coup'),
-      expect.stringContaining('Tax'),
-      expect.stringContaining('Assassinate'),
-      expect.stringContaining('Steal'),
-      expect.stringContaining('Exchange'),
-    ]));
+    expect(actions.roleReferenceBefore).toBe(true);
+    expect(actions.items).toEqual([
+      expect.stringMatching(/^Income:/),
+      expect.stringMatching(/^Foreign Aid:/),
+      expect.stringMatching(/^Coup:/),
+    ]);
+    expect((['duke', 'assassin', 'captain', 'ambassador'] as const).map((role) => roleDescription('en', role).split(':')[0]))
+      .toEqual(['Tax', 'Assassinate', 'Steal', 'Exchange']);
+  });
+
+  // 少了角色名，规则中心配不上图标
+  it('starts every role-icon rule item with a role name', () => {
+    for (const locale of ['zh-CN', 'en'] as const) {
+      for (const level of ['quick', 'full'] as const) {
+        for (const section of rulesFor(locale, level).filter((s) => s.roleIcons)) {
+          for (const item of section.items!) expect(ROLES.some((r) => item.startsWith(roleName(locale, r)))).toBe(true);
+        }
+      }
+    }
   });
 
   it('includes every required Full Rules section', () => {

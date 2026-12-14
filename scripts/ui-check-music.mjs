@@ -3,7 +3,7 @@
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const mp3s = `performance.getEntriesByType('resource').filter((e) => /\\/assets\\/(?!fx-)[\\w-]+\\.mp3$/.test(e.name) && e.responseEnd > 0).length`;
 const duelMp3 = `performance.getEntriesByType('resource').filter((e) => /rain-love-dj-[\\w-]+\\.mp3$/.test(e.name) && e.responseEnd > 0).length`;
-const duelBox = `document.querySelector('.music-options ~ .language-option input')`;
+const duelBox = `document.querySelector('input[name="duelSong"]')`;
 const effectsBox = `document.querySelector('input[name="effects"]')`;
 const samples = `performance.getEntriesByType('resource').filter((e) => e.name.includes('/assets/fx-') && e.responseEnd > 0).length`;
 const slider = (prop) => `document.querySelector('.music-volume')?.${prop}`;
@@ -31,7 +31,7 @@ export default async function musicScenario(ui) {
   await ui.waitFor('.header');
   await openSettings(ui);
   await ui.shot('settings');
-  await ui.click('^(关闭设置|Close settings)$', '.settings-panel');
+  await ui.click('^(关闭|Close)$', '.settings-panel');
   await ui.click('^(制作人员|Credits)$', '.entry-form');
   await ui.waitFor('.credits-list, .settings-panel p');
   await sleep(300); // 等私有名单的请求落定，免得截到「正在加载」

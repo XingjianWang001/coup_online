@@ -2101,24 +2101,13 @@ button.reaction-toggle {
   font-size: 14px;
 }
 
-/* 快捷键这一项和别的选项一样宽；去规则中心看键位的问号做在框里右端，不另起边框（框里再套框是噪音）。
-   问号离右边框的距离和勾选框离左边框一样 */
-.shortcut-option {
-  position: relative;
-}
-
-.shortcut-option .language-option {
-  padding-inline-end: calc(var(--sp-1) + 44px + var(--sp-2));
-}
-
+/* 去规则中心看键位的问号紧跟「快捷键」三个字，不另起边框；开关仍在行尾 */
 .shortcut-option button {
-  position: absolute;
-  inset-block: var(--sp-1);
-  inset-inline-end: var(--sp-1);
   display: grid;
   place-items: center;
   width: 44px;
-  min-height: 0;
+  min-height: 44px;
+  margin: 0 0 0 calc(-1 * var(--sp-2));
   padding: 0;
   background: none;
   border-color: transparent;
@@ -2276,62 +2265,152 @@ button.reaction-toggle {
   font: inherit;
 }
 
-.language-settings {
+/* 设置：标题行固定，选项区自己滚。四周留 4px，焦点框不被滚动区裁掉 */
+.settings-body {
   display: grid;
   gap: var(--sp-4);
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
+  min-height: 0;
+  margin: calc(-1 * var(--sp-1));
+  padding: var(--sp-1);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
-.language-settings legend {
-  padding: 0 0 var(--sp-3);
-  color: var(--text);
-  font-size: 15px;
-  font-weight: 600;
-}
-
-.language-options {
+/* 分组靠细线隔开，不加组标题：每行自己有名字 */
+.settings-group {
   display: grid;
-  gap: var(--sp-2);
+  gap: var(--sp-1);
 }
 
-.language-option {
+.settings-group + .settings-group {
+  padding-top: var(--sp-4);
+  border-top: 1px solid var(--line-2);
+}
+
+/* 一行一个设置：名字在左，控件靠右 */
+.settings-row {
   display: flex;
   align-items: center;
   gap: var(--sp-3);
-  min-height: 52px;
-  padding: var(--sp-3) var(--sp-4);
+  min-height: 48px;
+  color: var(--text);
+  font-size: 16px;
+}
+
+label.settings-row,
+.settings-row > label {
+  color: inherit;
+  font-size: inherit;
+  cursor: pointer;
+}
+
+.settings-row > :last-child {
+  margin-inline-start: auto;
+}
+
+/* 二选一：和简要/详细切换同一套分段样式，底下是隐藏的单选框 */
+.settings-choice {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  flex: none;
+  width: min(240px, 62%);
+  gap: 2px;
+  padding: 2px;
   border: 1px solid var(--line);
   border-radius: var(--r-md);
   background: var(--panel);
+}
+
+.settings-choice label {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 40px;
+  padding-inline: var(--sp-2);
+  border: 1px solid transparent;
+  border-radius: calc(var(--r-md) - 2px);
+  color: var(--text-2);
+  font-size: 15px;
+  text-align: center;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.settings-choice input {
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+}
+
+@media (hover: hover) {
+  .settings-choice label:hover {
+    background: var(--panel-2);
+    color: var(--text);
+  }
+}
+
+.settings-choice label:has(input:checked) {
+  border-color: var(--text-2);
+  background: var(--panel-2);
   color: var(--text);
+  font-weight: 600;
+}
+
+.settings-choice label:has(input:focus-visible) {
+  outline: 2px solid var(--gold);
+  outline-offset: 1px;
+}
+
+/* 开关：复选框画成滑钮，关时暗槽，开时金色 */
+.settings-switch {
+  position: relative;
+  display: block;
+  flex: none;
+  width: 44px;
+  height: 26px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--canvas);
+  appearance: none;
   cursor: pointer;
   transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 
-.language-option:hover {
-  background: var(--panel-2);
-  border-color: var(--gold-dim);
-}
-
-.language-option:has(input:checked) {
-  border-color: var(--text-2);
-  background: var(--panel-2);
-}
-
-.language-option input {
+.settings-switch::before {
+  content: '';
+  position: absolute;
+  inset-block-start: 3px;
+  inset-inline-start: 3px;
   width: 18px;
   height: 18px;
-  margin: 0;
-  flex: 0 0 auto;
-  accent-color: var(--gold);
+  border-radius: 50%;
+  background: var(--text-3);
+  transition: translate 0.15s ease, background-color 0.15s ease;
 }
 
-.language-option span {
-  font-size: 16px;
-  font-weight: 600;
+.settings-switch:checked {
+  border-color: var(--gold-soft);
+  background: var(--gold-soft);
+}
+
+.settings-switch:checked::before {
+  translate: 18px 0;
+  background: var(--text);
+}
+
+.settings-switch:focus-visible {
+  border-color: var(--line);
+  box-shadow: none;
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
+.settings-switch:checked:focus-visible {
+  border-color: var(--gold-soft);
 }
 
 /* 背景音乐：喇叭（只切静音）+ 音量滑块。滑块本身 44px 高，整条都是触摸区域 */
@@ -2522,6 +2601,26 @@ button.reaction-toggle {
   display: grid;
   gap: var(--sp-2);
   padding-inline-start: var(--sp-5);
+}
+
+/* 角色行动：条目前是和角色速查同色的图标，代替圆点 */
+.rule-section .role-items {
+  padding-inline-start: 0;
+  list-style: none;
+}
+
+.role-items li {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  column-gap: var(--sp-3);
+  align-items: start;
+}
+
+.role-items .glyph {
+  display: block;
+  width: 24px;
+  height: auto;
+  margin-top: 1px;
 }
 
 .role-reference-list {
