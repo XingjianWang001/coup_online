@@ -13,3 +13,9 @@ Flag a hand-written `publish()` sequence (`events`, `publicState`, `privateState
 A comment like "keep this in sync with X in another file" is a contract nothing enforces. Put the value in `@coup/shared` and import it on both sides, or add a test that fails when the two drift (see `REVEAL_STEPS_MS` in `packages/client/src/motion.ts`). Flag new sync comments in review.
 
 Socket input enters the server only through `parseClientIntent`. Room and engine code takes typed intents and checks game rules, never field shapes; a new `as` on client-supplied data is a review finding.
+
+## State for one decision ends with that decision
+
+Client state that holds only for the decision, step or group on screen, such as folded, pressed or expanded, is cleared as soon as that decision ends. Don't keep it and compare it with a key that can come back: `controlKey` in `RoomView.tsx` is the same on every one of your own turns, tutorial step numbers repeat when a tutorial restarts, and log group ids start again from 0 in each game. Clear it when the key changes (`RoomView.tsx` `collapsedKey`), or keep it in the session so `joined` and `gameStarted` reset it (`continuedStep`, #141).
+
+Flag new state that is set from such a key and that only a user action clears.
