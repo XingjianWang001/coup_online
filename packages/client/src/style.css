@@ -86,6 +86,8 @@
 
 html {
   color-scheme: dark;
+  /* 桌面上滚动条出现与否（入口菜单 → 多人表单）不让居中的整列横移 */
+  scrollbar-gutter: stable;
   /* 靠屏幕边的座位声称时，背后灵会伸出视口；不裁掉的话手机浏览器把布局视口撑宽、整页缩小一下。
      只写在 html 上会传给视口，手机 Chrome 照样撑宽；html 占住传递，body 才真的裁自己的内容 */
   overflow-x: clip;
@@ -815,9 +817,10 @@ input:focus-visible {
   color: var(--text-3);
 }
 
-/* 两段文字叠在同一格，按钮宽度取较宽的一段；藏起的那段只占位 */
+/* 两段文字叠在同一格，藏起的那段只占位。和入口的主按钮一样撑满整列 */
 .start-game {
-  display: inline-grid;
+  display: grid;
+  width: 100%;
 }
 
 .start-game > span {
@@ -833,8 +836,9 @@ input:focus-visible {
   padding-block: var(--sp-1);
 }
 
-/* 房主视角（名单里有按钮）：每行按最高的电脑行定高（强度切换 50px + 上下 4px + 分隔线），自己那行、真人行不比它矮一截 */
-.playerlist:has(button) li {
+/* 房主视角（标题行有添加按钮）：每行按最高的电脑行定高（强度切换 50px + 上下 4px + 分隔线），自己那行、真人行不比它矮一截；
+   房主独自等人时也按这个高度，第一个人进来名单不跳 */
+.room:has(.roster-head button) .playerlist li {
   min-height: calc(50px + 2 * var(--sp-1) + 1px);
 }
 
