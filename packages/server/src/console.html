@@ -14,7 +14,11 @@
   h3 { font-size: 14px; margin: 16px 0 6px; }
   .muted { color: var(--muted); font-weight: normal; font-size: 13px; }
   .room { background: var(--card); border: 1px solid var(--line); border-radius: 8px; margin: 0 0 8px; }
-  .room > summary { padding: 10px 12px; cursor: pointer; display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; }
+  .room > summary { padding: 10px 12px; cursor: pointer; display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; border-radius: 8px; }
+  /* display: flex 去掉了原生三角，画一个回来，提示能展开 */
+  .room > summary::before { content: ''; width: 6px; height: 6px; border: solid var(--muted); border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(-45deg); transition: transform 150ms ease-out; }
+  .room[open] > summary::before { transform: translateY(-3px) rotate(45deg); }
+  :focus-visible { outline: 2px solid var(--bar); outline-offset: 2px; }
   .room .body { padding: 0 12px 12px; overflow-x: auto; }
   .code { font: 600 15px ui-monospace, monospace; }
   .tier-busy { color: var(--busy); } .tier-waiting { color: var(--waiting); } .tier-idle { color: var(--idle); }
@@ -22,13 +26,21 @@
   th, td { text-align: left; padding: 3px 12px 3px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
   th { color: var(--muted); font-weight: normal; }
   td.n { text-align: right; font-variant-numeric: tabular-nums; }
+  #stats th:not(:first-child) { text-align: right; } /* 统计表除第一列外都是数字（或空着的条形列） */
   th, td:first-child, td.n { white-space: nowrap; }
   .bar { display: inline-block; height: 10px; background: var(--bar); border-radius: 2px; vertical-align: middle; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0 24px; }
+  /* 按列排：高矮不一的表上下接着放，不按行对齐留空 */
+  .grid { columns: 240px; column-gap: 32px; }
+  .grid > div { break-inside: avoid; padding-bottom: 16px; }
+  .grid h3 { margin-top: 0; }
   pre { font-size: 12px; overflow-x: auto; background: var(--bg); padding: 8px; border-radius: 4px; }
-  button { font: inherit; padding: 2px 10px; border: 1px solid var(--line); border-radius: 4px; background: var(--card); color: var(--fg); cursor: pointer; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 16px; }
+  button { font: inherit; font-size: 13px; min-height: 28px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 4px; background: var(--card); color: var(--fg); cursor: pointer; }
+  button:hover { border-color: var(--muted); }
   button[aria-pressed="true"] { border-color: var(--bar); color: var(--bar); }
   .daily { max-height: 360px; overflow-y: auto; }
+  .daily th { position: sticky; top: 0; background: var(--bg); }
+  @media (prefers-reduced-motion: reduce) { .room > summary::before { transition: none; } }
   .wide { overflow-x: auto; }
 </style>
 </head>
@@ -37,9 +49,12 @@
 <h1>控制台</h1>
 <h2>实时房间 <span class="muted" id="live-status">读取中…</span></h2>
 <div id="rooms"></div>
-<h2>统计 <span class="muted">访问为最近 90 天；牌局摘要</span>
-  <span><button id="range-90" aria-pressed="true">最近 90 天</button> <button id="range-all" aria-pressed="false">全部</button></span>
-</h2>
+<h2>统计 <span class="muted">访问只留最近 90 天</span></h2>
+<div class="toolbar" role="group" aria-label="牌局摘要范围">
+  <span class="muted">牌局摘要</span>
+  <button id="range-90" aria-pressed="true">最近 90 天</button><button id="range-all" aria-pressed="false">全部</button>
+  <span class="muted" id="since"></span>
+</div>
 <div id="stats"><p class="muted">读取中…</p></div>
 </main>
 <script>
@@ -117,8 +132,8 @@ async function loadStats(all) {
     const sources = Object.entries(SOURCE).filter(([k]) => s.sources[k]).map(([k, label]) => [label, s.sources[k]]);
     const w = s.winRate;
     const regionMax = Math.max(0, ...s.regions.map((r) => r[1]));
+    document.getElementById('since').textContent = s.since ? `${s.since} 起（北京时间）` : '';
     el.innerHTML = `
-      <p class="muted">牌局摘要范围：${s.since ? `${esc(s.since)} 起（北京时间）` : '全部'}</p>
       <div class="grid">
         <div><h3>每日</h3><div class="daily">${s.daily.length ? table(['日期', '开局', '打完', '独立访客'], s.daily.map((d) => `<tr><td>${esc(d.day)}</td><td class="n">${d.started}</td><td class="n">${d.finished}</td><td class="n">${d.visitors}</td></tr>`)) : '<p class="muted">还没有记录。</p>'}</div></div>
         <div><h3>漏斗（访问次数）</h3>${table(['步骤', '次数', ''], steps.map(([l, n]) => barRow(l, n, Math.max(...steps.map((x) => x[1])))))}</div>
@@ -129,7 +144,7 @@ async function loadStats(all) {
         <div><h3>每局电脑数</h3>${dist(s.computers, '电脑')}</div>
         <div><h3>地区（独立访客，按天计）</h3>${s.regions.length ? table(['地区', '访客', ''], s.regions.map(([r, n]) => barRow(r, n, regionMax))) : '<p class="muted">还没有访问。</p>'}</div>
       </div>
-      <div class="wide"><h3>来源（访问次数）</h3>${sources.length ? table(['来源', ...labels], sources.map(([label, c]) => `<tr><td>${label}</td>${keys.map((k) => `<td class="n">${c[k]}</td>`).join('')}</tr>`)) : '<p class="muted">还没有访问。</p>'}</div>`;
+      <div class="wide"><h3>来源（访问次数）</h3>${sources.length ? table(['来源', '打开首页', '建房', '加入链接', '房间码', '快速加入', '开局', '开教程'], sources.map(([label, c]) => `<tr><td>${label}</td>${keys.map((k) => `<td class="n">${c[k]}</td>`).join('')}</tr>`)) : '<p class="muted">还没有访问。</p>'}</div>`;
   } catch (error) {
     el.innerHTML = `<p class="muted">统计读取失败：${esc(error.message)}</p>`;
   }
