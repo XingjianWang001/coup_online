@@ -5,6 +5,10 @@ import { beijingDay, oldestVisitDay, VISITS_FILE, type VisitRecord } from './vis
 
 type Summary = Pick<GameSummary, 'startedAt' | 'humans' | 'winner'> & { computers: unknown[] }; // 只看电脑几位
 
+// 电脑上只分网站版和 Toy 版；手机上的 Toy 版不论在 B站 App 还是浏览器里打开都算手机 Toy
+const sourceOf = ({ edition, device }: VisitRecord) =>
+  !device ? 'unknown' : edition === 'toy' ? (device === 'desktop' ? 'desktopToy' : 'mobileToy') : ({ desktop: 'desktopWeb', mobile: 'mobileWeb', inapp: 'mobileInApp' } as const)[device];
+
 // 控制台统计。日期都按北京时间；gamesSince 为 null 时算上所有牌局摘要。访问文件本身只留 90 天，不再筛。
 // 胜率按局：打完的局里真人、电脑各赢几局，两者相加就是打完的局数。地区按独立访客计，同一访客隔天再来算两次
 export function summarizeStats(games: Summary[], visits: VisitRecord[], gamesSince: string | null) {
@@ -26,9 +30,10 @@ export function summarizeStats(games: Summary[], visits: VisitRecord[], gamesSin
     winRate[g.winner] += 1;
   }
   // 开教程不在漏斗上，和漏斗各步一样按访问次数另记一行
-  const funnel = { home: 0, createRoom: 0, joinLink: 0, joinCode: 0, joinQuick: 0, startGame: 0, tutorial: 0 };
-  // 其中来自 Toy 版的（ADR 0019）：funnel 是两个版本合计
-  const toyFunnel = { ...funnel };
+  const emptyFunnel = () => ({ home: 0, createRoom: 0, joinLink: 0, joinCode: 0, joinQuick: 0, startGame: 0, tutorial: 0 });
+  const funnel = emptyFunnel();
+  // 按来源（版本 × 设备）拆开的漏斗，各来源相加就是 funnel；只列出现过的来源。没记设备的旧记录归 unknown
+  const sources: Partial<Record<ReturnType<typeof sourceOf>, typeof funnel>> = {};
   const regions = new Map<string, Set<string>>();
   for (const v of visits) {
     const day = v.at.slice(0, 10);
@@ -36,14 +41,14 @@ export function summarizeStats(games: Summary[], visits: VisitRecord[], gamesSin
     const step = v.event === 'joinRoom' ? { link: 'joinLink', code: 'joinCode', quick: 'joinQuick' }[v.via] : v.event;
     if (step in funnel) {
       funnel[step as keyof typeof funnel] += 1;
-      if (v.edition === 'toy') toyFunnel[step as keyof typeof funnel] += 1;
+      (sources[sourceOf(v)] ??= emptyFunnel())[step as keyof typeof funnel] += 1;
     }
     (regions.get(v.region) ?? regions.set(v.region, new Set()).get(v.region)!).add(`${day} ${v.visitor}`);
   }
   return {
     daily: [...daily.values()].sort((a, b) => b.day.localeCompare(a.day)).map(({ visitors, ...d }) => ({ ...d, visitors: visitors.size })),
     funnel,
-    toyFunnel,
+    sources,
     humans,
     computers,
     winRate,

@@ -13,7 +13,7 @@ import { reserveRoomCreation } from './room-limits.ts';
 import { publish, pushJoined } from './push.ts';
 import { creditsFor, readRoster, readSites, siteFor } from './credits.ts';
 import { appendRecord } from './data-file.ts';
-import { pruneVisits, recordVisit, type Visit } from './visits.ts';
+import { deviceOf, pruneVisits, recordVisit, type Visit } from './visits.ts';
 import { readStats } from './stats.ts';
 
 const PORT = Number(process.env.PORT ?? 8787);
@@ -60,7 +60,7 @@ function clientAddress({ headers, address }: { headers: IncomingMessage['headers
 const TOY_ORIGINS = (process.env.TOY_ORIGINS ?? 'https://www.bilibili.com,https://www.bilibilitoy.com').split(',');
 type From = { headers: IncomingMessage['headers']; address?: string };
 const fromToy = ({ headers }: From) => TOY_ORIGINS.includes(headers.origin ?? '');
-const visit = (from: From, v: Visit) => recordVisit(clientAddress(from), fromToy(from) ? { ...v, edition: 'toy' } : v);
+const visit = (from: From, v: Visit) => recordVisit(clientAddress(from), { ...v, ...(fromToy(from) && { edition: 'toy' }), device: deviceOf(from.headers['user-agent']) });
 
 function genCode(): string {
   let code: string;
