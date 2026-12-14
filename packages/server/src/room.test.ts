@@ -1888,6 +1888,24 @@ describe('房主移出玩家', () => {
     expect(room.addPlayer('Bob', 's4').id).not.toBe(bob.id);
   });
 
+  it('认得出被移出的座位的重连凭据：离线被移出的人重连时不能再坐回来', () => {
+    vi.useFakeTimers();
+    const { room } = makeRoom();
+    const host = room.addPlayer('Alice', 's1');
+    const cal = room.addPlayer('Cal', 's3');
+    const dan = room.addPlayer('Dan', 's4');
+    room.markDisconnected(cal.id, 's3');
+    room.kickPlayer(host.id, 's1', cal.id);
+    expect(room.wasKicked({ id: cal.id, secret: cal.secret })).toBe(true);
+    expect(room.wasKicked({ id: cal.id, secret: 'guess' })).toBe(false);
+    // 断线过了宽限期被移出的不是房主移出的：重连照常给新座位（#51）
+    room.markDisconnected(dan.id, 's4');
+    vi.advanceTimersByTime(90_000);
+    expect(room.players.has(dan.id)).toBe(false);
+    expect(room.wasKicked({ id: dan.id, secret: dan.secret })).toBe(false);
+    vi.useRealTimers();
+  });
+
   it('只有房主、只在大厅阶段、只能移出别的真人', () => {
     const { room } = makeRoom();
     const host = room.addPlayer('Alice', 's1');

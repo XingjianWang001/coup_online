@@ -1,7 +1,7 @@
 // 快速加入（CONTEXT.md）、公开房间的可见度和房主移出玩家：
 // 1. 机器人 Cal 创建房间 C（默认私密），Hal 快速加入，没进 C，开出公开房间 X。
 // 2. 真人玩家快速加入进了 X（不是房主，看不到可见度开关），被 Hal 移出：回到入口、弹提示；再点快速加入不会被分回 X，自己开出 Y 当房主。
-// 3. 两个机器人凭房间码进 Y，房主把其中一个移出。Y 默认公开；房主点「私密」后，Cal 把 C 改成公开，
+// 3. 两个机器人凭房间码进 Y，房主把其中一个移出；第三个机器人断线后被移出，重连时带着旧身份也坐不回来。Y 默认公开；房主点「私密」后，Cal 把 C 改成公开，
 //    下一位快速加入的人进了 C，不进真人更多的 Y。房主改回公开并开局，再下一位也不进 Y。
 // 截入口、被移出后的入口、房主看到的名单。
 // 用法：pnpm ui-check scripts/ui-check-quick-join.mjs [截图目录]（手机宽度加 MOBILE=1 W=393 H=780）
@@ -69,6 +69,22 @@ export default async function (ui) {
   await sleep(300);
   const names = await ui.evaluate(`[...document.querySelectorAll('.playerlist li')].map((li) => li.textContent.trim())`);
   if (JSON.stringify(names) !== JSON.stringify(['Me', 'Bea'])) throw new Error(`移出 Ada 后名单是 ${names}`);
+
+  // 离线时被移出：Cy 断线后房主移出他，他的页面重连时带着旧身份进房，收到被移出，不再坐回来
+  const cy = ui.bot();
+  cy.intent({ type: 'joinRoom', roomCode: y, name: 'Cy' });
+  const cySeat = await cy.next('joined');
+  cy.socket.disconnect();
+  await sleep(300);
+  await ui.evaluate(`document.querySelector('.playerlist li:nth-child(3) .roster-controls button').click()`);
+  await sleep(300);
+  cy.socket.connect();
+  const cyLeft = cy.next('left');
+  cy.intent({ type: 'joinRoom', roomCode: y, name: 'Cy', playerId: cySeat.playerId, secret: cySeat.secret });
+  if ((await cyLeft).reason !== 'kicked') throw new Error('离线被移出的 Cy 重连时没收到被移出');
+  await sleep(300);
+  const after = await ui.evaluate(`[...document.querySelectorAll('.playerlist li')].map((li) => li.textContent.trim())`);
+  if (JSON.stringify(after) !== JSON.stringify(['Me', 'Bea'])) throw new Error(`Cy 重连后名单是 ${after}`);
 
   // 可见度：Y 是快速加入开的，默认公开；房主改成私密
   const visibility = () => ui.evaluate(`[...document.querySelectorAll('.roster-head .segmented button')].map((b) => b.textContent + (b.getAttribute('aria-pressed') === 'true' ? '*' : '')).join('|')`);

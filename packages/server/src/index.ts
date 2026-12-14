@@ -243,6 +243,12 @@ function openRoom(socket: Socket, room: Room, player: RoomPlayer, event: 'create
   visit(socket.handshake, { event });
 }
 
+// 被房主移出：页面回到入口、清掉身份；快速加入不再把这条连接分回这个房间（刷新页面后就不记得了，有意的简化）
+function sendKicked(socket: Socket, roomCode: string): void {
+  socket.data.kickedFrom = new Set([...(socket.data.kickedFrom ?? []), roomCode]);
+  socket.emit('left', { reason: 'kicked' });
+}
+
 function handleIntent(socket: Socket, raw: ClientIntent): void {
   switch (raw.type) {
     case 'createRoom': {
@@ -295,6 +301,11 @@ function handleIntent(socket: Socket, raw: ClientIntent): void {
       const room = rooms.get(raw.roomCode.toUpperCase());
       if (!room) throw new ClientError({ code: 'roomNotFound' });
       const reconnect = raw.playerId && raw.secret ? { id: raw.playerId, secret: raw.secret } : undefined;
+      // 离线时被房主移出的人，页面重连时还带着旧座位的身份：告诉他被移出了，不当作新玩家再坐回来
+      if (reconnect && room.wasKicked(reconnect)) {
+        sendKicked(socket, room.code);
+        break;
+      }
       const p = room.addPlayer(raw.name, socket.id, reconnect);
       for (const previousId of io.sockets.adapter.rooms.get(room.code) ?? []) {
         const previous = io.sockets.sockets.get(previousId);
@@ -350,14 +361,13 @@ function handleIntent(socket: Socket, raw: ClientIntent): void {
       const room = rooms.get(socket.data.roomCode);
       if (!room) throw new ClientError({ code: 'roomNotFound' });
       const kicked = room.kickPlayer(socket.data.playerId, socket.id, raw.playerId);
-      // 他还连着就让这条连接退出房间、回到入口；快速加入不再把它分回这个房间（刷新页面后就不记得了，有意的简化）
+      // 他还连着就让这条连接退出房间、回到入口；离线的等他重连时在 joinRoom 里告诉他
       const target = io.sockets.sockets.get(kicked.socketId);
       if (target?.data.roomCode === room.code && target.data.playerId === kicked.id) {
         target.leave(room.code);
         target.data.roomCode = undefined;
         target.data.playerId = undefined;
-        target.data.kickedFrom = new Set([...(target.data.kickedFrom ?? []), room.code]);
-        target.emit('left', { reason: 'kicked' });
+        sendKicked(target, room.code);
       }
       break;
     }

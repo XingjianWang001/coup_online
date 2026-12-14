@@ -177,6 +177,8 @@ export class Room {
   private lastFocusAt = 0;
   // ponytail: 离开房间的玩家不删条目；一个房间至多几位玩家、空房 5 分钟后整个回收，不值得在每条移除路径上清理
   private lastReactionAt = new Map<string, number>();
+  // 房主移出的座位：id → secret。离线时被移出的人页面还记着身份，重连时凭它认出来、告诉他被移出了，不当作新玩家再坐回来
+  private kicked = new Map<string, string>();
   private deadlineAt: number | null = null;
   // 最近一次对质揭晓的动画播到几时：这之前有人出招（例如开了减弱动效，舞台早收起），下一段计时也等别人的动画播完才算
   private revealUntil = 0;
@@ -257,9 +259,15 @@ export class Room {
     this.requireLobbyHost(playerId, socketId);
     const target = this.players.get(targetId);
     if (!target || target.isComputer || target.id === playerId) throw new ClientError({ code: 'illegalIntent' });
+    this.kicked.set(target.id, target.secret);
     this.removePlayer(target.id);
     this.events.onBroadcast(this, []);
     return target;
+  }
+
+  // 这份重连凭据的座位是不是被房主移出的
+  wasKicked(reconnect: { id: string; secret: string }): boolean {
+    return this.kicked.get(reconnect.id) === reconnect.secret;
   }
 
   setOpen(playerId: string, socketId: string, open: boolean): void {
