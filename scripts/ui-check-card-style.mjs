@@ -3,7 +3,7 @@
 export default async function cardStyleScenario(ui) {
   await ui.goto('/');
   await ui.waitFor('.header');
-  await ui.click('^(设置|Settings)$', '.header');
+  await ui.click('^(设置|Settings)$', '.entry-form');
   await ui.waitFor('.settings-panel');
   await ui.evaluate('document.getAnimations().forEach((a) => a.finish())');
   await ui.shot('settings');

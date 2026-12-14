@@ -64,6 +64,8 @@ export interface RuleSection {
   body: string;
   items?: readonly string[];
   roleReferenceBefore?: boolean;
+  // 每条以角色名开头，规则中心在条目前画该角色的图标
+  roleIcons?: boolean;
   onlineOnly?: boolean;
 }
 
@@ -103,16 +105,13 @@ const RULES: Record<Locale, Record<RuleLevel, readonly RuleSection[]>> = {
       {
         id: 'actions',
         title: '七种行动',
-        body: '不必真的持有角色也可声称角色行动，但可能被质疑。',
+        // 征税、暗杀、偷窃、交换写在紧挨着的角色速查上（roleReferenceBefore），这里不再重复
+        body: '征税、暗杀、偷窃、交换见上面的角色卡，其余三种如下。',
         roleReferenceBefore: true,
         items: [
           '收入：获得 1 金币；不能被质疑或阻挡。',
           '外援：获得 2 金币；不能被质疑，但任何对手都可声称公爵阻挡。',
           '政变：支付 7 金币，令一名对手失去 1 影响力；不能被质疑或阻挡。',
-          '征税：声称公爵，获得 3 金币。',
-          '暗杀：支付 3 金币并声称刺客，令目标失去 1 影响力；目标可声称女伯爵阻挡。',
-          '偷窃：声称队长，从目标处拿取至多 2 金币；目标可声称队长或大使阻挡。',
-          '交换：声称大使，从牌堆抽 2 张，再把多余的牌洗回牌堆，保留原有数量的暗牌。',
         ],
       },
       { id: 'claims', title: '声称', body: '征税、暗杀、偷窃、交换与所有阻挡都包含角色声称。声称可以属实，也可以虚张声势。' },
@@ -141,6 +140,7 @@ const RULES: Record<Locale, Record<RuleLevel, readonly RuleSection[]>> = {
         id: 'role-actions',
         title: '角色行动',
         body: '使用时声称相应角色；无需预先展示暗牌。',
+        roleIcons: true,
         items: [
           '公爵 — 征税：获得 3 金币。',
           '刺客 — 暗杀：支付 3 金币，令目标失去 1 影响力。',
@@ -182,16 +182,12 @@ const RULES: Record<Locale, Record<RuleLevel, readonly RuleSection[]>> = {
       {
         id: 'actions',
         title: 'Seven actions',
-        body: 'You may claim a Role Action without holding that Role, but another player may Challenge you. The tabletop rulebook calls these character actions.',
+        body: 'Tax, Assassinate, Steal, and Exchange are on the Role cards above. The other three:',
         roleReferenceBefore: true,
         items: [
           'Income: take 1 coin; it cannot be Challenged or Blocked.',
           'Foreign Aid: take 2 coins; it cannot be Challenged, but any opponent may claim Duke to Block it.',
           'Coup: pay 7 coins; the target loses 1 influence. It cannot be Challenged or Blocked.',
-          'Tax: claim Duke and take 3 coins.',
-          'Assassinate: pay 3 coins and claim Assassin; the target loses 1 influence. The target may claim Contessa to Block.',
-          'Steal: claim Captain and take up to 2 coins from the target. The target may claim Captain or Ambassador to Block.',
-          'Exchange: claim Ambassador, draw 2 cards, then shuffle cards back into the Deck until you have your original number of Hidden Cards.',
         ],
       },
       { id: 'claims', title: 'Claims', body: 'Tax, Assassinate, Steal, Exchange, and every Block include a Role Claim. A Claim may be truthful or a bluff.' },
@@ -220,6 +216,7 @@ const RULES: Record<Locale, Record<RuleLevel, readonly RuleSection[]>> = {
         id: 'role-actions',
         title: 'Role Actions',
         body: 'The tabletop rulebook calls these character actions. Claim the named Role when using one; you do not show a Hidden Card unless Challenged.',
+        roleIcons: true,
         items: [
           'Duke — Tax: take 3 coins.',
           'Assassin — Assassinate: pay 3 coins; the target loses 1 influence.',

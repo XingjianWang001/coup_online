@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { Fragment, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { actionName, coinLegend, roleDescription, roleName, ROLES, rulesFor, type RuleLevel, type RuleSection, type RuleTip } from './rules.ts';
 import { useModalDialog } from './dialog.ts';
 import { CARD_STYLES, type CardStyle } from './cardStyle.ts';
@@ -45,10 +45,13 @@ export function SettingsPanel(props: SettingsProps) {
           <h2 id="settings-title">{translate(props.locale, 'settingsTitle')}</h2>
           <DecisionTimer clock={props.clock} locale={props.locale} />
           <button ref={closeButtonRef} className="ghost" onClick={props.onClose}>
-            {translate(props.locale, 'closeSettings')}
+            {translate(props.locale, 'close')}
           </button>
         </div>
-        <SettingsOptions {...props} />
+        {/* 标题行不随选项滚走，和规则面板一样只滚内容 */}
+        <div className="settings-body">
+          <SettingsOptions {...props} />
+        </div>
       </div>
     </dialog>
   );
@@ -141,8 +144,7 @@ function MusicOptions({ locale, music, onMusicChange }: Pick<SettingsProps, 'loc
   const value = music.muted ? 0 : music.volume;
   const begin = () => (startVolume.current = music.volume);
   return (
-    <fieldset className="language-settings">
-      <legend>{translate(locale, 'music')}</legend>
+    <div className="settings-group" role="group" aria-label={translate(locale, 'music')}>
       <div className="music-options">
         <button
           type="button"
@@ -168,96 +170,93 @@ function MusicOptions({ locale, music, onMusicChange }: Pick<SettingsProps, 'loc
           onChange={(event) => onMusicChange({ ...music, ...slideVolume(startVolume.current, event.currentTarget.valueAsNumber) })}
         />
       </div>
-      <div className="language-options" role="radiogroup" aria-label={translate(locale, 'musicPiece')}>
-        {MUSIC_PIECES.map((piece) => (
-          <label className="language-option" key={piece}>
+      <ChoiceRow
+        label={translate(locale, 'musicPiece')}
+        name="musicPiece"
+        value={music.piece}
+        options={MUSIC_PIECES.map((piece) => ({ value: piece, label: translate(locale, PIECE_NAMES[piece]) }))}
+        onChange={(piece) => onMusicChange({ ...music, piece })}
+      />
+      <ToggleRow name="duelSong" label={translate(locale, 'duelSong')} checked={music.duelSong} onChange={(duelSong) => onMusicChange({ ...music, duelSong })} />
+      <ToggleRow name="effects" label={translate(locale, 'effects')} checked={music.effects} onChange={(effects) => onMusicChange({ ...music, effects })} />
+    </div>
+  );
+}
+
+// 一行一个设置：左边名字，右边分段按钮。底下仍是同名单选框，方向键切换、表单语义都照旧
+function ChoiceRow<T extends string>(props: { label: string; name: string; value: T; options: { value: T; label: string; lang?: string }[]; onChange: (value: T) => void }) {
+  const labelId = useId();
+  return (
+    <div className="settings-row">
+      <span id={labelId}>{props.label}</span>
+      <div className="settings-choice" role="radiogroup" aria-labelledby={labelId}>
+        {props.options.map((option) => (
+          <label key={option.value}>
             <input
               type="radio"
-              name="musicPiece"
-              value={piece}
-              checked={music.piece === piece}
-              onChange={() => onMusicChange({ ...music, piece })}
+              className="visually-hidden"
+              name={props.name}
+              value={option.value}
+              checked={props.value === option.value}
+              onChange={() => props.onChange(option.value)}
             />
-            <span>{translate(locale, PIECE_NAMES[piece])}</span>
+            <span lang={option.lang}>{option.label}</span>
           </label>
         ))}
       </div>
-      <label className="language-option">
-        <input
-          type="checkbox"
-          checked={music.duelSong}
-          onChange={(event) => onMusicChange({ ...music, duelSong: event.currentTarget.checked })}
-        />
-        <span>{translate(locale, 'duelSong')}</span>
-      </label>
-      <label className="language-option">
-        <input
-          type="checkbox"
-          name="effects"
-          checked={music.effects}
-          onChange={(event) => onMusicChange({ ...music, effects: event.currentTarget.checked })}
-        />
-        <span>{translate(locale, 'effects')}</span>
-      </label>
-    </fieldset>
+    </div>
+  );
+}
+
+// 开关行：整行可点；开关是带 role="switch" 的复选框
+function ToggleRow(props: { name?: string; label: string; checked: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <label className="settings-row">
+      <span>{props.label}</span>
+      <input type="checkbox" role="switch" className="settings-switch" name={props.name} checked={props.checked} onChange={(event) => props.onChange(event.currentTarget.checked)} />
+    </label>
   );
 }
 
 function SettingsOptions(props: SettingsProps) {
+  const shortcutsId = useId();
   return (
     <>
-      {/* Toy 版只有中文界面 */}
-      {!TOY && <fieldset className="language-settings">
-        <legend>{translate(props.locale, 'language')}</legend>
-        <div className="language-options">
-          {LANGUAGE_OPTIONS.map((option) => (
-            <label className="language-option" key={option.locale}>
-              <input
-                type="radio"
-                name="locale"
-                value={option.locale}
-                checked={props.locale === option.locale}
-                onChange={() => props.onLocaleChange(option.locale)}
-              />
-              <span lang={option.locale}>{option.label}</span>
-            </label>
-          ))}
+      {(!TOY || props.cardStyle) && (
+        <div className="settings-group">
+          {/* Toy 版只有中文界面 */}
+          {!TOY && (
+            <ChoiceRow
+              label={translate(props.locale, 'language')}
+              name="locale"
+              value={props.locale}
+              options={LANGUAGE_OPTIONS.map((option) => ({ value: option.locale, label: option.label, lang: option.locale }))}
+              onChange={props.onLocaleChange}
+            />
+          )}
+          {props.cardStyle && (
+            <ChoiceRow
+              label={translate(props.locale, 'cardStyle')}
+              name="cardStyle"
+              value={props.cardStyle}
+              options={CARD_STYLES.map((style) => ({ value: style, label: translate(props.locale, style === 'totem' ? 'cardStyleTotem' : 'cardStyleDefault') }))}
+              onChange={props.onCardStyleChange}
+            />
+          )}
         </div>
-      </fieldset>}
-      {props.cardStyle && (
-        <fieldset className="language-settings">
-          <legend>{translate(props.locale, 'cardStyle')}</legend>
-          <div className="language-options">
-            {CARD_STYLES.map((style) => (
-              <label className="language-option" key={style}>
-                <input
-                  type="radio"
-                  name="cardStyle"
-                  value={style}
-                  checked={props.cardStyle === style}
-                  onChange={() => props.onCardStyleChange(style)}
-                />
-                <span>{translate(props.locale, style === 'totem' ? 'cardStyleTotem' : 'cardStyleDefault')}</span>
-              </label>
-            ))}
-          </div>
-        </fieldset>
       )}
       <MusicOptions locale={props.locale} music={props.music} onMusicChange={props.onMusicChange} />
       {props.shortcuts !== undefined && (
-        <fieldset className="language-settings">
-          <legend>{translate(props.locale, 'keyboard')}</legend>
-          {/* 问号是框里的另一个按钮，不能放进 label：label 里不许有第二个可交互元素 */}
-          <div className="shortcut-option">
-            <label className="language-option">
-              <input type="checkbox" checked={props.shortcuts} onChange={(event) => props.onShortcutsChange(event.currentTarget.checked)} />
-              <span>{translate(props.locale, 'shortcuts')}</span>
-            </label>
+        <div className="settings-group">
+          {/* 问号紧跟名字，开关仍在行尾和别的开关对齐。label 里不许有第二个可交互元素，所以这一行的 label 只包名字，用 htmlFor 连开关 */}
+          <div className="settings-row shortcut-option">
+            <label htmlFor={shortcutsId}>{translate(props.locale, 'shortcuts')}</label>
             <button type="button" aria-label={translate(props.locale, 'shortcutsInRules')} title={translate(props.locale, 'shortcutsInRules')} onClick={props.onShowShortcuts}>
               <HelpIcon />
             </button>
+            <input id={shortcutsId} type="checkbox" role="switch" className="settings-switch" checked={props.shortcuts} onChange={(event) => props.onShortcutsChange(event.currentTarget.checked)} />
           </div>
-        </fieldset>
+        </div>
       )}
     </>
   );
@@ -339,7 +338,7 @@ export function RulesPanel({
               </select>
             )}
             <button ref={closeButtonRef} className="ghost" onClick={onClose}>
-              {translate(locale, 'closeRules')}
+              {translate(locale, 'close')}
             </button>
           </div>
         </div>
@@ -375,7 +374,7 @@ export function RulesPanel({
                 aria-labelledby={`rule-${section.id}`}
               >
                 <h3 id={`rule-${section.id}`}>{section.title}</h3>
-                <RuleSectionBody section={section} />
+                <RuleSectionBody section={section} locale={locale} />
               </section>
             </Fragment>
           ))}
@@ -408,13 +407,17 @@ function RoleReferenceList({ locale }: { locale: Locale }) {
   );
 }
 
-function RuleSectionBody({ section }: { section: RuleSection }) {
+// roleIcons 的节每条以角色名开头（rules.test.ts 保证），条目前配上和角色速查同色的图标
+function RuleSectionBody({ section, locale }: { section: RuleSection; locale: Locale }) {
   return (
     <>
       <p>{section.body}</p>
       {section.items && (
-        <ul>
-          {section.items.map((item) => <li key={item}>{item}</li>)}
+        <ul className={section.roleIcons ? 'role-items' : undefined}>
+          {section.items.map((item) => {
+            const role = section.roleIcons ? ROLES.find((r) => item.startsWith(roleName(locale, r))) : undefined;
+            return role ? <li key={item}><span className={`role--${role}`}><RoleIcon role={role} /></span><span>{item}</span></li> : <li key={item}>{item}</li>;
+          })}
         </ul>
       )}
     </>
@@ -497,7 +500,8 @@ function RuleTipDialog({ tip, locale, onClose }: { tip: RuleTip; locale: Locale;
   } else {
     const section = find(tip);
     title = section.title;
-    body = <RuleSectionBody section={section} />;
+    // 七种行动里的四种角色行动写在角色速查上，和规则中心一样先列速查
+    body = <>{section.roleReferenceBefore && <RoleReferenceList locale={locale} />}<RuleSectionBody section={section} locale={locale} /></>;
   }
 
   return (

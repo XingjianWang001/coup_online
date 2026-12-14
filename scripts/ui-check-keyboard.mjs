@@ -33,7 +33,7 @@ export default async function keyboardScenario(ui) {
 
   // on 为 null 时只读不改
   const settingsShortcuts = (on = null) => ui.evaluate(`(() => {
-    const box = [...document.querySelectorAll('.settings-panel input[type=checkbox]')].find((i) => /^(快捷键|Shortcuts)$/.test(i.closest('label').textContent.trim()));
+    const box = [...document.querySelectorAll('.settings-panel input[type=checkbox]')].find((i) => /^(快捷键|Shortcuts)$/.test(i.labels[0].textContent.trim()));
     if (box && ${on} !== null && box.checked !== ${on}) box.click();
     return box ? box.checked : null;
   })()`);
@@ -51,24 +51,26 @@ export default async function keyboardScenario(ui) {
 
   // 设置：快捷键默认关，问号直达规则中心的快捷键一节
   await openSettings();
-  await ui.evaluate(`(() => { const p = document.querySelector('.settings-panel'); p.scrollTop = p.scrollHeight; })()`);
+  await ui.evaluate(`(() => { const p = document.querySelector('.settings-body'); p.scrollTop = p.scrollHeight; })()`);
   await ui.shot('settings-keyboard');
   const initially = await settingsShortcuts();
   if (initially === null) return console.log('设置里没有快捷键（dev），只截设置那张');
   assert(initially === false, '快捷键应默认关');
-  // 问号在框里：快捷键这一框和设置里别的选项一样宽，问号整个落在框内
+  // 问号紧跟「快捷键」、落在这一行里，开关和别的开关在行尾对齐
   const fit = await ui.evaluate(`(() => {
-    const box = document.querySelector('.shortcut-option .language-option').getBoundingClientRect();
-    const other = document.querySelector('.settings-panel .language-option').getBoundingClientRect();
+    const row = document.querySelector('.shortcut-option').getBoundingClientRect();
+    const name = document.querySelector('.shortcut-option label').getBoundingClientRect();
     const help = document.querySelector('.shortcut-option button').getBoundingClientRect();
-    return { box: box.width, other: other.width, inside: help.left > box.left && help.right < box.right && help.top > box.top && help.bottom < box.bottom };
+    const right = (el) => el.getBoundingClientRect().right;
+    const [other] = [...document.querySelectorAll('.settings-switch')];
+    return { gap: help.left - name.right, aligned: Math.abs(right(document.querySelector('.shortcut-option .settings-switch')) - right(other)), inside: help.top >= row.top && help.bottom <= row.bottom };
   })()`);
-  assert(Math.abs(fit.box - fit.other) < 1 && fit.inside, `问号应在框里、框和别的选项同宽：${JSON.stringify(fit)}`);
-  // 从开关按 Tab 到问号，看焦点框
-  await ui.evaluate(`document.querySelector('.shortcut-option input').focus()`);
-  for (const type of ['rawKeyDown', 'keyUp']) await ui.cdp('Input.dispatchKeyEvent', { type, key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
-  assert(await ui.evaluate(`document.activeElement === document.querySelector('.shortcut-option button')`), 'Tab 应从开关走到问号');
+  assert(fit.gap >= 0 && fit.gap < 16 && fit.aligned < 1 && fit.inside, `问号应紧跟名字、开关和别的开关对齐：${JSON.stringify(fit)}`);
+  // 焦点顺序和画面一致：问号在前，按 Tab 走到开关；先截问号的焦点框
+  await ui.evaluate(`document.querySelector('.shortcut-option button').focus()`);
   await ui.shot('settings-help-focus');
+  for (const type of ['rawKeyDown', 'keyUp']) await ui.cdp('Input.dispatchKeyEvent', { type, key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+  assert(await ui.evaluate(`document.activeElement === document.querySelector('.shortcut-option input')`), 'Tab 应从问号走到开关');
   await ui.evaluate(`document.querySelector('.shortcut-option button').click()`);
   await ui.waitFor('.rules');
   await sleep(500);
