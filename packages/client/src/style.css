@@ -86,9 +86,13 @@
 
 html {
   color-scheme: dark;
+  /* 靠屏幕边的座位声称时，背后灵会伸出视口；不裁掉的话手机浏览器把布局视口撑宽、整页缩小一下。
+     只写在 html 上会传给视口，手机 Chrome 照样撑宽；html 占住传递，body 才真的裁自己的内容 */
+  overflow-x: clip;
 }
 
 body {
+  overflow-x: clip;
   margin: 0;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', Roboto, sans-serif;
   background:
@@ -1124,7 +1128,7 @@ input:focus-visible {
   border-style: dashed;
 }
 
-/* 出局座位只压暗座位内容，铭牌保持清晰：出局的人仍可以表态 */
+/* 出局座位只压暗牌列；昵称退成次要色、「出局」照常可读（压暗整行时只有约 2.4:1），铭牌保持清晰：出局的人仍可以表态 */
 .seat.dead {
   border-color: var(--line-2);
 }
@@ -1133,9 +1137,14 @@ input:focus-visible {
   transition: opacity 0.2s ease, filter 0.2s ease;
 }
 
-.seat.dead > :not(.nameplate) {
+.seat.dead > .cards-row {
   opacity: 0.4;
   filter: saturate(0.4);
+}
+
+.seat.dead .name {
+  color: var(--text-2);
+  transition: color 0.5s ease 0.4s;
 }
 
 /* ---------- 铭牌（表态） ----------
@@ -2739,8 +2748,8 @@ body:has(.stage-overlay[open]) .seat.winner .seat-crown { visibility: hidden; }
   aspect-ratio: 1;
 }
 
-/* 淘汰：最后一张牌先翻开（card-flip 400ms），翻完座位再慢慢暗下去 */
-.seat.dead > :not(.nameplate) {
+/* 淘汰：最后一张牌先翻开（card-flip 400ms），翻完牌列再慢慢暗下去 */
+.seat.dead > .cards-row {
   transition-duration: 0.5s;
   transition-delay: 0.4s;
 }
