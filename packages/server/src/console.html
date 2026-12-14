@@ -29,6 +29,7 @@
   button { font: inherit; padding: 2px 10px; border: 1px solid var(--line); border-radius: 4px; background: var(--card); color: var(--fg); cursor: pointer; }
   button[aria-pressed="true"] { border-color: var(--bar); color: var(--bar); }
   .daily { max-height: 360px; overflow-y: auto; }
+  .wide { overflow-x: auto; }
 </style>
 </head>
 <body>
@@ -47,6 +48,7 @@ const ROLE = { duke: '公爵', assassin: '刺客', captain: '队长', ambassador
 const PHASE = { lobby: '大厅', choosingAction: '选择行动', awaitingChallenge: '等待质疑', showdown: '对质', awaitingBlock: '等待阻挡', choosingLoss: '失去影响力', choosingExchange: '交换选牌', gameOver: '已结束' };
 const TIER = { busy: '有真人在打', waiting: '真人在大厅或赛后', idle: '没有真人在打' };
 const STRENGTH = { standard: '普通', strong: '强' };
+const SOURCE = { desktopWeb: '电脑 · 网页', desktopToy: '电脑 · Toy', mobileWeb: '手机 · 网页', mobileToy: '手机 · Toy', mobileInApp: '手机 · 微信/QQ 等内置浏览器', unknown: '未记设备（旧记录）' };
 const roles = (cards) => cards?.length ? cards.map((c) => ROLE[c.role] ?? c.role).join('、') : '—';
 const pct = (a, b) => (b ? `${((a / b) * 100).toFixed(1)}%` : '—');
 
@@ -95,7 +97,7 @@ document.getElementById('rooms').addEventListener('toggle', (e) => {
 }, true);
 
 const table = (head, rows) => `<table><tr>${head.map((h) => `<th>${h}</th>`).join('')}</tr>${rows.join('')}</table>`;
-const barRow = (label, n, max, extra) => `<tr><td>${esc(label)}</td><td class="n">${n}</td>${extra === undefined ? '' : `<td class="n">${extra}</td>`}<td><span class="bar" style="width:${max ? Math.round((n / max) * 120) : 0}px"></span></td></tr>`;
+const barRow = (label, n, max) => `<tr><td>${esc(label)}</td><td class="n">${n}</td><td><span class="bar" style="width:${max ? Math.round((n / max) * 120) : 0}px"></span></td></tr>`;
 const dist = (counts, unit) => {
   const entries = Object.entries(counts).sort((a, b) => a[0] - b[0]);
   const max = Math.max(0, ...entries.map((e) => e[1]));
@@ -109,22 +111,25 @@ async function loadStats(all) {
   try {
     const s = await (await fetch(`/api/stats${all ? '?games=all' : ''}`, { cache: 'no-store' })).json();
     const f = s.funnel;
-    const t = s.toyFunnel;
-    const steps = [['打开首页', f.home, t.home], ['建房', f.createRoom, t.createRoom], ['进房 · 加入链接', f.joinLink, t.joinLink], ['进房 · 房间码', f.joinCode, t.joinCode], ['进房 · 快速加入', f.joinQuick, t.joinQuick], ['开局', f.startGame, t.startGame], ['开教程', f.tutorial, t.tutorial]];
+    const keys = ['home', 'createRoom', 'joinLink', 'joinCode', 'joinQuick', 'startGame', 'tutorial'];
+    const labels = ['打开首页', '建房', '进房 · 加入链接', '进房 · 房间码', '进房 · 快速加入', '开局', '开教程'];
+    const steps = keys.map((k, i) => [labels[i], f[k]]);
+    const sources = Object.entries(SOURCE).filter(([k]) => s.sources[k]).map(([k, label]) => [label, s.sources[k]]);
     const w = s.winRate;
     const regionMax = Math.max(0, ...s.regions.map((r) => r[1]));
     el.innerHTML = `
       <p class="muted">牌局摘要范围：${s.since ? `${esc(s.since)} 起（北京时间）` : '全部'}</p>
       <div class="grid">
         <div><h3>每日</h3><div class="daily">${s.daily.length ? table(['日期', '开局', '打完', '独立访客'], s.daily.map((d) => `<tr><td>${esc(d.day)}</td><td class="n">${d.started}</td><td class="n">${d.finished}</td><td class="n">${d.visitors}</td></tr>`)) : '<p class="muted">还没有记录。</p>'}</div></div>
-        <div><h3>漏斗（访问次数）</h3>${table(['步骤', '次数', '其中 Toy 版', ''], steps.map(([l, n, toy]) => barRow(l, n, Math.max(...steps.map((x) => x[1])), toy)))}</div>
+        <div><h3>漏斗（访问次数）</h3>${table(['步骤', '次数', ''], steps.map(([l, n]) => barRow(l, n, Math.max(...steps.map((x) => x[1])))))}</div>
         <div><h3>胜率（只算打完的 ${w.finished} 局）</h3>${table(['', '获胜局数', '占打完的局'], [
           `<tr><td>真人</td><td class="n">${w.human}</td><td class="n">${pct(w.human, w.finished)}</td></tr>`,
           `<tr><td>电脑</td><td class="n">${w.computer}</td><td class="n">${pct(w.computer, w.finished)}</td></tr>`])}</div>
         <div><h3>每局真人数</h3>${dist(s.humans, '真人')}</div>
         <div><h3>每局电脑数</h3>${dist(s.computers, '电脑')}</div>
         <div><h3>地区（独立访客，按天计）</h3>${s.regions.length ? table(['地区', '访客', ''], s.regions.map(([r, n]) => barRow(r, n, regionMax))) : '<p class="muted">还没有访问。</p>'}</div>
-      </div>`;
+      </div>
+      <div class="wide"><h3>来源（访问次数）</h3>${sources.length ? table(['来源', ...labels], sources.map(([label, c]) => `<tr><td>${label}</td>${keys.map((k) => `<td class="n">${c[k]}</td>`).join('')}</tr>`)) : '<p class="muted">还没有访问。</p>'}</div>`;
   } catch (error) {
     el.innerHTML = `<p class="muted">统计读取失败：${esc(error.message)}</p>`;
   }

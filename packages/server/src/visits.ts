@@ -4,8 +4,9 @@ import { IP2Region } from 'ip2region/node';
 import { appendRecord, dataPath } from './data-file.ts';
 
 // 漏斗上的四种事件；进房分经加入链接和手输房间码。开教程另记一种，不在漏斗上。
-// 来自 Toy 版的带 edition；不带的是网站版，加这一项之前的记录也都是
-export type Visit = ({ event: 'home' | 'createRoom' | 'startGame' | 'tutorial' } | { event: 'joinRoom'; via: 'link' | 'code' | 'quick' }) & { edition?: 'toy' };
+// 来自 Toy 版的带 edition；不带的是网站版，加这一项之前的记录也都是。device 是按 User-Agent 分的设备类别，加这一项之前的记录没有
+export type Visit = ({ event: 'home' | 'createRoom' | 'startGame' | 'tutorial' } | { event: 'joinRoom'; via: 'link' | 'code' | 'quick' }) & { edition?: 'toy'; device?: Device };
+type Device = 'desktop' | 'mobile' | 'inapp';
 // 访问文件里的一行
 export type VisitRecord = Visit & { at: string; region: string; visitor: string };
 
@@ -14,10 +15,17 @@ export const visitsFile = (day: string) => `visits-${day}.jsonl`;
 export const VISITS_FILE = /^visits-(\d{4}-\d{2}-\d{2})\.jsonl$/;
 export const oldestVisitDay = (now: Date) => beijingDay(new Date(now.getTime() - 89 * 86_400_000));
 
-// 一条访问只有小时、事件、地区和当天的访客哈希：不写 IP，也不写昵称、房间码。写失败只打日志
+// 一条访问只有小时、事件、版本、设备类别、地区和当天的访客哈希：不写 IP，也不写昵称、房间码。写失败只打日志
 export function recordVisit(ip: string, visit: Visit, now = new Date()): Promise<void> {
   const record: VisitRecord = { at: `${beijingHour(now)}:00+08:00`, ...visit, region: regionOf(ip), visitor: visitorOf(ip, now) };
   return appendRecord(visitsFile(beijingDay(now)), record).catch((error) => console.error('visit write error', error));
+}
+
+// 只留电脑、手机、手机上 App 的内置浏览器（微信、QQ 等）三类，User-Agent 本身不写。
+// shortcut: iPad 的 Safari 默认报成 Mac，算电脑；BiliApp 这个标记没在真机上核实过，要细分平板或别的 App 时再加
+export function deviceOf(userAgent = ''): Device {
+  if (!/Mobi|Android|iPhone|iPad|iPod|HarmonyOS/i.test(userAgent)) return 'desktop';
+  return /MicroMessenger|\bQQ\/|Weibo|DingTalk|BiliApp/i.test(userAgent) ? 'inapp' : 'mobile';
 }
 
 // 北京时间（UTC+8）的日期 YYYY-MM-DD 和精确到小时的 YYYY-MM-DDTHH
