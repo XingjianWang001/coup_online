@@ -324,7 +324,7 @@ export function EntryHand({ locale }: { locale: Locale }) {
 // 相对基准倾斜 TILT_RANGE 度，光走过 TILT_REACH 个牌宽，夹在离牌边 LIGHT_MARGIN 以内。
 // 光朝转向自己的那条边走，像头顶的灯在牌面上的倒影
 export const LIGHT_REST = { x: 0.4, y: 0.36 };
-const TILT_RANGE = 15;
+const TILT_RANGE = 30;
 const TILT_REACH = 0.42;
 const LIGHT_MARGIN = 0.08;
 export interface Tilt { beta: number; gamma: number }
