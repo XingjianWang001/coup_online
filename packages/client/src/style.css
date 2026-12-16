@@ -477,6 +477,10 @@ input:focus-visible {
   --lift: -18px;
   z-index: 1;
 }
+/* 抽出来时牌面扫过一道淡光（翻牌时的那道 card-sheen），只扫一次：这张牌还能再点 */
+.entry-slot.picked .entry-card::after { animation: card-sheen 580ms ease-out 120ms; }
+/* 变成大牌（Entry.tsx 的 EntrySpotlight）期间，手里这张让出来，大牌收回落地后再显出来 */
+.entry-slot.shown { visibility: hidden; }
 /* 牌不接指针，事件全落在牌位上，读数才稳定。
    倾斜和抽出合在一条变换里：--tilt 是指针在边角时的总摆幅，平时为 0；离开后慢慢落回原位 */
 .entry-card {
@@ -629,6 +633,39 @@ input:focus-visible {
   /* 切页不伸缩、不滑动，只留新旧两页的淡入淡出 */
   ::view-transition-group(*) { animation: none; }
 }
+/* 入口的大牌：盖满屏幕，四周压暗（同浮层的遮罩），牌在正中，尽量大：手机上近九成屏宽，矮屏按高度收。
+   一直亮着：光停在左上，鼠标或设备方向推着它走。点哪里都收回；拖动不滚页面，手机拿着倾斜时不会误滑 */
+.entry-spotlight {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  touch-action: none;
+  cursor: pointer;
+}
+.entry-spotlight::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: oklch(0.1 0.012 155 / 0.72);
+  backdrop-filter: blur(4px);
+  animation: fade-in 200ms ease-out;
+  transition: opacity 300ms ease-out;
+}
+/* 反光比别处的大牌亮一档：这张牌就是拿来看反光的 */
+.entry-spotlight .big-card { --w: min(440px, 88vw, calc((100dvh - 48px) * 5 / 7)); --light: 0.2; }
+.entry-spotlight .big-card::after { --glow: 1; }
+.entry-spotlight .big-card-lit { opacity: 1; }
+/* 收回：遮罩淡去，光在飞回途中熄掉，落回手里时和别的手牌一样 */
+.entry-spotlight.closing::before { opacity: 0; }
+.entry-spotlight.closing .big-card::after { --glow: 0; }
+.entry-spotlight.closing .big-card-lit { opacity: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .entry-spotlight .big-card { animation: fade-in 160ms linear; }
+  .entry-slot.picked .entry-card::after { animation: none; }
+}
+
 /* 离开房间回到入口：点灯只在打开页面时播一次，回来时整页一起淡入，菜单不用再等一秒 */
 .app--entry-return h1,
 .app--entry-return .entry-hand,

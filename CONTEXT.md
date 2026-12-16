@@ -353,6 +353,7 @@ _Avoid_: 雨爱模式
 
 | 区域 | 主选择器 | 覆盖它的场景 |
 | --- | --- | --- |
+| 入口 | `.app--entry`（摊开的五张牌 `.entry-hand`，每张的牌位 `.entry-slot`，抽出的那张 `.entry-slot.picked`；变成大牌时盖满屏幕的 `.entry-spotlight`） | entry-big-card、card-light |
 | 房间码 | `.roomcode` | quick-join |
 | 加入链接 | `.invite` | — |
 | 房间二维码 | `.qr-tile`（打开它的按钮在 `.roomcode` 里） | — |
