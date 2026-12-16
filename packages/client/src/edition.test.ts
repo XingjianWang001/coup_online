@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { followToySafeArea, inviteLink, toyNickname, toyPicture, toyQrCode, toyShare } from './edition.ts';
+import { followToySafeArea, inviteLink, toySpace, toyNickname, toyPicture, toyQrCode, toyShare } from './edition.ts';
 import { normalizeRoomCode } from './Entry.tsx';
 
 it('加入链接：网站版是给的地址，Toy 版是 B站 上套着这个包的那个页面，都把房间码跟在 ?room= 后面', () => {
@@ -20,6 +20,15 @@ it('B站 App 里的分享给平台的是相对这个 Toy 的路径，带着房�
   expect(shared).toEqual(['index.html?room=AB12CD']);
   expect(await toyShare(sdk(false))).toBeNull();
   expect(await toyShare(undefined)).toBeNull();
+});
+
+it('制作人员的 B站 空间交给平台去跳；平台不支持或 SDK 不在时没有这个按钮', async () => {
+  const visited: unknown[] = [];
+  const sdk = (supported: boolean) => ({ isSupport: async (ability: string) => supported && ability === 'navigate', navigate: async (req: unknown) => void visited.push(req) });
+  (await toySpace(sdk(true)))?.('12345');
+  expect(visited).toEqual([{ type: 'space', id: '12345' }]);
+  expect(await toySpace(sdk(false))).toBeNull();
+  expect(await toySpace(undefined)).toBeNull();
 });
 
 it('战绩图在 B站 App 里交给平台分享、存相册，只给支持的那几样；SDK 不在或出错时一样都没有', async () => {

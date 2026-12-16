@@ -20,6 +20,8 @@ interface ToySdk {
   isSupport(ability: string): Promise<boolean>;
   getUserProfile(): Promise<{ nickname?: unknown }>;
   share(req: { path: string }): Promise<void>;
+  // 要在玩家点按的那一下里调
+  navigate(req: { type: 'space'; id: string }): Promise<void>;
   // base64 是可以直接当 img.src 的 PNG
   getQrCode(req: { path: string; size: number }): Promise<{ base64: string }>;
   // 图片可以是 data:image/png;base64,… 整串。分享上限 2 MB，存相册 5 MB
@@ -63,6 +65,16 @@ export async function followToySafeArea(sdk: Pick<ToySdk, 'isSupport' | 'onConta
 const roomPath = (roomCode: string) => `index.html?room=${roomCode}`;
 
 // B站 App 里的原生分享面板。只有 App 里支持；浏览器里、没被嵌进 B站 的页面里都是 null，大厅就只有「复制」
+// 制作人员里留了 B站 UID 的人：点名字去他的空间。Toy 里不能放链接（站外的不许，bilibili:// 也被拦），站内跳转只走平台的 navigate
+export async function toySpace(sdk: Pick<ToySdk, 'isSupport' | 'navigate'> | undefined): Promise<((uid: string) => void) | null> {
+  try {
+    if (!sdk || !(await sdk.isSupport('navigate'))) return null;
+    return (uid) => void sdk.navigate({ type: 'space', id: uid }).catch(() => {});
+  } catch {
+    return null;
+  }
+}
+
 export async function toyShare(sdk: Pick<ToySdk, 'isSupport' | 'share'> | undefined): Promise<((roomCode: string) => void) | null> {
   try {
     if (!sdk || !(await sdk.isSupport('share'))) return null;

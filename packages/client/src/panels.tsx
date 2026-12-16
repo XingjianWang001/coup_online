@@ -5,7 +5,7 @@ import { CARD_STYLES, type CardStyle } from './cardStyle.ts';
 import { LANGUAGE_OPTIONS, translate, type Locale } from './localization.ts';
 import { CoinIcon, HelpIcon, RoleIcon, SpeakerIcon } from './icons.tsx';
 import { MUSIC_PIECES, PIECE_NAMES, slideVolume, type MusicSettings } from './music.ts';
-import { SERVER, TOY } from './edition.ts';
+import { SERVER, TOY, toySpace } from './edition.ts';
 import { DecisionTimer, type Clock } from './clock.tsx';
 import type { TutorialLesson } from '@coup/shared';
 
@@ -84,8 +84,13 @@ export function CreditsPanel({ locale, onClose }: { locale: Locale; onClose: () 
 }
 
 function CreditsList({ locale }: { locale: Locale }) {
-  const [rows, setRows] = useState<{ name: string; contribution: string }[] | null>(null);
+  const [rows, setRows] = useState<{ name: string; contribution: string; space?: string }[] | null>(null);
   const [failed, setFailed] = useState(false);
+  // Toy 版：留了 B站 UID 的人，名字是去他空间的按钮（平台支持跳转时）。网站版只写名字
+  const [visit, setVisit] = useState<((uid: string) => void) | null>(null);
+  useEffect(() => {
+    if (TOY && window.parent !== window) void toySpace(window.toy).then((fn) => setVisit(() => fn));
+  }, []);
   useEffect(() => {
     const controller = new AbortController();
     async function load() {
@@ -111,8 +116,15 @@ function CreditsList({ locale }: { locale: Locale }) {
         <p>{translate(locale, 'creditsEmpty')}</p>
       ) : (
         <ul className="credits-list">
-          {rows.map(({ name, contribution }) => (
-            <li key={name}><strong>{name}</strong> · {contribution}</li>
+          {rows.map(({ name, contribution, space }) => (
+            <li key={name}>
+              <strong>
+                {space && visit
+                  ? <button className="credit-space" aria-label={translate(locale, 'creditSpace', { name })} onClick={() => visit(space)}>{name}</button>
+                  : name}
+              </strong>
+              {' · '}{contribution}
+            </li>
           ))}
         </ul>
       )}

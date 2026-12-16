@@ -17,6 +17,12 @@ it('returns only the credits for the requested site and language, with a separat
   expect(creditsFor({}, 'localhost', 'en')).toEqual([]);
 });
 
+it('passes on a Bilibili UID only when it is a string of digits', () => {
+  const row = { name: 'Example alias', contribution: 'Development' };
+  const roster = { '*': { en: [{ ...row, space: '12345' }, { ...row, space: 'https://example.com' }, { ...row, space: 12345 as unknown as string }], 'zh-CN': [] } };
+  expect(creditsFor(roster, 'localhost', 'en')).toEqual([{ ...row, space: '12345' }, row, row]);
+});
+
 it('returns the filing and card style switch for the requested site only', () => {
   const filing = { icp: 'ICP-1', police: { code: '123', label: 'Police 123' } };
   const sites = {

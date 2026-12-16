@@ -2202,6 +2202,23 @@ button.reaction-toggle {
   color: var(--text);
 }
 
+/* Toy 版里能点去 B站 空间的名字：字照旧，只多一道和音源署名的链接一样的下划线 */
+.credits-list button.credit-space {
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline var(--gold-dim);
+  text-underline-offset: 3px;
+}
+
+.credits-list button.credit-space:hover {
+  color: var(--gold);
+}
+
 /* 房间二维码：纯白底留出静区，和平台图里的白底接成一块；没出图时同一块位置放加载和失败的字，出图不跳 */
 .qr-tile {
   display: grid;

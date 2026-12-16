@@ -4,6 +4,8 @@ import { readFile } from 'node:fs/promises';
 interface Credit {
   name: string;
   contribution: string;
+  // 这个人的 B站 UID，可以不写。Toy 版里据此把名字做成去他空间的按钮
+  space?: string;
 }
 
 type Roster = Record<string, { 'zh-CN': Credit[]; en: Credit[] }>;
@@ -40,7 +42,7 @@ export function creditsFor(roster: Roster, host: string, locale: string | null):
   const rows = site?.[locale === 'zh-CN' ? 'zh-CN' : 'en'];
   if (!Array.isArray(rows)) return [];
   return rows.filter(row => typeof row?.name === 'string' && typeof row.contribution === 'string')
-    .map(({ name, contribution }) => ({ name, contribution }));
+    .map(({ name, contribution, space }) => ({ name, contribution, ...(typeof space === 'string' && /^\d+$/.test(space) && { space }) }));
 }
 
 // 备案号没有默认值：未登记的域名（含 localhost、SSH 隧道）不显示页脚
