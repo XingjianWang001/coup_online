@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { followToySafeArea, inviteLink, toyNickname, toyPicture, toyQrCode, toyShare } from './edition.ts';
+import { followToySafeArea, inviteLink, toySpace, toyNickname, toyPicture, toyQrCode, toyShare } from './edition.ts';
 import { normalizeRoomCode } from './Entry.tsx';
 
 it('加入链接：网站版是给的地址，Toy 版是 B站 上套着这个包的那个页面，都把房间码跟在 ?room= 后面', () => {
@@ -20,6 +20,15 @@ it('B站 App 里的分享给平台的是相对这个 Toy 的路径，带着房�
   expect(shared).toEqual(['index.html?room=AB12CD']);
   expect(await toyShare(sdk(false))).toBeNull();
   expect(await toyShare(undefined)).toBeNull();
+});
+
+it('制作人员的 B站 空间交给平台去跳；平台不支持或 SDK 不在时没有这个按钮', async () => {
+  const visited: unknown[] = [];
+  const sdk = (supported: boolean) => ({ isSupport: async (ability: string) => supported && ability === 'navigate', navigate: async (req: unknown) => void visited.push(req) });
+  (await toySpace(sdk(true)))?.('12345');
+  expect(visited).toEqual([{ type: 'space', id: '12345' }]);
+  expect(await toySpace(sdk(false))).toBeNull();
+  expect(await toySpace(undefined)).toBeNull();
 });
 
 it('战绩图在 B站 App 里交给平台分享、存相册，只给支持的那几样；SDK 不在或出错时一样都没有', async () => {
@@ -84,6 +93,7 @@ it('B站 App 里跟着平台给的安全区留白，平台再通知就跟着改�
       listener({ safeArea: { top: 88, right: 0, bottom: 34, left: 44 } });
       return () => {};
     },
+    getContainerState: async (): Promise<{ safeArea: Area }> => { throw new Error('unsupported'); },
   });
   await followToySafeArea(sdk(false), root);
   expect(set).toEqual({});
@@ -95,4 +105,8 @@ it('B站 App 里跟着平台给的安全区留白，平台再通知就跟着改�
   notify({ safeArea: { top: 0, right: 0, bottom: 0, left: 0 } });
   expect(set).toEqual({ '--toy-safe-top': '0px', '--toy-safe-right': '0px', '--toy-safe-bottom': '0px', '--toy-safe-left': '0px' });
   expect(flags).toEqual({ 'data-toy-app': true });
+  // 开始监听时平台没有通知：自己读到的那一次也够让开
+  await followToySafeArea({ ...sdk(true), onContainerChange: () => () => {}, getContainerState: async () => ({ safeArea: { top: 96, right: 0, bottom: 20, left: 0 } }) }, root);
+  await Promise.resolve();
+  expect(set).toEqual({ '--toy-safe-top': '96px', '--toy-safe-right': '0px', '--toy-safe-bottom': '20px', '--toy-safe-left': '0px' });
 });

@@ -228,6 +228,7 @@ const english = {
   posterSolo: 'Solo Mode',
   posterMe: 'Me',
   posterLabel: 'Victory poster: {name} wins',
+  creditSpace: '{name} on Bilibili',
   posterShare: 'Share',
   posterAlbum: 'Save to album',
   posterDownload: 'Save image',
@@ -470,6 +471,7 @@ const simplifiedChinese = {
   posterSolo: '单人模式',
   posterMe: '我',
   posterLabel: '战绩图：{name} 获胜',
+  creditSpace: '{name} 的 B站 空间',
   posterShare: '分享',
   posterAlbum: '保存到相册',
   posterDownload: '保存图片',
@@ -542,6 +544,7 @@ interface MessageValues {
   cardPostGameRevealed: { role: string };
   posterPlayers: { count: number };
   posterLabel: { name: string };
+  creditSpace: { name: string };
   timeToAct: { time: string };
   passBlockLosesCoins: { count: number };
   expandLog: { action: string };
