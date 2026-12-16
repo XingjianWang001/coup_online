@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { MessageFlows, ServerMessage } from '@coup/shared';
 import recorded from '@coup/shared/fixtures/message-flows.json';
-import { clockPlaces, closeShowdown, dropMotion, initialSession, lossCause, lossFromCoup, openStages, reduceSession, rejoinIntent, sessionReducer, type Session, type SessionAction } from './session.ts';
+import { clockPlaces, closeShowdown, dropMotion, initialSession, lossCause, lossFromCoup, openStages, reduceSession, sessionReducer, type Session, type SessionAction } from './session.ts';
 
 // 服务端真实推送的消息序列，由 server/src/message-flows.test.ts 录下（`pnpm fixtures` 重新生成）。
 // 各流程演的是什么见那里的注释
@@ -263,6 +263,7 @@ describe('决策倒计时', () => {
     expect([panel('a', 'a 开局'), panel('b', 'a 开局')]).toEqual([true, false]); // 轮到 a 选行动
     expect([panel('a', 'a 暗杀 b'), panel('b', 'a 暗杀 b'), panel('c', 'a 暗杀 b')]).toEqual([false, true, true]); // 问询窗口不等声称者
     expect([panel('b', 'b 不质疑暗杀'), panel('c', 'b 不质疑暗杀')]).toEqual([false, true]); // 已放弃的不再等
+    expect([panel('b', 'c 不质疑暗杀'), panel('c', 'c 不质疑暗杀')]).toEqual([true, false]); // 进入阻挡窗口，只等目标
     expect([panel('b', 'b 不阻挡暗杀'), panel('c', 'b 不阻挡暗杀')]).toEqual([true, false]); // b 选失去的影响力
   });
 });
@@ -380,23 +381,6 @@ describe('表态', () => {
     expect(run([{ type: 'left', reason: 'left' }], ended)).toMatchObject({ reactions: {}, latestReaction: null });
     const offline = run([say('b', 'sure')], run(received('duel', 'a', 'a 赛后断线')));
     expect(run(received('duel', 'a', 'a 赛后重连', 'a 赛后断线'), offline)).toMatchObject({ reactions: {}, latestReaction: null });
-  });
-});
-
-describe('断线重连', () => {
-  const id = { playerId: 'a', name: '张三', secret: 's' };
-  it.each([
-    ['刷新后本机有身份和房间码：回到原座位', id, 'ABC123', null, false, 'ABC123'],
-    ['本机没有身份：不自动加入', null, 'ABC123', null, false, null],
-    ['链接指定了别的房间：仅预填，不回旧房间', id, 'ABC123', 'DEF456', false, null],
-    ['链接就是本机保存的房间：回到原座位', id, 'ABC123', 'ABC123', false, 'ABC123'],
-    ['座位已被其他标签页接管：不抢回来', id, 'ABC123', null, true, null],
-  ])('%s', (_name, identity, savedRoom, linkRoom, replaced, expected) => {
-    expect(rejoinIntent(identity, savedRoom, linkRoom, replaced)?.roomCode ?? null).toBe(expected);
-  });
-
-  it('重连带上本机保存的身份', () => {
-    expect(rejoinIntent(id, 'ABC123', null, false)).toEqual({ type: 'joinRoom', roomCode: 'ABC123', name: '张三', playerId: 'a', secret: 's' });
   });
 });
 

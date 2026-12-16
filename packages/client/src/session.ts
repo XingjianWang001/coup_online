@@ -1,7 +1,6 @@
-import type { ActionType, Card, ClientIntent, GameEvent, LobbyPlayer, PublicState, Reaction, Role, ServerMessage } from '@coup/shared';
+import type { ActionType, Card, GameEvent, LobbyPlayer, PublicState, Reaction, Role, ServerMessage } from '@coup/shared';
 import type { NoticeDescriptor } from './localization.ts';
 import { awaitingMe, type LogEntry } from './narration.ts';
-import type { Identity } from './socket.ts';
 
 const LOG_LIMIT = 500;
 
@@ -321,14 +320,14 @@ export interface Stages {
 
 export function openStages(s: Session): Stages {
   const state = s.publicState;
-  const free = !s.showdown && !!state;
+  const myChoice = !s.showdown && !!state && awaitingMe(state, s.playerId);
   return {
     deal: !!s.showcase,
     showdown: !!s.showdown,
     // 被政变时等发起者座位上的背后灵收掉再开
-    loss: free && state.phase === 'choosingLoss' && state.lossPlayerId === s.playerId && !s.motions.some((m) => m.kind === 'coup'),
+    loss: myChoice && state.phase === 'choosingLoss' && !s.motions.some((m) => m.kind === 'coup'),
     // 公开状态先于手牌到达：等抽到的牌进了手牌再开，免得先闪一下旧手牌
-    exchange: free && state.phase === 'choosingExchange' && state.pending?.actorId === s.playerId && s.hand.length > (state.exchangeKeepCount ?? 0),
+    exchange: myChoice && state.phase === 'choosingExchange' && s.hand.length > (state.exchangeKeepCount ?? 0),
   };
 }
 
@@ -363,26 +362,15 @@ export const lessonInStage = (stages: Stages) => stages.deal || stages.showdown 
 // 开着时只在等自己作决定时显示：等别人的那一段和自己无关
 export function clockPlaces(s: Session, stages = openStages(s)): Stages & { controls: boolean; panel: boolean } {
   const state = s.publicState;
-  const myMove = !!state && (
-    (state.phase === 'choosingAction' && state.currentPlayerId === s.playerId) ||
-    (state.phase === 'choosingExchange' && state.pending?.actorId === s.playerId)
-  );
+  const mine = !!state && awaitingMe(state, s.playerId);
   return {
-    deal: stages.deal && myMove,
+    deal: stages.deal && mine && (state.phase === 'choosingAction' || state.phase === 'choosingExchange'),
     showdown: stages.showdown && state?.phase === 'showdown',
     loss: stages.loss,
     exchange: stages.exchange,
     controls: !stages.deal && !stages.showdown,
-    panel: !!state && !!s.playerId && awaitingMe(state, s.playerId),
+    panel: mine,
   };
-}
-
-// socket 每次（重新）连上时：凭本机保存的身份自动回到保存的房间；不该自动加入时返回 null
-export function rejoinIntent(identity: Identity | null, savedRoom: string | null, linkRoom: string | null, replaced: boolean): Extract<ClientIntent, { type: 'joinRoom' }> | null {
-  if (!identity || !savedRoom) return null;
-  if (replaced) return null; // 座位已被其他标签页接管：共用的本机身份属于那个标签页，自动加入会把它踢下线
-  if (linkRoom && linkRoom !== savedRoom) return null; // 链接指定了别的房间：仅预填，不自动重连旧房间
-  return { type: 'joinRoom', roomCode: savedRoom, name: identity.name, playerId: identity.playerId, secret: identity.secret };
 }
 
 // 自己是被质疑者时：翻牌前跟上最新手牌（对质中刷新重连时，手牌在公开状态之后才到）；揭晓后记下原牌位换来的新牌

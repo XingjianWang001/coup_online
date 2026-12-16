@@ -55,7 +55,9 @@ function record(hands: Role[][], steps: [string, (t: Driver) => void][]): Step[]
     join(who) {
       const socketId = `${who}${++connectionCount}`;
       const known = players.get(who);
-      const p = room.addPlayer(NAMES[who], socketId, known && { id: known.id, secret: known.secret });
+      const result = room.joinPlayer(NAMES[who], socketId, known);
+      if (result.kind === 'kicked') throw new Error(`${who} 已被房主移出`);
+      const p = result.player;
       players.set(who, p);
       connections.set(socketId, { who, rooms: new Set([room.code]) });
       pushJoined(io, room, p, false);

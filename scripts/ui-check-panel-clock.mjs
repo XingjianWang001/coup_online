@@ -15,6 +15,10 @@ export default async function panelClockScenario(ui) {
   const host = ui.bot();
   host.intent({ type: 'createRoom', name: 'Bot' });
   const { roomCode } = await host.next('joined');
+  // 第三人不回应，让真人放弃后仍处于同一个问询窗口。
+  const other = ui.bot();
+  other.intent({ type: 'joinRoom', roomCode, name: 'Other' });
+  await other.next('joined');
   await ui.joinAs('Me', roomCode);
   host.intent({ type: 'startGame' });
   await ui.waitFor('.showcase');
@@ -27,7 +31,7 @@ export default async function panelClockScenario(ui) {
   await ui.click('^(关闭|Close)', '.rules');
 
   host.intent({ type: 'chooseAction', action: 'tax' });
-  await ui.waitFor('.controls [role="timer"]');
+  await ui.waitFor('.controls #challenge-heading [role="timer"]');
   await ui.click('^(规则|Rules)$', '.header');
   await ui.waitFor('.rules .panel-heading [role="timer"]');
   const first = await timer('.rules');
@@ -43,4 +47,10 @@ export default async function panelClockScenario(ui) {
   check(/^\d+s$/.test(await timer('.settings-panel')), '设置的标题行里也有倒计时');
   await sleep(600);
   await ui.shot('panel-clock-settings');
+  await ui.click('^(关闭|Close)', '.settings-panel');
+  await ui.click('^(不质疑|Do not challenge)$', '.controls');
+  await ui.waitFor('.controls .waiting [role="timer"]');
+  await ui.click('^(规则|Rules)$', '.header');
+  await ui.waitFor('.rules');
+  check(host.state.pub.phase === 'awaitingChallenge' && (await timer('.rules')) === null, '自己已放弃，控制区等别人质疑，规则中心不再显示倒计时');
 }

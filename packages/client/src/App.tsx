@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { COUP_GHOST_MS, parseServerError, TUTORIAL_STEPS, VERSION_MISMATCH, type ActionType, type ServerError, type TutorialLesson } from '@coup/shared';
-import { clearIdentity, clearRoomCode, connect, forgetStaleRoomCode, loadIdentity, loadRoomCode, onMessage, saveIdentity, saveRoomCode, send, type ClientIntent, type ServerMessage } from './socket.ts';
+import { clearIdentity, clearRoomCode, connect, forgetStaleRoomCode, loadIdentity, loadRoomCode, onMessage, saveIdentity, saveRoomCode, send, type ServerMessage } from './socket.ts';
 import { awaitingMe, estimateServerOffset, nameOf } from './narration.ts';
 import { scheduleAutoDismiss, TRANSIENT_MS } from './transient.ts';
-import { clockPlaces, initialSession, lessonInStage, lossCause, lossFromCoup, noticeHeld, openStages, rejoinIntent, sessionReducer } from './session.ts';
+import { clockPlaces, initialSession, lessonInStage, lossCause, lossFromCoup, noticeHeld, openStages, sessionReducer } from './session.ts';
+import { createEntryRequests, rejoinIntent } from './entryRequests.ts';
 import { loadCardStyle, persistCardStyle, preloadCardStyle, type CardStyle } from './cardStyle.ts';
 import { hasKeyboard, loadShortcuts, persistShortcuts } from './shortcuts.ts';
 import { createMusic, finalDuel, loadMusicSettings, musicStateFor, persistMusicSettings, PIECE_NAMES, type MusicPiece, type MusicSettings } from './music.ts';
@@ -36,11 +37,6 @@ interface TransientErrorState {
   error: ServerError | { notice: 'leftRoomNotice' | 'leftGameNotice' | 'replacedRoomNotice' | 'kickedRoomNotice' | 'refreshNotice' | 'updatingNotice' | 'restoreFailedNotice' | 'retryEntryNotice' };
 }
 
-interface PendingEntry {
-  intent: ClientIntent | null;
-  sent: boolean;
-}
-
 // 曲目的加载提示（CONTEXT.md「提示条」）：加载中的那条留到曲目响起；加载失败的那条是红色的，到点自己收起
 interface MusicNoticeState {
   id: number;
@@ -68,6 +64,7 @@ const OUTDATED: TransientErrorState = { id: -1, error: { notice: TOY ? 'updating
 let pendingLinkRoom = LINK_ROOM;
 // 座位被其他标签页接管后，本标签页断线重连不再自动加入，直到用户在这里重新进房。
 let replaced = false;
+const savedRejoin = () => rejoinIntent(loadIdentity(), loadRoomCode(), pendingLinkRoom, replaced);
 // Toy 版嵌在 B站 的页面里时（没被嵌进去就不问 SDK：它要等 10 秒握手超时才报错），跟着平台让开状态栏和胶囊按钮，只挂一次，和页面同寿；
 // 能不能取昵称也在这时问好，见 toyNickname
 const IN_TOY = TOY && window.parent !== window;
@@ -183,23 +180,22 @@ export function App() {
   const [rulesSection, setRulesSection] = useState<string | undefined>(undefined);
   const [showSettings, setShowSettings] = useState(false);
   const [showCredits, setShowCredits] = useState(false);
-  // 进房请求（创建、加入、单人、教程）同一时间只有一条：从点下到服务器回复（joined 或 error）都占着，期间入口按钮停用。
-  // intent 还没有：在等 tableName；有但 sent 为 false：断线时点下的，连上后补发，但让位于自动回原房间（socket.ts 的 send）
-  const pendingEntry = useRef<PendingEntry | null>(null);
-  const [entryBusy, setEntryBusy] = useState(false);
-  // 自动回原房间进行中（页面打开时本地有房间可回，或重连后已发出重新加入），到服务器回复为止：入口不接新的进房请求
-  const [restoring, setRestoring] = useState(() => !!rejoinIntent(loadIdentity(), loadRoomCode(), pendingLinkRoom, replaced));
-  const restoringRef = useRef(restoring);
-  restoringRef.current = restoring;
+  const [entryBusy, setEntryBusy] = useState(() => !!savedRejoin());
+  const [entry] = useState(() => createEntryRequests(entryBusy, (intent) => {
+    if (IN_TOY && (intent.type === 'joinRoom' || intent.type === 'createRoom' || intent.type === 'quickJoin')) {
+      setName(intent.name);
+      nameRef.current = intent.name;
+    }
+    return send(socket, intent);
+  }, (busy) => {
+    setEntryBusy(busy);
+    if (busy) setError(null);
+  }));
   const [entryView, setEntryView] = useState<EntryView>(pendingLinkRoom ? 'multiplayer' : 'menu');
-  const settleEntry = () => {
-    pendingEntry.current = null;
-    setEntryBusy(false);
-  };
   // 入口几页之间切换：表单换成新的一页、高度和下面的备案一起滑到位，不硬跳。
   // 不支持视图过渡的浏览器直接换页
   const switchEntryView = (view: EntryView) => {
-    if (pendingEntry.current && !pendingEntry.current.sent) settleEntry(); // 离开这一页，还没发出的进房请求作废（Back 取消）
+    entry.cancel();
     if (!document.startViewTransition) return setEntryView(view);
     document.startViewTransition(() => flushSync(() => setEntryView(view)));
   };
@@ -318,8 +314,7 @@ export function App() {
       switch (msg.type) {
         case 'joined':
           setError(null);
-          settleEntry();
-          setRestoring(false);
+          entry.finish();
           setJoinCount((n) => n + 1);
           setIdentity({ playerId: msg.playerId, name: nameRef.current, secret: msg.secret });
           saveIdentity({ playerId: msg.playerId, name: nameRef.current, secret: msg.secret });
@@ -337,13 +332,9 @@ export function App() {
           setError(null);
           break;
         case 'error': {
-          const sent = pendingEntry.current?.sent ? pendingEntry.current.intent : null;
-          const attempt = sent?.type === 'joinRoom' ? sent.roomCode : null;
-          const wasRestoring = restoringRef.current;
-          settleEntry();
-          setRestoring(false);
+          const { roomCode: attempt, restoring } = entry.finish();
           if (msg.code === 'roomNotFound' && attempt) setMissingRoom(attempt);
-          else if (wasRestoring && !msg.inRoom) showError({ notice: 'restoreFailedNotice' });
+          else if (restoring && !msg.inRoom) showError({ notice: 'restoreFailedNotice' });
           else showError(parseServerError(msg));
           if (msg.code === 'roomNotFound') clearRoomCode();
           if (!msg.inRoom) setConfirmLeave(false);
@@ -353,8 +344,7 @@ export function App() {
           setError(null);
           break;
         case 'left':
-          settleEntry();
-          setRestoring(false);
+          entry.finish();
           showError({ notice: msg.reason === 'replaced' ? 'replacedRoomNotice' : msg.reason === 'kicked' ? 'kickedRoomNotice' : soloRef.current ? 'leftGameNotice' : 'leftRoomNotice' });
           // 离开房间后回到进房前的那一页：单人模式回菜单，多人模式回创建/加入表单
           if (soloRef.current) setEntryView('menu');
@@ -370,7 +360,7 @@ export function App() {
       }
     });
     return off;
-  }, [socket]);
+  }, [socket, entry]);
 
   // 还在房间里时页面被收起、刷新或关掉，记下这一刻：下次打开页面时房间码从这里算过期（forgetStaleRoomCode）。
   // 进房（含重连回来）时 saveRoomCode 也记一次，所以长局里刷新不会丢座位
@@ -397,32 +387,14 @@ export function App() {
       offlineTimer = setTimeout(() => setOffline(true), OFFLINE_NOTICE_MS);
     };
     const onLinkLost = () => {
-      // 已发出的进房请求，回复可能随断线丢了：不重放（可能已经建好房间），让玩家重新选
-      if (pendingEntry.current?.sent) {
-        settleEntry();
-        showError({ notice: 'retryEntryNotice' });
-      }
+      if (entry.disconnect()) showError({ notice: 'retryEntryNotice' });
       setLive(false);
       onDisconnect();
     };
     const onConnect = () => {
       clearTimeout(offlineTimer);
       setOffline(false);
-      // 自动回原房间优先；断线时点下的进房意图只在没有房间可回时才补发，回去后不重放
-      const pending = pendingEntry.current;
-      const rejoin = rejoinIntent(loadIdentity(), loadRoomCode(), pendingLinkRoom, replaced);
-      if (rejoin) {
-        if (pending) settleEntry();
-        setRestoring(true);
-        send(socket, rejoin);
-      } else {
-        setRestoring(false);
-        // 还没拿到 tableName 的（intent 为空）等它自己发
-        if (pending?.intent && !pending.sent) {
-          pending.sent = true;
-          send(socket, pending.intent);
-        }
-      }
+      entry.connect(savedRejoin());
     };
     const onConnectError = (error: Error) => {
       if (error.message === VERSION_MISMATCH) setOutdated(true);
@@ -431,14 +403,15 @@ export function App() {
     socket.on('disconnect', onLinkLost);
     socket.on('connect_error', onConnectError);
     // 页面刚打开时还没连上，也从这里起算
-    if (!socket.connected) onDisconnect();
+    if (socket.connected) onConnect();
+    else onDisconnect();
     return () => {
       clearTimeout(offlineTimer);
       socket.off('connect', onConnect);
       socket.off('disconnect', onLinkLost);
       socket.off('connect_error', onConnectError);
     };
-  }, [socket]);
+  }, [socket, entry]);
 
   useAutoDismiss(error, setError);
   // 提示条、表态的计时器只负责到点派发；该不该生效（舞台压着、一条滑走后才放下一条、是不是还是这一条）由会话 reducer 判断
@@ -507,41 +480,23 @@ export function App() {
 
   // 上桌用的名字。Toy 版（ADR 0019）在这时取 B站 昵称，取不到就用系统给的那个；之后重连、再进房都沿用
   async function tableName(): Promise<string> {
-    const taken = (IN_TOY && (await toyNickname(window.toy, TOY_PROFILE))) || name;
-    setName(taken);
-    nameRef.current = taken; // joined 回来时按它存身份，等不到下一次渲染
-    return taken;
+    return (IN_TOY && (await toyNickname(window.toy, TOY_PROFILE))) || name;
   }
 
-  // 进房请求：同一时间只收一条（含等 tableName 的那一刻、等回复的那段）；连着就发，断线就记下等连上
-  async function sendEntry(build: () => ClientIntent | Promise<ClientIntent>) {
-    if (pendingEntry.current || restoringRef.current) return;
-    const pending: PendingEntry = { intent: null, sent: false };
-    pendingEntry.current = pending;
-    setEntryBusy(true);
-    setError(null);
-    const intent = await build();
-    if (pendingEntry.current !== pending) return; // 等名字的时候 Back 了，或自动回房抢先了
-    pending.intent = intent;
-    if (!socket.connected) return;
-    pending.sent = true;
-    send(socket, intent);
-  }
-
-  const createRoom = () => sendEntry(async () => ({ type: 'createRoom', name: await tableName() }));
-  const quickJoin = () => sendEntry(async () => ({ type: 'quickJoin', name: await tableName() }));
+  const createRoom = () => entry.submit(async () => ({ type: 'createRoom', name: await tableName() }));
+  const quickJoin = () => entry.submit(async () => ({ type: 'quickJoin', name: await tableName() }));
 
   // 单人模式的名字按开局时的界面语言取，之后换语言不改（CONTEXT.md「单人模式」）
   function startSolo(choice: SoloChoice) {
     saveSoloChoice(browserStorage(), choice);
-    void sendEntry(() => ({ type: 'startSolo', name: translate(locale, 'soloName'), ...choice }));
+    void entry.submit(() => ({ type: 'startSolo', name: translate(locale, 'soloName'), ...choice }));
   }
 
   function startTutorial(lesson: TutorialLesson) {
     setShowRules(false);
     setShowTutorialIntro(false);
     setReadTipStep(null);
-    void sendEntry(() => ({ type: 'startTutorial', lesson }));
+    void entry.submit(() => ({ type: 'startTutorial', lesson }));
   }
 
   function continueTutorial() {
@@ -559,7 +514,7 @@ export function App() {
   const joinRoom = () => {
     setMissingRoom(null);
     const code = roomCode.trim();
-    return sendEntry(async () => ({
+    return entry.submit(async () => ({
       type: 'joinRoom',
       roomCode: code,
       name: await tableName(),
@@ -817,7 +772,7 @@ export function App() {
                 locale={locale}
                 invite={pendingLinkRoom}
                 roomError={missingRoom !== null && missingRoom === roomCode}
-                busy={entryBusy || restoring}
+                busy={entryBusy}
                 onBack={() => switchEntryView('menu')}
               />
             )}

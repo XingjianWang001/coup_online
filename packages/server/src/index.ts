@@ -301,24 +301,23 @@ function handleIntent(socket: Socket, raw: ClientIntent): void {
       const room = rooms.get(raw.roomCode.toUpperCase());
       if (!room) throw new ClientError({ code: 'roomNotFound' });
       const reconnect = raw.playerId && raw.secret ? { id: raw.playerId, secret: raw.secret } : undefined;
-      // 离线时被房主移出的人，页面重连时还带着旧座位的身份：告诉他被移出了，不当作新玩家再坐回来
-      if (reconnect && room.wasKicked(reconnect)) {
+      const result = room.joinPlayer(raw.name, socket.id, reconnect);
+      if (result.kind === 'kicked') {
         sendKicked(socket, room.code);
         break;
       }
-      const p = room.addPlayer(raw.name, socket.id, reconnect);
-      for (const previousId of io.sockets.adapter.rooms.get(room.code) ?? []) {
-        const previous = io.sockets.sockets.get(previousId);
-        if (previous && previous.data.playerId === p.id && previous.id !== socket.id) {
+      if (result.kind === 'returning') {
+        const previous = io.sockets.sockets.get(result.previousSocketId);
+        if (previous && previous.id !== socket.id && previous.data.roomCode === room.code && previous.data.playerId === result.player.id) {
           previous.leave(room.code);
           previous.data.roomCode = undefined;
           previous.data.playerId = undefined;
           previous.emit('left', { reason: 'replaced' });
         }
       }
-      emitJoined(socket, room, p);
+      emitJoined(socket, room, result.player);
       // 回到自己原来的座位（断线重连、刷新）不算又进了一次房
-      if (p.id !== raw.playerId) visit(socket.handshake, { event: 'joinRoom', via: raw.via ?? 'code' });
+      if (result.kind === 'new') visit(socket.handshake, { event: 'joinRoom', via: raw.via ?? 'code' });
       break;
     }
     case 'startTunnel': {
