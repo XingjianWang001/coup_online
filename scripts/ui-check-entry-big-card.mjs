@@ -1,4 +1,4 @@
-// ui-check 场景：入口的大牌（#194）。点一张牌把它抽出来，再点一下它飞到屏幕中间变成大牌，一直亮着、光停在左上；
+// ui-check 场景：入口的大牌（#194）。点一张牌把它抽出来，牌面扫过一道光；再点一下它飞到屏幕中间变成大牌，一直亮着、光停在左上；
 // 派发设备方向事件，光跟着走（减少动态时不动）；点一下收回，五张牌回到摊开的样子，哪张都不抽出。
 // 截图用 ui.frames 定格飞出去的中间帧。
 // 用法：pnpm ui-check scripts/ui-check-entry-big-card.mjs [截图目录]；手机加 MOBILE=1 W=390 H=844，减少动态加 REDUCED=1
@@ -25,6 +25,8 @@ export default async function entryBigCardScenario(ui) {
   await sleep(300);
   assert(await has('.entry-slot.picked'), '点一下没有把牌抽出来');
   assert(!(await has('.entry-spotlight')), '点一下就变成了大牌');
+  const sheen = await ui.evaluate(`getComputedStyle(${slot}.querySelector('.entry-card'), '::after').animationName`);
+  assert(sheen === (REDUCED ? 'none' : 'card-sheen'), `抽出来时牌面该扫过一道光（减少动态时不扫），实际 ${sheen}`);
   await ui.shot('entry-picked');
 
   // 再点一下：同一段脚本里点击并暂停，飞出去的中间帧才定得住
