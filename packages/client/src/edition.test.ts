@@ -84,6 +84,7 @@ it('B站 App 里跟着平台给的安全区留白，平台再通知就跟着改�
       listener({ safeArea: { top: 88, right: 0, bottom: 34, left: 44 } });
       return () => {};
     },
+    getContainerState: async (): Promise<{ safeArea: Area }> => { throw new Error('unsupported'); },
   });
   await followToySafeArea(sdk(false), root);
   expect(set).toEqual({});
@@ -95,4 +96,8 @@ it('B站 App 里跟着平台给的安全区留白，平台再通知就跟着改�
   notify({ safeArea: { top: 0, right: 0, bottom: 0, left: 0 } });
   expect(set).toEqual({ '--toy-safe-top': '0px', '--toy-safe-right': '0px', '--toy-safe-bottom': '0px', '--toy-safe-left': '0px' });
   expect(flags).toEqual({ 'data-toy-app': true });
+  // 开始监听时平台没有通知：自己读到的那一次也够让开
+  await followToySafeArea({ ...sdk(true), onContainerChange: () => () => {}, getContainerState: async () => ({ safeArea: { top: 96, right: 0, bottom: 20, left: 0 } }) }, root);
+  await Promise.resolve();
+  expect(set).toEqual({ '--toy-safe-top': '96px', '--toy-safe-right': '0px', '--toy-safe-bottom': '20px', '--toy-safe-left': '0px' });
 });

@@ -26,7 +26,11 @@ interface ToySdk {
   sharePicture(req: { base64Data: string }): Promise<void>;
   saveImageToAlbum(req: { base64Data: string; hintMsg?: string }): Promise<{ localPath: string }>;
   // 一挂上就先收到一次当前状态，之后变了才再收到
-  onContainerChange(listener: (state: { safeArea: Record<(typeof SIDES)[number], number> }) => void): () => void;
+  onContainerChange(listener: (state: ToyContainerState) => void): () => void;
+  getContainerState(): Promise<ToyContainerState>;
+}
+interface ToyContainerState {
+  safeArea: Record<(typeof SIDES)[number], number>;
 }
 const SIDES = ['top', 'right', 'bottom', 'left'] as const;
 declare global {
@@ -38,15 +42,18 @@ declare global {
 // B站 App 里 Toy 铺满全屏，状态栏、右上角的胶囊按钮和底部的条压在页面上。四边各要让开多少听平台的（胶囊已经算在 top 里），
 // 写成 style.css 里的 --toy-safe-*；旋转、切沉浸时平台会再通知。平台说 App 里不要拿 env(safe-area-inset-*) 估，
 // 所以同时标上 data-toy-app，样式据此把 env 那一份归零。只有 App 里支持，别处什么都不做
-export async function followToySafeArea(sdk: Pick<ToySdk, 'isSupport' | 'onContainerChange'> | undefined, root: Pick<HTMLElement, 'style' | 'toggleAttribute'> = document.documentElement): Promise<void> {
+export async function followToySafeArea(sdk: Pick<ToySdk, 'isSupport' | 'onContainerChange' | 'getContainerState'> | undefined, root: Pick<HTMLElement, 'style' | 'toggleAttribute'> = document.documentElement): Promise<void> {
+  const apply = ({ safeArea }: ToyContainerState) => {
+    root.toggleAttribute('data-toy-app', true);
+    for (const side of SIDES) {
+      if (Number.isFinite(safeArea?.[side])) root.style.setProperty(`--toy-safe-${side}`, `${Math.max(0, safeArea[side])}px`);
+    }
+  };
   try {
     if (!sdk || !(await sdk.isSupport('onContainerChange'))) return;
-    sdk.onContainerChange(({ safeArea }) => {
-      root.toggleAttribute('data-toy-app', true);
-      for (const side of SIDES) {
-        if (Number.isFinite(safeArea?.[side])) root.style.setProperty(`--toy-safe-${side}`, `${Math.max(0, safeArea[side])}px`);
-      }
-    });
+    sdk.onContainerChange(apply);
+    // 平台的安全区示例还会自己读一次当前状态：开始监听时的那一次通知没到，页头也不会被胶囊压住
+    void sdk.getContainerState().then(apply, () => {});
   } catch {
     // 让不开就照普通页面排
   }
