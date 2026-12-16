@@ -131,9 +131,14 @@ export function followPointer(e: PointerEvent<HTMLElement>) {
   const el = e.currentTarget;
   const { offsetX, offsetY } = e.nativeEvent;
   const clamp = (v: number) => Math.min(1, Math.max(0, v));
-  el.style.setProperty('--px', String(clamp(offsetX / el.clientWidth)));
-  el.style.setProperty('--py', String(clamp(offsetY / el.clientHeight)));
-  aimLight(el, [offsetX, offsetY, el.clientWidth * 0.45], 150);
+  shineAt(el, clamp(offsetX / el.clientWidth), clamp(offsetY / el.clientHeight));
+}
+
+// 把光团和线条的点光源移到牌面上的 (x, y)（0–1）。指针和入口大牌的设备方向都走这里
+export function shineAt(el: HTMLElement, x: number, y: number) {
+  el.style.setProperty('--px', String(x));
+  el.style.setProperty('--py', String(y));
+  aimLight(el, [x * el.clientWidth, y * el.clientHeight, el.clientWidth * 0.45], 150);
 }
 
 // 指针离开：光团在原地淡出（CSS），线条的灯回到顶灯的位置

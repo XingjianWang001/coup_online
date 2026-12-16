@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { isValidNickname, MAX_PLAYERS, parseClientIntent, STRENGTHS, type Role, type Strength } from '@coup/shared';
-import { BigCard, followPointer, leavePointer } from './icons.tsx';
+import { BigCard, followPointer, leavePointer, shineAt } from './icons.tsx';
+import { animate, EASE_OUT, prefersReducedMotion } from './motion.ts';
 import { translate, type Locale } from './localization.ts';
 import { TOY } from './edition.ts';
 
@@ -297,22 +299,126 @@ const HAND: Role[] = ['duke', 'assassin', 'captain', 'ambassador', 'contessa'];
 // 指针悬在哪张牌上，那张就在原来的层次上朝指针压下去，被别的牌挡着也照样倾斜，高光跟着指针走（见 style.css 的 .entry-slot）。
 // 读数取自牌位：牌位只摊扇形、不倾斜，倾斜不会反过来干扰读数。离开后摆幅归零，读数留着也不碍事，高光就在原地淡出，外框的灯回到顶灯
 export function EntryHand({ locale }: { locale: Locale }) {
-  // 单击把一张牌抽出来放到最上层；再点它放回去，点别的牌就换那张
+  // 单击把一张牌抽出来放到最上层；再点它变成大牌，点别的牌就换那张。大牌收回后牌落回手里，哪张都不抽出
   const [picked, setPicked] = useState<Role | null>(null);
+  const [shown, setShown] = useState<Shown | null>(null);
   return (
     <div className="entry-hand" aria-hidden="true">
       {HAND.map((role) => (
         <span
           key={role}
-          className={role === picked ? 'entry-slot picked' : 'entry-slot'}
+          className={`entry-slot${role === picked ? ' picked' : ''}${role === shown?.role ? ' shown' : ''}`}
           onPointerMove={followPointer}
           onPointerLeave={leavePointer}
-          onClick={() => setPicked(role === picked ? null : role)}
+          onClick={(e) => (role === picked ? setShown({ role, slot: e.currentTarget, motion: askForMotion() }) : setPicked(role))}
         >
           <BigCard role={role} locale={locale} className="entry-card" />
         </span>
       ))}
+      {shown && <EntrySpotlight {...shown} locale={locale} onClosed={() => { setShown(null); setPicked(null); }} />}
     </div>
+  );
+}
+
+// 入口大牌的反光跟着设备方向走：打开那一刻的姿势是基准，光停在 LIGHT_REST（左上来光，没有传感器时也停在这）；
+// 相对基准倾斜 TILT_RANGE 度，光走过 TILT_REACH 个牌宽，夹在离牌边 LIGHT_MARGIN 以内。
+// 光朝转向自己的那条边走，像头顶的灯在牌面上的倒影
+export const LIGHT_REST = { x: 0.4, y: 0.36 };
+const TILT_RANGE = 25;
+const TILT_REACH = 0.42;
+const LIGHT_MARGIN = 0.08;
+export interface Tilt { beta: number; gamma: number }
+
+// beta 绕设备的横轴（顶边抬起为正），gamma 绕设备的竖轴（右边沉下为正），都是设备自己的坐标；
+// angle（screen.orientation.angle）是画面相对设备转了多少，横屏时画面的左右是设备的上下。
+// shortcut: 设备竖到接近垂直时 gamma 会翻转，那一段光会跳；要平滑得换成四元数，等真机上有人觉得别扭再换
+export function lightFromTilt(base: Tilt, now: Tilt, angle: number): { x: number; y: number } {
+  const wrap = (d: number) => ((d + 540) % 360) - 180;
+  const beta = wrap(now.beta - base.beta);
+  const gamma = now.gamma - base.gamma;
+  // away：画面右边沉下、离开自己为正；toward：画面上边转向自己为正
+  const [away, toward] = ({ 90: [beta, -gamma], 180: [-gamma, -beta], 270: [-beta, gamma] } as Record<number, number[]>)[((angle % 360) + 360) % 360] ?? [gamma, beta];
+  const at = (rest: number, d: number) => Math.min(1 - LIGHT_MARGIN, Math.max(LIGHT_MARGIN, rest - (d / TILT_RANGE) * TILT_REACH));
+  return { x: at(LIGHT_REST.x, away), y: at(LIGHT_REST.y, toward) };
+}
+
+// iOS 要在一次点按里申请读设备方向（只问一次，系统记住答复），别的浏览器没有这一步。
+// 拒绝、不支持、在没放行传感器的 iframe 里都收不到事件，等同于不跟随：光停在 LIGHT_REST，不提示
+function askForMotion(): Promise<boolean> {
+  if (prefersReducedMotion()) return Promise.resolve(false);
+  const orientation = window.DeviceOrientationEvent as unknown as { requestPermission?: () => Promise<string> } | undefined;
+  return orientation?.requestPermission ? orientation.requestPermission().then((answer) => answer === 'granted', () => false) : Promise.resolve(true);
+}
+
+type Shown = { role: Role; slot: HTMLElement; motion: Promise<boolean> };
+
+// 大牌：从手里那张牌的位置、角度和大小飞到屏幕中间，四周压暗；点哪里都收回，原路飞回那张牌上。
+// 挂在 body 上：入口页的祖先有动画和 view-transition，fixed 定位不能认它们当容器
+function EntrySpotlight({ role, slot, motion, locale, onClosed }: Shown & { locale: Locale; onClosed: () => void }) {
+  const layer = useRef<HTMLDivElement>(null);
+  const closing = useRef(false);
+  const card = () => layer.current!.querySelector<HTMLElement>('.big-card')!;
+  // 让大牌叠在手里那张牌上的变换：中心对中心、转到牌位的角度（开场摊牌时读当时的角度）、缩到手牌的宽度
+  const onSlot = () => {
+    const small = slot.querySelector<HTMLElement>('.entry-card')!;
+    const from = small.getBoundingClientRect();
+    const to = layer.current!.getBoundingClientRect();
+    const dx = from.left + from.width / 2 - (to.left + to.width / 2);
+    const dy = from.top + from.height / 2 - (to.top + to.height / 2);
+    const turn = parseFloat(getComputedStyle(slot).rotate) || 0;
+    return `translate(${dx}px, ${dy}px) rotate(${turn}deg) scale(${small.offsetWidth / card().offsetWidth})`;
+  };
+
+  useLayoutEffect(() => {
+    shineAt(card(), LIGHT_REST.x, LIGHT_REST.y);
+    if (!prefersReducedMotion()) animate(card(), [{ transform: onSlot() }, { transform: 'none' }], { duration: 460, easing: EASE_OUT });
+  }, []);
+
+  // 设备方向一帧最多处理一次；转屏后换基准。页面在后台时浏览器本来就不发这个事件
+  useEffect(() => {
+    type Pose = Tilt & { angle: number };
+    let base: Pose | null = null;
+    let latest: Pose;
+    let frame = 0;
+    let open = true;
+    const follow = () => {
+      frame = 0;
+      if (base?.angle !== latest.angle) base = latest;
+      const { x, y } = lightFromTilt(base, latest, latest.angle);
+      shineAt(card(), x, y);
+    };
+    const onTilt = (e: DeviceOrientationEvent) => {
+      if (e.beta === null || e.gamma === null) return;
+      latest = { beta: e.beta, gamma: e.gamma, angle: screen.orientation?.angle ?? 0 };
+      frame ||= requestAnimationFrame(follow);
+    };
+    motion.then((follow) => open && follow && addEventListener('deviceorientation', onTilt));
+    return () => {
+      open = false;
+      removeEventListener('deviceorientation', onTilt);
+      cancelAnimationFrame(frame);
+    };
+  }, [motion]);
+
+  // 打开的动画还没播完就点：从此刻的样子飞回去
+  const close = () => {
+    if (closing.current) return;
+    closing.current = true;
+    layer.current!.classList.add('closing');
+    const el = card();
+    const now = getComputedStyle(el).transform;
+    el.getAnimations().forEach((a) => a.cancel());
+    const back = prefersReducedMotion()
+      ? animate(el, [{ opacity: 0 }], { duration: 200 })
+      : animate(el, [{ transform: now }, { transform: onSlot() }], { duration: 340, easing: 'cubic-bezier(0.45, 0, 0.55, 1)' });
+    back.then(onClosed, () => {});
+  };
+
+  return createPortal(
+    <div ref={layer} className="entry-spotlight" aria-hidden="true" onClick={close}>
+      <BigCard role={role} locale={locale} />
+    </div>,
+    document.body,
   );
 }
 
