@@ -185,6 +185,15 @@ export function RoomView(props: RoomViewProps) {
   // 与服务器 canStartTunnel 认的本机页面一致（server/src/tunnel.ts）
   const isLocal = ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
   // 单人模式没有大厅阶段：开局前那一刻（joined 和开局的消息之间）什么都不画，不闪出房间码
+  const roster = useRosterMotion(props.players, props.hostId);
+  // 大厅换成牌桌时牌桌淡入、微微上浮（发牌展示同时打开，遮罩也在淡入），不再一帧换掉；重连直接进牌局、关闭档不播
+  const hadTable = useRef(!!publicState);
+  useLayoutEffect(() => {
+    if (publicState && !hadTable.current && !motionOff()) {
+      document.querySelector('.board')?.animate([{ opacity: 0, translate: '0 10px' }, { opacity: 1, translate: '0 0' }], { duration: 360, easing: EASE_OUT });
+    }
+    hadTable.current = !!publicState;
+  }, [!!publicState]);
   if (!publicState && props.solo) return <div className="room" />;
   if (!publicState) {
     return (
@@ -230,9 +239,9 @@ export function RoomView(props: RoomViewProps) {
             </>
           )}
         </div>
-        <ul className="playerlist">
-          {props.players.map((p) => (
-            <li key={p.id}>
+        <ul className="playerlist" ref={roster.ref}>
+          {roster.rows.map(({ player: p, leaving, hostId: rowHost }) => (
+            <li key={p.id} data-id={p.id} data-leaving={leaving || undefined} {...inertWhen(leaving)}>
               <span className={p.connected ? undefined : 'offline'}>
                 {p.isPreviousWinner && (
                   <span role="img" aria-label={translate(props.locale, 'previousWinner')} title={translate(props.locale, 'previousWinner')}>
@@ -244,7 +253,7 @@ export function RoomView(props: RoomViewProps) {
                 {!p.connected && <> <OfflineBadge locale={props.locale} /></>}
               </span>
               {/* 房主管别人的座位：电脑改强度、移除；真人移出房间 */}
-              {me === props.hostId && p.id !== me && (
+              {me === rowHost && p.id !== me && (
                 <span className="roster-controls">
                   {p.strength && (
                     <span className="segmented" role="group" aria-label={translate(props.locale, 'computerStrength', { name: p.name })}>
@@ -321,6 +330,60 @@ export function RoomView(props: RoomViewProps) {
       locale={props.locale}
     />
   );
+}
+
+// 大厅名单的增减有过渡：进来的一行从 0 高展开，离开（退出、被移出、电脑被移除）的一行留在原位收起后再拿掉。
+// 离开的那一行保持离开前的样子（连同当时房主才有的按钮），房主交接时也不变。第一次画名单（进房、重连）和关闭档都直接增减
+const ROW_IN_MS = 280;
+const ROW_OUT_MS = 240;
+type RosterRow = { player: LobbyPlayer; leaving: boolean; hostId: string };
+function useRosterMotion(players: LobbyPlayer[], hostId: string) {
+  const ref = useRef<HTMLUListElement>(null);
+  const [leaving, setLeaving] = useState<{ player: LobbyPlayer; index: number; hostId: string }[]>([]);
+  const before = useRef({ players, hostId });
+  const seen = useRef<Set<string> | null>(null);
+  useLayoutEffect(() => {
+    const prev = before.current;
+    before.current = { players, hostId };
+    const gone = prev.players.flatMap((player, index) => (players.some((q) => q.id === player.id) ? [] : [{ player, index, hostId: prev.hostId }]));
+    if (!gone.length || motionOff()) return;
+    setLeaving((rows) => [...rows.filter((r) => !gone.some((g) => g.player.id === r.player.id)), ...gone]);
+    setTimeout(() => setLeaving((rows) => rows.filter((r) => !gone.includes(r))), ROW_OUT_MS);
+  }, [players, hostId]);
+  useLayoutEffect(() => {
+    const list = ref.current;
+    if (!list) return;
+    const first = seen.current === null;
+    const known = (seen.current ??= new Set());
+    const items = [...list.querySelectorAll<HTMLElement>(':scope > li[data-id]')];
+    for (const li of items) {
+      const id = li.dataset.id!;
+      if (li.dataset.leaving) {
+        if (li.dataset.out) continue;
+        li.dataset.out = '1';
+        li.animate([
+          { height: `${li.offsetHeight}px`, minHeight: '0px', opacity: 1, overflow: 'hidden' },
+          { height: '0px', minHeight: '0px', paddingBlock: '0px', borderBottomWidth: '0px', opacity: 0, overflow: 'hidden' },
+        ], { duration: ROW_OUT_MS, easing: 'cubic-bezier(0.4, 0, 1, 1)', fill: 'forwards' });
+        continue;
+      }
+      if (known.has(id)) continue;
+      known.add(id);
+      if (first || motionOff()) continue;
+      li.animate([
+        { height: '0px', minHeight: '0px', paddingBlock: '0px', opacity: 0, overflow: 'hidden' },
+        { height: `${li.offsetHeight}px`, minHeight: '0px', opacity: 0, overflow: 'hidden', offset: 0.6 },
+        { height: `${li.offsetHeight}px`, minHeight: '0px', opacity: 1, overflow: 'hidden' },
+      ], { duration: ROW_IN_MS, easing: EASE_OUT });
+    }
+    const ids = new Set(items.map((li) => li.dataset.id));
+    for (const id of known) if (!ids.has(id)) known.delete(id);
+  });
+  const rows: RosterRow[] = players.map((player) => ({ player, leaving: false, hostId }));
+  for (const { player, index, hostId: then } of [...leaving].sort((a, b) => a.index - b.index)) {
+    if (!rows.some((r) => r.player.id === player.id)) rows.splice(Math.min(index, rows.length), 0, { player, leaving: true, hostId: then });
+  }
+  return { ref, rows };
 }
 
 // 教程这一步（ADR 0018）；onContinue 为 null：不用你决定的步骤里「继续」已经按过，等电脑玩家出完招
