@@ -96,6 +96,8 @@ export function DealShowcase({ showcase, locale, clock, onClose, lesson, playEff
 // 只是本机的展示，服务器不等；座位上的牌在飞的这段里先藏着，大牌落上去时再露出来
 const FLY_HOME_MS = 460;
 const FLY_HOME_GAP_MS = 60;
+// 飞行这段里落定的时刻（之后大牌在座位上那张牌的上面淡掉）
+const LANDED_AT = 0.9;
 function useFlyHome(dialogRef: RefObject<HTMLDialogElement>, onClose: () => void) {
   const closing = useRef(false);
   return () => {
@@ -112,12 +114,14 @@ function useFlyHome(dialogRef: RefObject<HTMLDialogElement>, onClose: () => void
       const a = slot.getBoundingClientRect();
       const b = home.getBoundingClientRect();
       const landed = `translate(${b.left + b.width / 2 - (a.left + a.width / 2)}px, ${b.top + b.height / 2 - (a.top + a.height / 2)}px) scale(${b.width / a.width})`;
-      home.animate([{ opacity: 0 }, { opacity: 0, offset: 0.8 }, { opacity: 1 }], { duration: total + 40 });
+      // 座位上的牌藏到这张大牌落定的那一刻再露出来，之后大牌才在它上面淡掉，中间没有空档
+      home.animate([{ opacity: 0 }, { opacity: 0 }], { duration: i * FLY_HOME_GAP_MS + FLY_HOME_MS * LANDED_AT });
       return slot.animate([
-        { transform: 'none', opacity: 1 },
-        { transform: landed, opacity: 1, offset: 0.9 },
+        // 缓动只给飞行这一段：放在整条动画上的话，第 90% 的关键帧会提前到，大牌落定前就开始淡掉
+        { transform: 'none', opacity: 1, easing: 'cubic-bezier(0.45, 0, 0.2, 1)' },
+        { transform: landed, opacity: 1, offset: LANDED_AT },
         { transform: landed, opacity: 0 },
-      ], { duration: FLY_HOME_MS, delay: i * FLY_HOME_GAP_MS, easing: 'cubic-bezier(0.45, 0, 0.2, 1)', fill: 'forwards' });
+      ], { duration: FLY_HOME_MS, delay: i * FLY_HOME_GAP_MS, fill: 'forwards' });
     });
     dialog.querySelectorAll('.showcase-actions, .lesson').forEach((el) => el.animate([{ opacity: 0 }], { duration: 120, fill: 'forwards' }));
     const from = getComputedStyle(dialog);

@@ -4240,6 +4240,8 @@ button.stage-slot[aria-disabled='true'] { cursor: default; }
    每行按电脑行定高（见 .room:has(.roster-head button)）时行高顺过去，不一帧变高 */
 :where(:root:not([data-motion='off'])) .playerlist li > span:first-child { transition: color 300ms ease; }
 :where(:root:not([data-motion='off'])) .playerlist li { min-height: 0px; transition: min-height 260ms ease-out; }
+/* 展开、收起途中的行裁掉超出的内容（WAAPI 的关键帧里放不了 overflow） */
+:where(:root:not([data-motion='off'])) .playerlist > li:is([data-leaving], [data-growing]) { overflow: hidden; }
 :where(:root:not([data-motion='off'])) .playerlist .offline-badge { animation: fade-in 300ms ease-out both; }
 :where(:root:not([data-motion='off'])) :is(.roster-controls, .roster-head > .segmented, .roster-head > .icon-button, .start-game, .room > .waiting) { animation: fade-in 260ms ease-out both; }
 @keyframes fx-out-in {

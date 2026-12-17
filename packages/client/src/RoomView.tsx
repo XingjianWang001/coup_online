@@ -333,19 +333,27 @@ export function RoomView(props: RoomViewProps) {
 }
 
 // 大厅名单的增减有过渡：进来的一行从 0 高展开，离开（退出、被移出、电脑被移除）的一行留在原位收起后再拿掉。
-// 离开的那一行保持离开前的样子（连同当时房主才有的按钮），房主交接时也不变。第一次画名单（进房、重连）和关闭档都直接增减
+// 离开的那一行保持离开前的样子（连同当时房主才有的按钮），房主交接时也不变。第一次画名单（进房、重连）和关闭档都直接增减。
+// 留在原位：记的是「屏幕上它前面那一行是谁」（含还在收起的行），插回那一行后面；先后两人离开也不会在收起途中对调
 const ROW_IN_MS = 280;
 const ROW_OUT_MS = 240;
 type RosterRow = { player: LobbyPlayer; leaving: boolean; hostId: string };
+type LeavingRow = { player: LobbyPlayer; after: string | null; hostId: string };
 function useRosterMotion(players: LobbyPlayer[], hostId: string) {
   const ref = useRef<HTMLUListElement>(null);
-  const [leaving, setLeaving] = useState<{ player: LobbyPlayer; index: number; hostId: string }[]>([]);
+  const [leaving, setLeaving] = useState<LeavingRow[]>([]);
   const before = useRef({ players, hostId });
+  // 上一次画出来的名单顺序（含收起中的行），由下面的 layout effect 从 DOM 读
+  const shown = useRef<string[]>([]);
   const seen = useRef<Set<string> | null>(null);
   useLayoutEffect(() => {
     const prev = before.current;
     before.current = { players, hostId };
-    const gone = prev.players.flatMap((player, index) => (players.some((q) => q.id === player.id) ? [] : [{ player, index, hostId: prev.hostId }]));
+    const gone = prev.players.flatMap((player): LeavingRow[] => {
+      if (players.some((q) => q.id === player.id)) return [];
+      const at = shown.current.indexOf(player.id);
+      return [{ player, after: at > 0 ? shown.current[at - 1] : null, hostId: prev.hostId }];
+    });
     if (!gone.length || motionOff()) return;
     setLeaving((rows) => [...rows.filter((r) => !gone.some((g) => g.player.id === r.player.id)), ...gone]);
     setTimeout(() => setLeaving((rows) => rows.filter((r) => !gone.includes(r))), ROW_OUT_MS);
@@ -356,32 +364,37 @@ function useRosterMotion(players: LobbyPlayer[], hostId: string) {
     const first = seen.current === null;
     const known = (seen.current ??= new Set());
     const items = [...list.querySelectorAll<HTMLElement>(':scope > li[data-id]')];
+    shown.current = items.map((li) => li.dataset.id!);
     for (const li of items) {
       const id = li.dataset.id!;
       if (li.dataset.leaving) {
         if (li.dataset.out) continue;
         li.dataset.out = '1';
         li.animate([
-          { height: `${li.offsetHeight}px`, minHeight: '0px', opacity: 1, overflow: 'hidden' },
-          { height: '0px', minHeight: '0px', paddingBlock: '0px', borderBottomWidth: '0px', opacity: 0, overflow: 'hidden' },
+          { height: `${li.offsetHeight}px`, minHeight: '0px', opacity: 1 },
+          { height: '0px', minHeight: '0px', paddingBlock: '0px', borderBottomWidth: '0px', opacity: 0 },
         ], { duration: ROW_OUT_MS, easing: 'cubic-bezier(0.4, 0, 1, 1)', fill: 'forwards' });
         continue;
       }
       if (known.has(id)) continue;
       known.add(id);
       if (first || motionOff()) continue;
+      // 展开途中裁掉超出的内容（overflow 不能放进关键帧，见 style.css 的 [data-growing]）
+      li.dataset.growing = '1';
       li.animate([
-        { height: '0px', minHeight: '0px', paddingBlock: '0px', opacity: 0, overflow: 'hidden' },
-        { height: `${li.offsetHeight}px`, minHeight: '0px', opacity: 0, overflow: 'hidden', offset: 0.6 },
-        { height: `${li.offsetHeight}px`, minHeight: '0px', opacity: 1, overflow: 'hidden' },
-      ], { duration: ROW_IN_MS, easing: EASE_OUT });
+        { height: '0px', minHeight: '0px', paddingBlock: '0px', opacity: 0 },
+        { height: `${li.offsetHeight}px`, minHeight: '0px', opacity: 0, offset: 0.6 },
+        { height: `${li.offsetHeight}px`, minHeight: '0px', opacity: 1 },
+      ], { duration: ROW_IN_MS, easing: EASE_OUT }).finished.then(() => delete li.dataset.growing, () => delete li.dataset.growing);
     }
-    const ids = new Set(items.map((li) => li.dataset.id));
+    const ids = new Set(shown.current);
     for (const id of known) if (!ids.has(id)) known.delete(id);
   });
   const rows: RosterRow[] = players.map((player) => ({ player, leaving: false, hostId }));
-  for (const { player, index, hostId: then } of [...leaving].sort((a, b) => a.index - b.index)) {
-    if (!rows.some((r) => r.player.id === player.id)) rows.splice(Math.min(index, rows.length), 0, { player, leaving: true, hostId: then });
+  for (const { player, after, hostId: then } of leaving) {
+    if (rows.some((r) => r.player.id === player.id)) continue;
+    const at = after === null ? 0 : rows.findIndex((r) => r.player.id === after) + 1;
+    rows.splice(at > 0 || after === null ? at : rows.length, 0, { player, leaving: true, hostId: then });
   }
   return { ref, rows };
 }

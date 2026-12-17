@@ -83,6 +83,28 @@ export default async function motionTransitionsScenario(ui) {
   await until('电脑那一行拿掉', async () => (await rows()) === 3, 40, 25);
   await sleep(400);
 
+  // 两个人先后离开（两条消息，相隔 80ms）：两行都在原位收起，收起途中名单顺序不变
+  host.intent({ type: 'addComputer' });
+  await until('第一个电脑', () => lobby.filter((p) => p.isComputer).length === 1);
+  host.intent({ type: 'addComputer' });
+  await until('第二个电脑', () => lobby.filter((p) => p.isComputer).length === 2);
+  await until('名单五行', async () => (await rows()) === 5);
+  await sleep(500);
+  const names = () => ui.evaluate(`[...document.querySelectorAll('.playerlist > li')].map((li) => li.textContent.trim())`);
+  const order = await names();
+  const [first, second] = lobby.filter((p) => p.isComputer);
+  await mark();
+  host.intent({ type: 'removeComputer', playerId: first.id });
+  await sleep(80);
+  host.intent({ type: 'removeComputer', playerId: second.id });
+  await sleep(60);
+  const during = await names();
+  await shoot('leave-two');
+  console.log(`两人先后离开：之前 ${order.join(' / ')}；收起途中 ${during.join(' / ')}`);
+  if (plays) assert(during.join('|') === order.join('|'), '先后离开的两行收起途中顺序不该变');
+  await until('两行都拿掉', async () => (await rows()) === 3, 40, 25);
+  await sleep(400);
+
   // 房主离开：房主换成 Me。离开的那一行保持原样（Me 那时不是房主，所以没有按钮），Me 的房主按钮淡入
   await mark();
   host.intent({ type: 'leaveRoom' });
@@ -112,14 +134,32 @@ export default async function motionTransitionsScenario(ui) {
   await sleep(2600);
   await ui.shot('showcase');
   await mark();
-  await ui.evaluate(`document.querySelector('.showcase-actions button').click()`);
+  // 每帧量第一张牌：飞行的大牌和座位上那张牌里看得见的那个，不透明度有没有掉下去（落定时不该有空档）
+  await ui.evaluate(`(() => {
+    const slot = document.querySelector('.showcase-slot');
+    const home = document.querySelector('.seat.self .cards-row > *');
+    window.__gap = new Promise((done) => {
+      let low = 1;
+      const t = performance.now();
+      const read = () => {
+        const a = slot.isConnected ? +getComputedStyle(slot).opacity : 0;
+        const b = +getComputedStyle(home).opacity;
+        low = Math.min(low, Math.max(a, b));
+        if (performance.now() - t < 900) requestAnimationFrame(read); else done(+low.toFixed(2));
+      };
+      requestAnimationFrame(read);
+    });
+    document.querySelector('.showcase-actions button').click();
+  })()`);
   await sleep(120);
   const flying = await ui.evaluate(`!!document.querySelector('dialog.showcase-overlay[open]') && [...document.querySelectorAll('.showcase-slot')].some((s) => s.getAnimations().length > 0)`);
   for (let i = 0; i < 3 && (await has('dialog.showcase-overlay[open]')); i += 1) await shoot('fly');
   await until('展示收起', async () => !(await has('dialog.showcase-overlay[open]')), 60, 25);
   const closedAt = await ui.evaluate('Math.round(performance.now() - window.__t0)');
   await shoot('fly-landed');
-  console.log(`发牌展示：点「确定」后大牌${flying ? '飞回座位' : '直接消失'}，${closedAt}ms 收起`);
+  const gap = await ui.evaluate('window.__gap');
+  console.log(`发牌展示：点「确定」后大牌${flying ? '飞回座位' : '直接消失'}，${closedAt}ms 收起；第一张牌最暗时不透明度 ${gap}`);
+  if (plays) assert(gap >= 0.9, `大牌落定时座位上的牌应已露出（最暗 ${gap}）`);
   check(flying, '收起展示时大牌应飞回座位');
   if (plays) assert(closedAt >= 400 && closedAt < 1200, `大牌约 520ms 落定才收起，实际 ${closedAt}ms`);
 
