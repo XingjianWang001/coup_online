@@ -3,7 +3,7 @@ import { COUP_SEAL_MS, type Card, type PublicState } from '@coup/shared';
 import { roleName } from './rules.ts';
 import { nameOf } from './narration.ts';
 import { useModalDialog } from './dialog.ts';
-import { animate, EASE_IN, EASE_OUT, prefersReducedMotion, REVEAL_STEPS_MS, SEAL_STEPS_MS } from './motion.ts';
+import { animate, EASE_IN, EASE_OUT, motionOff, REVEAL_STEPS_MS, SEAL_STEPS_MS } from './motion.ts';
 import type { LossCause, ShowdownView } from './session.ts';
 import { translate, translateParts, type Locale } from './localization.ts';
 import { DecisionTimer, type Clock } from './clock.tsx';
@@ -171,7 +171,7 @@ export function ShowdownStage(props: {
     const card = $('.stage-card', slot);
     const heat = $('.stage-heat', slot);
     const others = slots.current.filter((s, i) => s && i !== reveal.slot) as HTMLElement[];
-    const reduced = prefersReducedMotion();
+    const reduced = motionOff();
     // 焦点从牌上移回舞台本身，免得已不可选的牌还留着焦点外圈
     el.focus();
     // 切到别的窗口后松开空格，舞台收不到 keyup。
@@ -428,7 +428,7 @@ export function LossStage(props: { hand: Card[]; locale: Locale; clock: Clock | 
       seal.style.setProperty('--dy', `${spread(8)}%`);
       seal.style.setProperty('--rot', `${spread(15)}deg`);
     }
-    if (slot && !prefersReducedMotion()) {
+    if (slot && !motionOff()) {
       const step = SEAL_STEPS_MS;
       const stampAt = step.drop + step.spread;
       const impactAt = stampAt + step.stamp;
@@ -574,7 +574,7 @@ export function ExchangeStage(props: {
   const toggle = (id: string, i: number) => {
     if (!chosen.includes(id) && chosen.length >= keepCount) {
       const slot = slots.current[i];
-      if (prefersReducedMotion()) {
+      if (motionOff()) {
         const ring = slot?.querySelector('.stage-ring');
         if (ring) animate(ring, [{ opacity: 1, borderColor: 'var(--err)' }, { opacity: 1, borderColor: 'var(--err)' }], { duration: 500, fill: 'none' });
       } else {
@@ -590,7 +590,7 @@ export function ExchangeStage(props: {
   async function keep() {
     if (kept.length !== keepCount || sent) return;
     setSent(true);
-    const reduced = prefersReducedMotion();
+    const reduced = motionOff();
     await Promise.all(
       hand.flatMap((card, i) => {
         const el = kept.includes(card.id) ? null : slots.current[i]?.querySelector('.stage-card');

@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, type DependencyList, type RefObject } from 'react';
+import type { LocaleStorage } from './localization.ts';
 
 export const EASE_OUT = 'cubic-bezier(0.16, 1, 0.3, 1)';
 export const EASE_IN = 'cubic-bezier(0.7, 0, 0.84, 0)';
@@ -58,7 +59,7 @@ export function useSmoothHeight(
       last.current = next;
       return;
     }
-    if (!enabled || Math.abs(prev - next) < 1 || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (!enabled || Math.abs(prev - next) < 1 || motionOff()) return;
     el.animate(
       [{ height: `${prev}px`, overflow: 'hidden' }, { height: `${next}px`, overflow: 'hidden' }],
       { duration: 280, easing: EASE_OUT },
@@ -67,7 +68,34 @@ export function useSmoothHeight(
   }, deps); // 由调用方声明「什么算换了内容」
 }
 
-export const prefersReducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+// 动效档位（CONTEXT.md）：完整、精简、关闭。没选过就跟系统的「减少动态效果」（开着落在关闭），选过听玩家的。
+// 档位挂在 <html data-motion>，style.css 和 motionOff() 都只认它；App 在首次渲染前就挂上，入口的开场不会先按错的档播
+export const MOTION_LEVELS = ['full', 'reduced', 'off'] as const;
+export type MotionLevel = (typeof MOTION_LEVELS)[number];
+const MOTION_KEY = 'coup.motion';
+
+export function loadMotionLevel(storage: LocaleStorage | null, systemReduced: boolean): MotionLevel {
+  try {
+    const saved = storage?.getItem(MOTION_KEY);
+    if ((MOTION_LEVELS as readonly (string | null | undefined)[]).includes(saved)) return saved as MotionLevel;
+  } catch {
+    // 读不出就当没选过
+  }
+  return systemReduced ? 'off' : 'full';
+}
+
+export function persistMotionLevel(storage: LocaleStorage | null, level: MotionLevel): void {
+  try {
+    storage?.setItem(MOTION_KEY, level);
+  } catch {
+    // 存不进就只在这个页面生效
+  }
+}
+
+export const applyMotionLevel = (level: MotionLevel) => {
+  document.documentElement.dataset.motion = level;
+};
+export const motionOff = () => document.documentElement.dataset.motion === 'off';
 
 export const animate = (el: Element, frames: Keyframe[], options: KeyframeAnimationOptions) =>
   el.animate(frames, { fill: 'forwards', ...options }).finished;

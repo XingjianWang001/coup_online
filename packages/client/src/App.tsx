@@ -19,6 +19,7 @@ import { TUTORIAL_RULE_TIPS } from './rules.ts';
 import { RoomView, TransientMessage, type Lesson } from './RoomView.tsx';
 import { followToySafeArea, randomNickname, SERVER, TITLE, TOY, toyNickname } from './edition.ts';
 import { ExchangeStage, LossStage, ShowdownStage } from './ShowdownStage.tsx';
+import { applyMotionLevel, loadMotionLevel, persistMotionLevel, type MotionLevel } from './motion.ts';
 
 const REACTION_MS = 3000; // 与 style.css 里 .nameplate-text 的淡出时刻对齐
 // 不短于 style.css 里牌局提示条的滑出（--notice-exit-duration）
@@ -80,6 +81,10 @@ function browserStorage(): Storage | null {
     return null;
   }
 }
+
+// 动效档位要在第一次渲染前挂上：入口的开场动画在挂载时就开始
+const INITIAL_MOTION = loadMotionLevel(browserStorage(), matchMedia('(prefers-reduced-motion: reduce)').matches);
+applyMotionLevel(INITIAL_MOTION);
 
 function useAutoDismiss<T extends { id: number }>(
   value: T | null,
@@ -243,6 +248,13 @@ export function App() {
   function changeCardStyle(nextStyle: CardStyle) {
     setCardStyle(nextStyle);
     persistCardStyle(browserStorage(), nextStyle);
+  }
+
+  const [motionLevel, setMotionLevel] = useState(INITIAL_MOTION);
+  function changeMotionLevel(level: MotionLevel) {
+    setMotionLevel(level);
+    persistMotionLevel(browserStorage(), level);
+    applyMotionLevel(level);
   }
 
   // 键盘快捷键（CONTEXT.md）：没有键盘的设备上设置里没有这一项，也不响应按键
@@ -652,6 +664,8 @@ export function App() {
           onLocaleChange={changeLocale}
           cardStyle={site.cardStyles ? cardStyle : undefined}
           onCardStyleChange={changeCardStyle}
+          motionLevel={motionLevel}
+          onMotionLevelChange={changeMotionLevel}
           music={musicSettings}
           onMusicChange={changeMusic}
           shortcuts={hasKeyboard() ? shortcuts : undefined}

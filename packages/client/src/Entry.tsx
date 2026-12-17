@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as Rea
 import { createPortal } from 'react-dom';
 import { isValidNickname, MAX_PLAYERS, parseClientIntent, STRENGTHS, type Role, type Strength } from '@coup/shared';
 import { BigCard, followPointer, leavePointer, shineAt } from './icons.tsx';
-import { animate, EASE_OUT, prefersReducedMotion } from './motion.ts';
+import { animate, EASE_OUT, motionOff } from './motion.ts';
 import { translate, type Locale } from './localization.ts';
 import { TOY } from './edition.ts';
 
@@ -345,7 +345,7 @@ export function lightFromTilt(base: Tilt, now: Tilt, angle: number): { x: number
 // iOS 要在一次点按里申请读设备方向（只问一次，系统记住答复），别的浏览器没有这一步。
 // 拒绝、不支持、在没放行传感器的 iframe 里都收不到事件，等同于不跟随：光停在 LIGHT_REST，不提示
 function askForMotion(): Promise<boolean> {
-  if (prefersReducedMotion()) return Promise.resolve(false);
+  if (motionOff()) return Promise.resolve(false);
   const orientation = window.DeviceOrientationEvent as unknown as { requestPermission?: () => Promise<string> } | undefined;
   return orientation?.requestPermission ? orientation.requestPermission().then((answer) => answer === 'granted', () => false) : Promise.resolve(true);
 }
@@ -371,7 +371,7 @@ function EntrySpotlight({ role, slot, motion, locale, onClosed }: Shown & { loca
 
   useLayoutEffect(() => {
     shineAt(card(), LIGHT_REST.x, LIGHT_REST.y);
-    if (!prefersReducedMotion()) animate(card(), [{ transform: onSlot() }, { transform: 'none' }], { duration: 460, easing: EASE_OUT });
+    if (!motionOff()) animate(card(), [{ transform: onSlot() }, { transform: 'none' }], { duration: 460, easing: EASE_OUT });
   }, []);
 
   // 设备方向一帧最多处理一次；转屏后换基准。页面在后台时浏览器本来就不发这个事件
@@ -408,7 +408,7 @@ function EntrySpotlight({ role, slot, motion, locale, onClosed }: Shown & { loca
     const el = card();
     const now = getComputedStyle(el).transform;
     el.getAnimations().forEach((a) => a.cancel());
-    const back = prefersReducedMotion()
+    const back = motionOff()
       ? animate(el, [{ opacity: 0 }], { duration: 200 })
       : animate(el, [{ transform: now }, { transform: onSlot() }], { duration: 340, easing: 'cubic-bezier(0.45, 0, 0.55, 1)' });
     back.then(onClosed, () => {});

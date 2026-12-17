@@ -6,7 +6,7 @@ import { awaitingMe, describeLesson, describePending, describeReaction, describe
 import { copyToClipboard } from './clipboard.ts';
 import { inviteLink, TOY, toyQrCode, toyShare } from './edition.ts';
 import { useModalDialog } from './dialog.ts';
-import { EASE_OUT, prefersReducedMotion, useSmoothHeight } from './motion.ts';
+import { EASE_OUT, motionOff, useSmoothHeight } from './motion.ts';
 import type { LatestReaction, ReactionBubble, SeatMotion, TransientNoticeState } from './session.ts';
 import { placeSeats, type PlacedSeat, type SeatSide } from './seating.ts';
 import { localizeCoinCount, localizeNotice, translate, translateParts, type Locale } from './localization.ts';
@@ -547,7 +547,7 @@ function SeatGhost({ motion, onDone }: { motion: Extract<SeatMotion, { kind: 'gh
   useLayoutEffect(() => {
     const ghost = ref.current!;
     const seat = ghost.parentElement!;
-    const reduced = prefersReducedMotion();
+    const reduced = motionOff();
     // 宽屏上牌桌按 zoom 放大时，量到的是屏幕像素，座位里的 left/top 还会再乘一次 zoom：先除掉
     const zoom = (seat as HTMLElement & { currentCSSZoom?: number }).currentCSSZoom ?? 1;
     const raw = seat.getBoundingClientRect();
@@ -615,7 +615,7 @@ function SeatCoup() {
     const box = { width: raw.width / zoom, height: raw.height / zoom };
     const size = box.height * 1.2;
     Object.assign(ghost.style, { left: `${(box.width - size) / 2}px`, top: `${(box.height - size) / 2}px`, width: `${size}px`, height: `${size}px` });
-    const run = prefersReducedMotion()
+    const run = motionOff()
       ? ghost.animate([{ opacity: 0 }, { opacity: 0.35, offset: 0.4 }, { opacity: 0 }], { duration: COUP_GHOST_MS * 0.6, fill: 'both' })
       : ghost.animate([
           { opacity: 0, transform: 'scale(0.7)' },
@@ -1315,7 +1315,7 @@ function DrawerToggle({ collapsed, labelledBy, target, onToggle }: { collapsed: 
     // 等一帧再起：开合要先重渲染，useSmoothHeight 会取消元素上已有的动画
     requestAnimationFrame(() => {
       el.style.translate = '';
-      if (d.shift && !prefersReducedMotion()) el.animate([{ translate: `0 ${d.shift}px` }, { translate: '0 0' }], { duration: 280, easing: EASE_OUT });
+      if (d.shift && !motionOff()) el.animate([{ translate: `0 ${d.shift}px` }, { translate: '0 0' }], { duration: 280, easing: EASE_OUT });
     });
     if (toggle) onToggle();
   };
