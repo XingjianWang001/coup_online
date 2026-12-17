@@ -1,7 +1,7 @@
 // ui-check 场景：动效档位下的牌局效果（金币逐枚、偷窃、质疑属实和不实、政变、胜利）。两个机器人（Bot、Van）和真人 Me 同桌，
 // 机器人按目标行动，一局里依次演到：Me 收入；机器人偷 Me；机器人真声称、Me 质疑失败并选一张失去（角色色光晕）；
 // 机器人攒够 7 枚政变另一个机器人（玫瑰飞向目标）；机器人诈唬被 Me 质疑（暗红碎屑、浮尘），直到都出局，Me 赢（金箔）。
-// 断言：每一步结束后钱数和服务器一致；金币声的次数（完整、精简：每枚一次，被偷那边不响；关闭：每笔一次）；
+// 断言：每一步结束后钱数和服务器一致，途中显示过的数也都在这一步前后的范围里；金币声的次数（完整、精简：每枚一次，被偷那边不响；关闭：每笔一次）；
 // 各档播与不播的粒子（完整全有；精简只有飞的金币；关闭什么都没有）。
 // 用法：LEVEL=full|lite|off pnpm ui-check scripts/ui-check-motion-effects.mjs [截图目录]；手机加 MOBILE=1 W=390 H=844。
 // BEFORE=1：在没有档位的旧版上只截图、不断言档位相关的东西（拍改前用）
@@ -54,6 +54,12 @@ export default async function motionEffectsScenario(ui) {
     window.__fx = new Set();
     new MutationObserver((list) => { for (const m of list) for (const n of m.addedNodes) if (n.classList?.contains('fx')) n.classList.forEach((c) => window.__fx.add(c)); })
       .observe(document.body, { childList: true, subtree: true });
+    // 每个座位显示过的钱数：逐枚计数的途中也不该越出这一步前后的范围
+    window.__shown = {};
+    setInterval(() => document.querySelectorAll('[data-seat]').forEach((el) => {
+      const text = el.querySelector('.coin-count')?.textContent;
+      if (text != null) (window.__shown[el.dataset.seat] ??= new Set()).add(Number(text));
+    }), 30);
   })()`);
   const coinSounds = () => ui.evaluate('window.__coins');
   const audioOn = await ui.evaluate(`(() => { const a = new AudioContext(); const s = a.state; a.close(); return s; })()`);
@@ -71,6 +77,16 @@ export default async function motionEffectsScenario(ui) {
       await sleep(150);
     }
   };
+  // 这一手彻底结算完（轮到下一位，或牌局结束）才算数：质疑失败后行动还要过阻挡那一问，钱要到那时才动
+  const turnOver = async (startedTurn) => {
+    for (let i = 0; i < 200 && pub().phase !== 'gameOver' && !(pub().phase === 'choosingAction' && pub().currentPlayerId !== startedTurn); i += 1) {
+      if (['awaitingChallenge', 'awaitingBlock'].includes(pub().phase)) {
+        for (const b of bots.values()) b.intent({ type: pub().phase === 'awaitingBlock' ? 'passBlock' : 'passChallenge' });
+        await press('^(Do not challenge|Do not block|不质疑|不阻挡)$');
+      }
+      await sleep(150);
+    }
+  };
   const stageGone = () => until('舞台收起', async () => !(await has('.stage-overlay[open]')), 200);
   // 钱数等座位动效播完后和服务器一致；金币声按档位核对
   const settle = async (what, before, { stolen = false } = {}) => {
@@ -79,7 +95,12 @@ export default async function motionEffectsScenario(ui) {
     for (const p of pub().players.filter((p) => p.alive)) {
       const shown = await ui.evaluate(`document.querySelector('${seat(p.id)} .coin-count')?.textContent`);
       assert(Number(shown) === p.coins, `${what}：${p.name} 显示 ${shown}，服务器是 ${p.coins}`);
+      const was = before.get(p.id) ?? p.coins;
+      const passed = await ui.evaluate(`[...(window.__shown[${JSON.stringify(p.id)}] ?? [])]`);
+      const stray = passed.filter((n) => n < Math.min(was, p.coins) || n > Math.max(was, p.coins));
+      assert(!stray.length, `${what}：${p.name} 从 ${was} 到 ${p.coins}，途中却显示过 ${stray.join('、')}`);
     }
+    await ui.evaluate('window.__shown = {}');
     if (BEFORE || audioOn !== 'running') return;
     const deltas = pub().players.map((p) => p.coins - (before.get(p.id) ?? p.coins)).filter((d) => d !== 0);
     const expected = LEVEL === 'off' ? (deltas.length ? 1 : 0) : deltas.reduce((n, d) => n + (d > 0 ? d : stolen ? 0 : -d), 0);
@@ -149,7 +170,7 @@ export default async function motionEffectsScenario(ui) {
       await ui.waitFor('.stage-overlay[open] button.stage-slot[aria-disabled="false"]', 15_000);
       await ui.evaluate(`document.querySelector('.stage-overlay button.stage-slot[aria-disabled="false"]').click()`);
       await until('确认弃牌', () => ui.evaluate(`(() => { const b = document.querySelector('.stage-overlay .stage-actions button.primary:not(:disabled)'); b?.click(); return !!b; })()`));
-      await passAll(current);
+      await turnOver(current);
       await settle('质疑属实', before, { stolen: role === 'captain' });
       done.truth = true;
     } else if (!done.coup && other && bot.state.hand.length && player(current).coins >= 7) {

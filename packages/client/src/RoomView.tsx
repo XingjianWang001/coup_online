@@ -648,6 +648,7 @@ function SeatCoup({ targetId }: { targetId: string }) {
 // 钱数。完整和精简档：收钱时金币一枚枚从桌心（偷窃时从被偷者的钱币上）划弧飞来，每落一枚加一、响一声，最后一枚落下时溅几点碎光（碎光只在完整档）；
 // 花钱时每 65ms 减一、响一声；被偷时每飞走一枚减一，不响（落袋那边响）。关闭档直接显示新值，金币声由 App 整笔响一次。
 // 每条金币动效挂一个新的计数（key 是动效的 id）：动效收掉（+N 淡出）后换回不带动效的计数，显示服务器给的数，中途被打断也不会停在半路
+// 起点和终点取自动效自己带的 total，不看当时的 coins：事件比牌局状态先到，挂载那一刻 coins 可能还是旧值
 const COIN_FLY_MS = 420;
 const COIN_GAP_MS = 90;
 // 最后一枚要在这条座位动效收掉（+N 淡出，style.css：延迟 260ms + 600ms）之前落地：(5 - 1) × 90 + 420 = 780ms。现行规则一次最多收 3 枚
@@ -656,11 +657,11 @@ const COIN_DRAIN_MS = 65;
 function CoinCount({ coins, motion, playCoin }: { coins: number; motion?: Extract<SeatMotion, { kind: 'coins' }>; playCoin?: (playerId: string) => void }) {
   const ref = useRef<HTMLSpanElement>(null);
   const [animated] = useState(() => !!motion && !motionOff());
-  const [shown, setShown] = useState(animated && motion ? coins - motion.delta : coins);
+  const [shown, setShown] = useState(motion ? motion.total - motion.delta : coins);
   useLayoutEffect(() => {
     if (!animated || !motion) return;
     const el = ref.current!;
-    const start = coins - motion.delta;
+    const start = motion.total - motion.delta;
     const step = (value: number, up: boolean) => {
       setShown(value);
       el.animate(up ? [{ transform: 'translateY(50%)', opacity: 0.2 }, { transform: 'none', opacity: 1 }] : [{ transform: 'translateY(-45%)', opacity: 0.3 }, { transform: 'none', opacity: 1 }], { duration: up ? 160 : 110, easing: EASE_OUT });
