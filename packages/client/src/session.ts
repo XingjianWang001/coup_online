@@ -29,11 +29,13 @@ export interface ShowdownView {
 
 // 座位动效：一次性的，只由实时事件产生（重连时服务器不重放事件，所以不会补播）。id 取事件的记录序号。
 export type SeatMotion =
-  | { id: number; playerId: string; kind: 'coins'; delta: number }
+  // total 是变动后的钱数：事件先到、牌局状态后到（对质后放出来的则相反），座位逐枚计数时不能靠当时的状态猜起点。
+  // 偷窃时两条各记对方：偷窃者那条的 from 是被偷者，被偷者那条的 to 是偷窃者，金币从一个座位飞到另一个座位
+  | { id: number; playerId: string; kind: 'coins'; delta: number; total: number; from?: string; to?: string }
   // honest：自己声称、手里正好有这个角色（只有本机知道，别人的屏幕上永远是普通背后灵）
   | { id: number; playerId: string; kind: 'ghost'; role: Role; honest: boolean }
   // 政变：发起者座位上的纹章玫瑰背后灵。不看故事，每次政变都放；到 COUP_GHOST_MS 由 App 收掉，不等动画回调
-  | { id: number; playerId: string; kind: 'coup' };
+  | { id: number; playerId: string; kind: 'coup'; targetId: string };
 
 // 提示条（CONTEXT.md）：id 递增，过渡动画和到点收起靠它对号
 export interface TransientNoticeState {
@@ -413,13 +415,26 @@ function seatMotions(s: Session, entries: LogEntry[]): { motions: SeatMotion[]; 
   for (const { id, event: e } of entries) {
     if (e.type === 'coinsChanged') coins.set(e.playerId, { id, coins: e.coins });
     else if (e.type === 'actionChosen' && e.claimedRole) ghost(id, e.actorId, e.claimedRole);
-    else if (e.type === 'actionChosen' && e.action === 'coup') motions.push({ id, playerId: e.actorId, kind: 'coup' });
+    else if (e.type === 'actionChosen' && e.action === 'coup' && e.targetId) motions.push({ id, playerId: e.actorId, kind: 'coup', targetId: e.targetId });
     else if (e.type === 'blocked') ghost(id, e.blockerId, e.role);
     else if (e.type === 'exchangeDrew') stories[e.playerId] = []; // 只宣布、被抓到没换成的交换没有这个事件
   }
+  const deltas = new Map<string, { id: number; delta: number; total: number }>();
   for (const [playerId, { id, coins: after }] of coins) {
     const before = s.publicState?.players?.find((p) => p.id === playerId)?.coins;
-    if (before != null && after !== before) motions.push({ id, playerId, kind: 'coins', delta: after - before });
+    if (before != null && after !== before) deltas.set(playerId, { id, delta: after - before, total: after });
+  }
+  // 偷窃：行动可能在这一批里刚宣布，也可能早先宣布、挂在上一份状态的 pending 上。只有两边一增一减、数目相同才算这笔偷窃；
+  // 被阻挡、被揭穿的偷窃钱数不变，没有这两条
+  const chosen = entries.find((x) => x.event.type === 'actionChosen' && x.event.action === 'steal')?.event;
+  const pending = s.publicState?.pending?.action === 'steal' ? s.publicState.pending : null;
+  const steal = chosen?.type === 'actionChosen' ? { thief: chosen.actorId, victim: chosen.targetId } : pending && { thief: pending.actorId, victim: pending.targetId };
+  const taken = steal?.victim ? deltas.get(steal.victim) : undefined;
+  const got = steal ? deltas.get(steal.thief) : undefined;
+  const stolen = !!taken && !!got && got.delta > 0 && got.delta === -taken.delta;
+  for (const [playerId, { id, delta, total }] of deltas) {
+    const pair = stolen && (playerId === steal!.thief ? { from: steal!.victim } : playerId === steal!.victim ? { to: steal!.thief } : {});
+    motions.push({ id, playerId, kind: 'coins', delta, total, ...pair });
   }
   return { motions, stories };
 }

@@ -97,6 +97,8 @@ export const applyMotionLevel = (level: MotionLevel) => {
   document.documentElement.dataset.motion = level;
 };
 export const motionOff = () => document.documentElement.dataset.motion === 'off';
+// 只有完整档才播的：粒子、震屏、玫瑰飞向目标（精简只留过渡、座位明暗、金币逐枚和角色色光晕）
+export const motionFull = () => !['lite', 'off'].includes(document.documentElement.dataset.motion ?? '');
 
 export const animate = (el: Element, frames: Keyframe[], options: KeyframeAnimationOptions) =>
   el.animate(frames, { fill: 'forwards', ...options }).finished;

@@ -3015,7 +3015,11 @@ body:has(.stage-overlay[open]) .seat.winner .seat-crown { visibility: hidden; }
   from { opacity: 0; transform: translateY(16px); }
   to   { opacity: 1; transform: translateY(0); }
 }
-.panel { animation: panel-in 260ms cubic-bezier(0.16, 1, 0.3, 1); }
+/* 面板从略小、略低处缓出（关闭档只淡入，见下面的动效关闭） */
+@keyframes fx-panel-in {
+  from { opacity: 0; transform: translateY(12px) scale(0.96); }
+}
+.panel { animation: fx-panel-in 320ms cubic-bezier(0.16, 1, 0.3, 1); transform-origin: 50% 70%; }
 
 .role-btn {
   transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.18s ease,
@@ -4168,3 +4172,80 @@ button.stage-slot[aria-disabled='true'] { cursor: default; }
   .table[data-seats='5'] + .seat.self .nameplate { margin-top: var(--sp-1); }
 }
 
+
+/* ---------- 动效升级：完整和精简档（motion.ts 的档位）。关闭档下这些规则都不生效，样子同减少动态效果 ---------- */
+/* 粒子（只在完整档由 fx.ts 生成）：挂在一层盖满屏幕的图层上 */
+.fx-layer { position: fixed; inset: 0; z-index: 60; overflow: hidden; pointer-events: none; }
+.fx { position: absolute; display: block; translate: -50% -50%; pointer-events: none; will-change: transform, opacity; }
+/* 金色碎光、金屑：小菱形带一圈光 */
+.fx-spark { background: var(--gold-pale); box-shadow: 0 0 6px 1px color-mix(in oklch, var(--gold) 70%, transparent); }
+/* 暗红碎屑：不规则的小片 */
+.fx-shard { background: linear-gradient(135deg, oklch(0.6 0.18 25), oklch(0.38 0.13 25)); clip-path: polygon(0 25%, 70% 0, 100% 65%, 35% 100%); }
+/* 玫瑰花瓣：两角圆的叶形，金色有明暗 */
+.fx-petal { border-radius: 100% 0; background: linear-gradient(135deg, var(--gold-pale), var(--gold-soft) 55%, var(--gold-dim)); box-shadow: inset 0 0 2px oklch(0.35 0.06 90 / 0.6); }
+.fx-dust { border-radius: 50%; background: color-mix(in oklch, var(--text) 55%, transparent); }
+/* 金箔：薄片，翻到侧面时由 filter 压暗 */
+.fx-foil { background: linear-gradient(160deg, var(--gold-pale), var(--gold) 45%, var(--gold-dim)); }
+.fx-ring { border-radius: 50%; border: 2px solid var(--gold); box-shadow: 0 0 18px color-mix(in oklch, var(--gold) 50%, transparent), inset 0 0 12px color-mix(in oklch, var(--gold) 40%, transparent); }
+.fx-rose { width: 34px; height: 34px; color: var(--gold); filter: drop-shadow(0 0 6px color-mix(in oklch, var(--gold) 70%, transparent)); }
+.fx-rose > * { width: 100%; height: 100%; }
+/* 飞入座位的金币（完整和精简都有） */
+.fx-coin { width: 14px; height: 14px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, var(--gold-pale), var(--gold) 55%, var(--gold-dim)); box-shadow: 0 1px 2px oklch(0 0 0 / 0.45); }
+
+/* 属实的角色色光晕：衰减分六段、近似高斯，看不出边 */
+:where(:root:not([data-motion='off'])) .stage-flood {
+  background: radial-gradient(circle,
+    color-mix(in srgb, var(--role, var(--gold)) 82%, transparent) 0%,
+    color-mix(in srgb, var(--role, var(--gold)) 68%, transparent) 12%,
+    color-mix(in srgb, var(--role, var(--gold)) 47%, transparent) 25%,
+    color-mix(in srgb, var(--role, var(--gold)) 26%, transparent) 38%,
+    color-mix(in srgb, var(--role, var(--gold)) 10%, transparent) 50%,
+    color-mix(in srgb, var(--role, var(--gold)) 3%, transparent) 60%,
+    transparent 68%);
+}
+/* 按钮：按下沉一点、缩一点，松开时稍微弹过头再落定（干脆，不果冻）。放大的牌另有自己的抬起，不动它们 */
+:where(:root:not([data-motion='off'])) button:not(:disabled, .stage-slot, .entry-slot, .post-game-reveal) {
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.18s ease, transform 280ms cubic-bezier(0.34, 1.5, 0.64, 1);
+}
+:where(:root:not([data-motion='off'])) button:active:not(:disabled, .stage-slot, .entry-slot, .post-game-reveal) {
+  transform: translateY(1px) scale(0.95);
+  transition-duration: 0.15s, 0.15s, 0.15s, 0.18s, 70ms;
+}
+/* 面板的遮罩和面板一起淡入（面板自己的进场在 .panel 上） */
+:where(:root:not([data-motion='off'])) .overlay:not(.stage-overlay) { animation: fade-in 240ms ease-out; }
+
+/* 聚焦失败者：有人在选失去的牌时，其余座位退暗，他的座位略微抬起 */
+:where(:root:not([data-motion='off'])) .seat { transition: border-color 0.3s ease, box-shadow 0.3s ease, opacity 0.45s ease, filter 0.45s ease, scale 0.45s cubic-bezier(0.16, 1, 0.3, 1); }
+:where(:root:not([data-motion='off'])) .board:has(.seat.losing) .seat:not(.losing) { opacity: 0.5; filter: saturate(0.6); }
+:where(:root:not([data-motion='off'])) .seat.losing { scale: 1.04; }
+
+/* 胜利：全场收束到胜者，其余座位褪色退暗，胜者座位抬起 */
+:where(:root:not([data-motion='off'])) .board:has(.seat.winner) .seat:not(.winner) { opacity: 0.45; filter: saturate(0.35); transition-duration: 0.3s, 0.3s, 0.9s, 0.9s, 0.45s; transition-delay: 0s, 0s, 0.25s, 0.25s, 0s; }
+:where(:root:not([data-motion='off'])) .seat.winner { animation: winner-flash 1200ms ease-out, fx-winner-lift 900ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+:where(:root:not([data-motion='off'])) .narration-winner { animation: fx-winner-line 700ms cubic-bezier(0.16, 1, 0.3, 1) 250ms both; }
+
+/* 金币：+N 等第一枚金币落下再升起（座位动效在它播完时收掉，飞行要在那之前落定） */
+:where(:root:not([data-motion='off'])) .coin-delta.gain { animation-delay: 260ms; }
+
+/* 对质与选牌舞台：标题从上方落下，牌从下方依次升起（带惯性的缓出） */
+:where(:root:not([data-motion='off'])) .stage-overlay .stage-title { animation: fx-stage-title 420ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+:where(:root:not([data-motion='off'])) .stage-overlay .stage-cell { animation: fx-stage-cell 560ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+:where(:root:not([data-motion='off'])) .stage-overlay .stage-cell:nth-child(2) { animation-delay: 70ms; }
+/* 交换时有四张 */
+:where(:root:not([data-motion='off'])) .stage-overlay .stage-cell:nth-child(3) { animation-delay: 140ms; }
+:where(:root:not([data-motion='off'])) .stage-overlay .stage-cell:nth-child(4) { animation-delay: 210ms; }
+:where(:root:not([data-motion='off'])) .stage-overlay .stage-foot { animation: fade-in 300ms ease-out 200ms both; }
+@keyframes fx-stage-title {
+  from { opacity: 0; transform: translateY(-14px); }
+}
+@keyframes fx-stage-cell {
+  from { opacity: 0; transform: translateY(48px) rotate(-2deg); }
+}
+@keyframes fx-winner-lift {
+  from { scale: 1; }
+  45% { scale: 1.07; }
+  to { scale: 1.04; }
+}
+@keyframes fx-winner-line {
+  from { opacity: 0; letter-spacing: 0.3em; filter: blur(4px); }
+}

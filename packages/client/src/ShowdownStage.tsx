@@ -8,6 +8,7 @@ import type { LossCause, ShowdownView } from './session.ts';
 import { translate, translateParts, type Locale } from './localization.ts';
 import { DecisionTimer, type Clock } from './clock.tsx';
 import { BigCard, RoleIcon, RoseIcon } from './icons.tsx';
+import { dust, petals, shards } from './fx.ts';
 import { inertWhen, LessonBlock, useLessonFocus, type Lesson } from './RoomView.tsx';
 
 // ---------- 对质舞台与私下选牌（动效：聚光、静止的牌带发热边框、快速翻牌、盖章；原型分支未归档） ----------
@@ -192,6 +193,15 @@ export function ShowdownStage(props: {
       if (!alive) return;
       const flipper = $('.stage-flipper', slot);
       props.playEffect('flip', view.claimantId);
+      // 属实：牌面露出的那一刻（同下面光带起扫），角色色从牌后由内向外漫开，700ms 到顶，保持到换牌结束，只随整个舞台淡出。
+      // 关闭档仍用翻完后漫开、回落到一半的旧样子
+      const glow = reveal.truth && !reduced;
+      if (glow) {
+        animate($('.stage-flood', slot.parentElement!), [
+          { opacity: 0, transform: 'scale(0.35)' },
+          { opacity: 0.95, transform: 'scale(1)' },
+        ], { delay: REVEAL_STEPS_MS.flip * 0.275, duration: 700, easing: 'cubic-bezier(0.3, 0.1, 0.3, 1)' });
+      }
       if (reduced) flipper.animate([flipTo(0)], { duration: 0, fill: 'forwards' });
       else {
         // 牌面的光带（style.css 的 .big-card::after）：这条缓动走到 27.5% 时牌面刚转过来，从那时扫起，落定后 250ms 走完
@@ -209,10 +219,10 @@ export function ShowdownStage(props: {
         await animate(flipper, [flipTo(0)], { duration: REVEAL_STEPS_MS.flip, easing: 'cubic-bezier(0.3, 0, 0.1, 1)' });
         flipper.classList.remove('flipping');
       }
-      animate(heat, [{ opacity: 0 }], { duration: 500 });
+      animate(heat, [{ opacity: 0 }], glow ? { duration: 950, easing: 'ease-in-out' } : { duration: 500 });
       if (reveal.truth) {
-        // 属实：角色色从牌后漫开
-        animate($('.stage-flood', slot.parentElement!), [{ opacity: 0.95, transform: 'scale(0.3)' }, { opacity: 0.45, transform: 'scale(1)' }], {
+        // 属实：角色色从牌后漫开（完整和精简档在翻牌时已经起了）
+        if (!glow) animate($('.stage-flood', slot.parentElement!), [{ opacity: 0.95, transform: 'scale(0.3)' }, { opacity: 0.45, transform: 'scale(1)' }], {
           duration: 1100,
           easing: 'cubic-bezier(0.16, 1, 0.3, 1)',
         });
@@ -222,6 +232,8 @@ export function ShowdownStage(props: {
       }
       const verdict = $('.stage-verdict');
       animate(verdict, [{ opacity: 0 }, { opacity: 1 }], { duration: 200 });
+      // 判定落下的那一刻，被揭穿的牌迸出暗红碎屑（属实只靠角色色光晕）
+      if (!reveal.truth) shards(card);
       if (!reduced) {
         animate($('.stage-stamp'), [{ transform: 'scale(1.3)' }, { transform: 'scale(1)' }], { duration: 260, easing: 'cubic-bezier(0.2, 0.9, 0.3, 1)' });
       }
@@ -261,6 +273,9 @@ export function ShowdownStage(props: {
             duration: REVEAL_STEPS_MS.shrink,
             easing: 'cubic-bezier(0.65, 0, 0.35, 1)',
           });
+          // 落到座位上扬起几粒浮尘：挂在座位那张牌上，不挂舞台（舞台马上就关，粒子会跟着没了）
+          const landed = document.querySelector(`[data-seat="${CSS.escape(view.claimantId)}"] .cards-row > :last-child`);
+          if (landed) dust(landed);
         } else {
           await animate(card, [{ opacity: 0 }], { duration: 300 });
         }
@@ -456,6 +471,8 @@ export function LossStage(props: { hand: Card[]; locale: Locale; clock: Clock | 
           animate(part('.seal-wax'), [{ transform: 'scale(1)' }, { transform: 'scale(1.1)', offset: 0.3 }, { transform: 'scale(1.05)' }], {
             delay: impactAt, duration: 300, easing: 'ease-out',
           }),
+          // 印落下时，五片金色花瓣从印心沿单弧散开、减速飘落
+          sleep(impactAt).then(() => petals(part('.seal-stamp'), 1.3)),
           // 金屑：从印的边缘朝四周溅出几点，先快后慢，飞到一半开始熄灭。大小、方向、远近各不相同
           ...Array.from({ length: SEAL_SPARKS }, (_, i) => {
             const spark = document.createElement('span');
@@ -482,6 +499,7 @@ export function LossStage(props: { hand: Card[]; locale: Locale; clock: Clock | 
         ]),
       ];
       await faded;
+      if (!seal) dust(slot.querySelector('.stage-card')!);
     } else if (seal) {
       await Promise.all([part('.seal-wax'), part('.seal-stamp')].map((el) => animate(el, [{ opacity: 1 }], { duration: 250 })));
     }

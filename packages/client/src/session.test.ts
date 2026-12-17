@@ -419,15 +419,25 @@ describe('座位动效', () => {
   it('金币差额按变化前的状态计算，0 不显示', () => {
     // b 偷走 a 的 2 枚
     const robbed = upTo('a 不阻挡偷窃');
-    expect(coins(robbed)).toContainEqual({ playerId: 'a', kind: 'coins', delta: -2 });
-    expect(coins(robbed)).toContainEqual({ playerId: 'b', kind: 'coins', delta: 2 });
+    expect(coins(robbed)).toContainEqual({ playerId: 'a', kind: 'coins', delta: -2, total: 0, to: 'b' });
+    expect(coins(robbed)).toContainEqual({ playerId: 'b', kind: 'coins', delta: 2, total: 4, from: 'a' });
     // b 偷窃没钱的 a：两人金币都没变，不新增金币动效
     expect(coins(upTo('a 不阻挡落空的偷窃'))).toEqual(coins(upTo('a 不质疑落空的偷窃')));
   });
 
   it('同一座位的新动效替换还没播完的旧动效', () => {
-    expect(coins(upTo('a 收入'))).toEqual([{ playerId: 'a', kind: 'coins', delta: 1 }]);
-    expect(coins(upTo('a 不阻挡偷窃')).filter((m) => m.playerId === 'a')).toEqual([{ playerId: 'a', kind: 'coins', delta: -2 }]);
+    expect(coins(upTo('a 收入'))).toEqual([{ playerId: 'a', kind: 'coins', delta: 1, total: 2 }]);
+    expect(coins(upTo('a 不阻挡偷窃')).filter((m) => m.playerId === 'a')).toEqual([{ playerId: 'a', kind: 'coins', delta: -2, total: 0, to: 'b' }]);
+  });
+
+  it('偷窃的两条金币动效各记对方，金币从被偷者飞向偷窃者；别的金币变动不带方向', () => {
+    // a 偷回 b 的 2 枚：方向反过来
+    expect(coins(upTo('b 不阻挡偷窃'))).toEqual(expect.arrayContaining([
+      { playerId: 'b', kind: 'coins', delta: -2, total: 2, to: 'a' },
+      { playerId: 'a', kind: 'coins', delta: 2, total: 2, from: 'b' },
+    ]));
+    // 诈唬暗杀被拆穿、退回的 3 枚：不是偷窃
+    expect(coins(closeShowdown(upTo('b 翻开队长')))).toContainEqual({ playerId: 'b', kind: 'coins', delta: 3, total: 4 });
   });
 
   it('新声称才放背后灵：故事里已有的角色不重放，实际交换后从头讲', () => {
@@ -449,8 +459,8 @@ describe('座位动效', () => {
   it('对质那一批的动效等舞台收起后才放出来', () => {
     // b 诈唬暗杀被 a 质疑，翻开队长：退回的 3 枚金币和失去影响力同一批到达
     const resolved = upTo('b 翻开队长');
-    expect(coins(resolved)).not.toContainEqual({ playerId: 'b', kind: 'coins', delta: 3 });
-    expect(coins(closeShowdown(resolved))).toContainEqual({ playerId: 'b', kind: 'coins', delta: 3 });
+    expect(coins(resolved)).not.toContainEqual({ playerId: 'b', kind: 'coins', delta: 3, total: 4 });
+    expect(coins(closeShowdown(resolved))).toContainEqual({ playerId: 'b', kind: 'coins', delta: 3, total: 4 });
   });
 
   it('播完的动效可以移除；重连不补播，开新局清空故事', () => {
@@ -472,7 +482,7 @@ describe('政变', () => {
 
   it('发起者的座位每次政变都放背后灵，不看故事', () => {
     const [first] = coups(struck);
-    expect(first).toMatchObject({ playerId: 'a' });
+    expect(first).toMatchObject({ playerId: 'a', targetId: 'b' });
     const again = coups(run(received('coup', 'b', 'a 再政变 b', 'a 政变 b'), dropMotion(struck, first.id)));
     expect(again).toMatchObject([{ playerId: 'a' }]);
     expect(again[0].id).not.toBe(first.id);
