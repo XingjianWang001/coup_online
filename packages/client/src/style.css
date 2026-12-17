@@ -621,16 +621,17 @@ input:focus-visible {
   50% { opacity: 0; }
 }
 
-/* 动效关闭（motion.ts 的档位，系统开了减少动态效果时默认在这一档）：不位移、不模糊、不摊牌（牌直接是扇形），只留三段先后的淡入；悬停不倾斜，只留跟着指针的高光，单击照样抽牌 */
-:root[data-motion='off'] .entry-slot,
-:root[data-motion='off'] .code-cells .cell::after { animation: none; }
-:root[data-motion='off'] .entry-slot:hover { --tilt: 0deg; }
-:root[data-motion='off'] .app--entry h1 { animation: fade-in 240ms linear backwards; }
-:root[data-motion='off'] .entry-hand { animation: fade-in 240ms linear 120ms backwards; }
-:root[data-motion='off'] .entry-stage,
-:root[data-motion='off'] .app--entry .filing { animation: fade-in 240ms linear 240ms backwards; }
+/* 档位前缀都包在 :where() 里，不加权重：这些规则和别的规则谁赢，仍只看先后，和原来写在媒体查询里时一样。
+   动效关闭（motion.ts 的档位，系统开了减少动态效果时默认在这一档）：不位移、不模糊、不摊牌（牌直接是扇形），只留三段先后的淡入；悬停不倾斜，只留跟着指针的高光，单击照样抽牌 */
+:where(:root[data-motion='off']) .entry-slot,
+:where(:root[data-motion='off']) .code-cells .cell::after { animation: none; }
+:where(:root[data-motion='off']) .entry-slot:hover { --tilt: 0deg; }
+:where(:root[data-motion='off']) .app--entry h1 { animation: fade-in 240ms linear backwards; }
+:where(:root[data-motion='off']) .entry-hand { animation: fade-in 240ms linear 120ms backwards; }
+:where(:root[data-motion='off']) .entry-stage,
+:where(:root[data-motion='off']) .app--entry .filing { animation: fade-in 240ms linear 240ms backwards; }
 /* 切页不伸缩、不滑动，只留新旧两页的淡入淡出 */
-:root[data-motion='off']::view-transition-group(*) { animation: none; }
+:where(:root[data-motion='off'])::view-transition-group(*) { animation: none; }
 /* 入口的大牌：盖满屏幕，四周压暗（同浮层的遮罩），牌在正中，和对质、选牌舞台上的大牌一样大。
    一直亮着：光停在左上，鼠标或设备方向推着它走。点哪里都收回；拖动不滚页面，手机拿着倾斜时不会误滑 */
 .entry-spotlight {
@@ -658,8 +659,8 @@ input:focus-visible {
 .entry-spotlight.closing::before { opacity: 0; }
 .entry-spotlight.closing .big-card::after { --glow: 0; }
 .entry-spotlight.closing .big-card-lit { opacity: 0; }
-:root[data-motion='off'] .entry-spotlight .big-card { animation: fade-in 160ms linear; }
-:root[data-motion='off'] .entry-slot.picked .entry-card::after { animation: none; }
+:where(:root[data-motion='off']) .entry-spotlight .big-card { animation: fade-in 160ms linear; }
+:where(:root[data-motion='off']) .entry-slot.picked .entry-card::after { animation: none; }
 
 /* 离开房间回到入口：点灯只在打开页面时播一次，回来时整页一起淡入，菜单不用再等一秒 */
 .app--entry-return h1,
@@ -2828,7 +2829,7 @@ button.post-game-reveal .card { transition: box-shadow 180ms ease; }
 button.post-game-reveal:not([aria-disabled]) .card {
   box-shadow: 0 0 14px color-mix(in srgb, currentColor 40%, transparent);
 }
-:root:not([data-motion='off']) button.post-game-reveal:not([aria-disabled]) .card { animation: reveal-breathe 2.4s ease-in-out infinite; }
+:where(:root:not([data-motion='off'])) button.post-game-reveal:not([aria-disabled]) .card { animation: reveal-breathe 2.4s ease-in-out infinite; }
 /* 赛后揭晓：还没揭晓的暗牌缓缓呼吸，点就揭晓（不再写一句说明） */
 @keyframes reveal-breathe {
   50% { box-shadow: 0 0 24px color-mix(in srgb, currentColor 65%, transparent); }
@@ -3022,59 +3023,59 @@ body:has(.stage-overlay[open]) .seat.winner .seat-crown { visibility: hidden; }
 }
 
 /* ---------- 动效关闭：保留透明度/颜色反馈，去掉位移与翻转 ---------- */
-:root[data-motion='off'] .card-tip,
-:root[data-motion='off'] .action-tip { translate: none; }
+:where(:root[data-motion='off']) .card-tip,
+:where(:root[data-motion='off']) .action-tip { translate: none; }
 
-:root[data-motion='off'] .cards-row .card,
-:root[data-motion='off'] .card-back,
-:root[data-motion='off'] .notice,
-:root[data-motion='off'] .controls-body,
-:root[data-motion='off'] .log,
-:root[data-motion='off'] .overlay,
-:root[data-motion='off'] .panel {
+:where(:root[data-motion='off']) .cards-row .card,
+:where(:root[data-motion='off']) .card-back,
+:where(:root[data-motion='off']) .notice,
+:where(:root[data-motion='off']) .controls-body,
+:where(:root[data-motion='off']) .log,
+:where(:root[data-motion='off']) .overlay,
+:where(:root[data-motion='off']) .panel {
   animation: none;
 }
-:root[data-motion='off'] .notice,
-:root[data-motion='off'] .controls-body,
-:root[data-motion='off'] .log,
-:root[data-motion='off'] .overlay,
-:root[data-motion='off'] .panel {
+:where(:root[data-motion='off']) .notice,
+:where(:root[data-motion='off']) .controls-body,
+:where(:root[data-motion='off']) .log,
+:where(:root[data-motion='off']) .overlay,
+:where(:root[data-motion='off']) .panel {
   animation: fade-in 120ms linear;
 }
-:root[data-motion='off'] .cards-row .card.unavailable { animation: reveal-fade 200ms linear; }
-:root[data-motion='off'] .cards-row .card.post-game-revealed { animation: fade-in 200ms linear; }
-:root[data-motion='off'] button.post-game-reveal,
-:root[data-motion='off'] button.post-game-reveal .card { transition: none; }
-:root[data-motion='off'] .card-ability { transition: none; }
-:root[data-motion='off'] .seat.winner { animation: none; }
-:root[data-motion='off'] .seat.winner .seat-crown { animation: fade-in 200ms linear both; }
+:where(:root[data-motion='off']) .cards-row .card.unavailable { animation: reveal-fade 200ms linear; }
+:where(:root[data-motion='off']) .cards-row .card.post-game-revealed { animation: fade-in 200ms linear; }
+:where(:root[data-motion='off']) button.post-game-reveal,
+:where(:root[data-motion='off']) button.post-game-reveal .card { transition: none; }
+:where(:root[data-motion='off']) .card-ability { transition: none; }
+:where(:root[data-motion='off']) .seat.winner { animation: none; }
+:where(:root[data-motion='off']) .seat.winner .seat-crown { animation: fade-in 200ms linear both; }
 /* 不呼吸，但保留「快到时」的状态：静态的红；进度条不滑，按每次刷新跳 */
-:root[data-motion='off'] .decision-timer.urgent .inline-icon { animation: none; }
-:root[data-motion='off'] .decision-bar { transition: none; }
-:root[data-motion='off'] .seat-aim { transition: none; }
-:root[data-motion='off'] .role-btn { transition: none; }
-:root[data-motion='off'] .coin-delta { animation: coin-fade 600ms linear both; }
-:root[data-motion='off'] .coin-count.bump { animation: none; }
+:where(:root[data-motion='off']) .decision-timer.urgent .inline-icon { animation: none; }
+:where(:root[data-motion='off']) .decision-bar { transition: none; }
+:where(:root[data-motion='off']) .seat-aim { transition: none; }
+:where(:root[data-motion='off']) .role-btn { transition: none; }
+:where(:root[data-motion='off']) .coin-delta { animation: coin-fade 600ms linear both; }
+:where(:root[data-motion='off']) .coin-count.bump { animation: none; }
 /* 几乎瞬时，但仍触发 transitionend（表态面板复位选目标、滚进视口靠它） */
-:root[data-motion='off'] .collapse { transition-duration: 1ms; }
-:root[data-motion='off'] .nameplate-text {
+:where(:root[data-motion='off']) .collapse { transition-duration: 1ms; }
+:where(:root[data-motion='off']) .nameplate-text {
   animation:
     fade-in 160ms ease,
     speak-out 200ms ease 2800ms forwards;
 }
-:root[data-motion='off'] .notice-region {
+:where(:root[data-motion='off']) .notice-region {
   transition: grid-template-rows 1ms linear 119ms;
 }
-:root[data-motion='off'] .notice-region .transient-message {
+:where(:root[data-motion='off']) .notice-region .transient-message {
   transition: opacity 120ms linear;
 }
-:root[data-motion='off'] .notice-region.exiting .transient-message {
+:where(:root[data-motion='off']) .notice-region.exiting .transient-message {
   transform: none;
 }
 /* 抽屉不滑：淡入淡出 */
-:root[data-motion='off'] :is(.board > .notice-region, .music-notice, .offline-notice) .transient-message { animation: fade-in 120ms linear; }
-:root[data-motion='off'] :is(.board > .notice-region, .music-notice, .offline-notice) .transient-message { transition: opacity 120ms linear; }
-:root[data-motion='off'] :is(.board > .notice-region, .music-notice, .offline-notice).exiting .transient-message { opacity: 0; transform: none; }
+:where(:root[data-motion='off']) :is(.board > .notice-region, .music-notice, .offline-notice) .transient-message { animation: fade-in 120ms linear; }
+:where(:root[data-motion='off']) :is(.board > .notice-region, .music-notice, .offline-notice) .transient-message { transition: opacity 120ms linear; }
+:where(:root[data-motion='off']) :is(.board > .notice-region, .music-notice, .offline-notice).exiting .transient-message { opacity: 0; transform: none; }
 
 /* ---------- 发牌展示：从屏幕上方的牌堆依次发牌、落定、翻开 ---------- */
 .showcase-overlay {
@@ -3401,10 +3402,10 @@ body:has(.stage-overlay[open]) .seat.winner .seat-crown { visibility: hidden; }
   animation: none;
 }
 
-:root[data-motion='off'] .showcase-flipper.dealt { animation: fade-in 200ms linear var(--lead) both; }
-:root[data-motion='off'] .showcase-flipper.dealt .big-card::after,
-:root[data-motion='off'] .showcase-flipper.dealt .big-card-lit { animation: none; }
-:root[data-motion='off'] .showcase-tip { translate: none; }
+:where(:root[data-motion='off']) .showcase-flipper.dealt { animation: fade-in 200ms linear var(--lead) both; }
+:where(:root[data-motion='off']) .showcase-flipper.dealt .big-card::after,
+:where(:root[data-motion='off']) .showcase-flipper.dealt .big-card-lit { animation: none; }
+:where(:root[data-motion='off']) .showcase-tip { translate: none; }
 
 /* ---------- 对质舞台 / 私下选牌：放大展示的手牌（方案 A：暗场 + 牌框升温 + 快翻） ---------- */
 .stage-overlay {
@@ -3719,9 +3720,9 @@ button.stage-slot[aria-disabled='true'] { cursor: default; }
 }
 .stage-ask p { margin: 0; font-size: 15px; line-height: 1.5; text-wrap: balance; }
 
-:root[data-motion='off'] .stage-slot { transition: none; }
-:root[data-motion='off'] .stage-slot[data-focus],
-:root[data-motion='off'] .stage-slot[data-picked] { translate: none; }
+:where(:root[data-motion='off']) .stage-slot { transition: none; }
+:where(:root[data-motion='off']) .stage-slot[data-focus],
+:where(:root[data-motion='off']) .stage-slot[data-picked] { translate: none; }
 
 /* ---------- 移动端 ---------- */
 @media (max-width: 768px) {
