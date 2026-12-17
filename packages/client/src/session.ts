@@ -34,7 +34,7 @@ export type SeatMotion =
   // honest：自己声称、手里正好有这个角色（只有本机知道，别人的屏幕上永远是普通背后灵）
   | { id: number; playerId: string; kind: 'ghost'; role: Role; honest: boolean }
   // 政变：发起者座位上的纹章玫瑰背后灵。不看故事，每次政变都放；到 COUP_GHOST_MS 由 App 收掉，不等动画回调
-  | { id: number; playerId: string; kind: 'coup' };
+  | { id: number; playerId: string; kind: 'coup'; targetId: string };
 
 // 提示条（CONTEXT.md）：id 递增，过渡动画和到点收起靠它对号
 export interface TransientNoticeState {
@@ -414,7 +414,7 @@ function seatMotions(s: Session, entries: LogEntry[]): { motions: SeatMotion[]; 
   for (const { id, event: e } of entries) {
     if (e.type === 'coinsChanged') coins.set(e.playerId, { id, coins: e.coins });
     else if (e.type === 'actionChosen' && e.claimedRole) ghost(id, e.actorId, e.claimedRole);
-    else if (e.type === 'actionChosen' && e.action === 'coup') motions.push({ id, playerId: e.actorId, kind: 'coup' });
+    else if (e.type === 'actionChosen' && e.action === 'coup' && e.targetId) motions.push({ id, playerId: e.actorId, kind: 'coup', targetId: e.targetId });
     else if (e.type === 'blocked') ghost(id, e.blockerId, e.role);
     else if (e.type === 'exchangeDrew') stories[e.playerId] = []; // 只宣布、被抓到没换成的交换没有这个事件
   }

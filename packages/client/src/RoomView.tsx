@@ -611,7 +611,7 @@ function SeatGhost({ motion, onDone }: { motion: Extract<SeatMotion, { kind: 'gh
 // 这条动效到 COUP_GHOST_MS 由 App 收掉（被政变的人等它收掉才看到选牌界面），所以这里只管播，不回调。
 // 完整档：玫瑰显形后离开发起者，划弧飞到目标座位，落下时目标闪一圈、溅金屑和花瓣、牌桌震一下；600ms 起飞、460ms 落定，在 COUP_GHOST_MS 之内
 const STRIKE_AT_MS = 600;
-function SeatCoup({ targetId }: { targetId?: string }) {
+function SeatCoup({ targetId }: { targetId: string }) {
   const ref = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
     const ghost = ref.current!;
@@ -630,7 +630,7 @@ function SeatCoup({ targetId }: { targetId?: string }) {
         ], { duration: COUP_GHOST_MS, easing: EASE_OUT_EXPO, fill: 'both' });
     const throwAt = setTimeout(() => {
       // 目标是另一个座位，按 data-seat 找它在屏幕上的位置
-      const target = targetId && document.querySelector(`[data-seat="${CSS.escape(targetId)}"]`);
+      const target = document.querySelector(`[data-seat="${CSS.escape(targetId)}"]`);
       if (target) strike(seat, target, ghost.querySelector('svg') ?? ghost, () => shake(seat.closest('.board') ?? seat));
     }, STRIKE_AT_MS);
     return () => {
@@ -650,7 +650,8 @@ function SeatCoup({ targetId }: { targetId?: string }) {
 // 每条金币动效挂一个新的计数（key 是动效的 id）：动效收掉（+N 淡出）后换回不带动效的计数，显示服务器给的数，中途被打断也不会停在半路
 const COIN_FLY_MS = 420;
 const COIN_GAP_MS = 90;
-const COIN_FLY_MAX = 6;
+// 最后一枚要在这条座位动效收掉（+N 淡出，style.css：延迟 260ms + 600ms）之前落地：(5 - 1) × 90 + 420 = 780ms。现行规则一次最多收 3 枚
+const COIN_FLY_MAX = 5;
 const COIN_DRAIN_MS = 65;
 function CoinCount({ coins, motion, playCoin }: { coins: number; motion?: Extract<SeatMotion, { kind: 'coins' }>; playCoin?: (playerId: string) => void }) {
   const ref = useRef<HTMLSpanElement>(null);
@@ -711,7 +712,8 @@ function CoinCount({ coins, motion, playCoin }: { coins: number; motion?: Extrac
       layer.remove();
     };
   }, []);
-  return <span ref={ref} className={motion ? 'coin-count bump' : 'coin-count'}>{shown}</span>;
+  // 没有动效时直接显示服务器给的数：这个组件可能一直挂着（单机再来一局不经过大厅），shown 只在挂载时取过一次
+  return <span ref={ref} className={motion ? 'coin-count bump' : 'coin-count'}>{animated ? shown : coins}</span>;
 }
 
 // 针对性行动的目标在问询与对质期间被标出；进入选失去的影响力后让位给 losing
@@ -789,13 +791,18 @@ function GameBoard(props: {
   // 只在自己赢时撒金箔（只在完整档）；别人赢、旁观都不撒。揭穿谎言直接结束时对质舞台还开着，等它收起再撒（同戴冠，见 style.css）。
   // 舞台由 App 开关，牌桌只能看它还在不在
   const iWon = state.phase === 'gameOver' && !!me && state.winnerId === me;
+  // 重连进一局已经赢了的牌局不补撒：只在看着牌局结束时撒
+  const sawGame = useRef(false);
+  if (state.phase !== 'gameOver') sawGame.current = true;
   useEffect(() => {
-    if (!iWon) return;
+    if (!iWon || !sawGame.current) return;
     let timer: ReturnType<typeof setTimeout>;
-    const waitStage = () => {
-      timer = document.querySelector('.stage-overlay[open]') ? setTimeout(waitStage, 200) : setTimeout(foil, 350);
+    // 对质的揭晓几秒就收；等了 10 秒舞台还开着就不撒了
+    const waitStage = (triesLeft: number) => {
+      if (!document.querySelector('.stage-overlay[open]')) timer = setTimeout(foil, 350);
+      else if (triesLeft > 0) timer = setTimeout(() => waitStage(triesLeft - 1), 200);
     };
-    waitStage();
+    waitStage(50);
     return () => clearTimeout(timer);
   }, [iWon]);
 
@@ -915,7 +922,7 @@ function GameBoard(props: {
         </div>
         {renderNameplate(p.id)}
         {ghost?.kind === 'ghost' && <SeatGhost key={ghost.id} motion={ghost} onDone={props.onMotionDone} />}
-        {coup && <SeatCoup key={coup.id} targetId={state.lossPlayerId ?? undefined} />}
+        {coup?.kind === 'coup' && <SeatCoup key={coup.id} targetId={coup.targetId} />}
         {aim && p.id !== me && p.alive && (
           <span className={`seat-aim${aimedAt === p.id ? ' active' : ''}`} style={{ color: aim.color }} aria-hidden="true">
             {aim.icon}

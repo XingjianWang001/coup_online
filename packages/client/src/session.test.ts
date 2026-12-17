@@ -482,7 +482,7 @@ describe('政变', () => {
 
   it('发起者的座位每次政变都放背后灵，不看故事', () => {
     const [first] = coups(struck);
-    expect(first).toMatchObject({ playerId: 'a' });
+    expect(first).toMatchObject({ playerId: 'a', targetId: 'b' });
     const again = coups(run(received('coup', 'b', 'a 再政变 b', 'a 政变 b'), dropMotion(struck, first.id)));
     expect(again).toMatchObject([{ playerId: 'a' }]);
     expect(again[0].id).not.toBe(first.id);
