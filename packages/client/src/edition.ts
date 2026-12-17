@@ -19,6 +19,8 @@ export function inviteLink(base: string | null, roomCode: string, toy = TOY, pat
 interface ToySdk {
   isSupport(ability: string): Promise<boolean>;
   getUserProfile(): Promise<{ nickname?: unknown }>;
+  // JWT，默认 10 分钟有效；玩家和 getUserProfile 共用同一个授权框
+  getIdentityToken(): Promise<{ token?: unknown }>;
   share(req: { path: string }): Promise<void>;
   // 要在玩家点按的那一下里调
   navigate(req: { type: 'space'; id: string }): Promise<void>;
@@ -127,6 +129,18 @@ export async function toyNickname(sdk: Pick<ToySdk, 'getUserProfile'> | undefine
   try {
     if (!sdk || !(await supported)) return null;
     return clampNickname((await sdk.getUserProfile()).nickname);
+  } catch {
+    return null;
+  }
+}
+
+// 玩家的身份令牌，交给服务器验签（ADR 0019）。拿不到（SDK 不在、不支持、没开通外部服务访问、没登录、玩家拒绝）都是 null，照常能玩。
+// 要在取到昵称之后再要：玩家那时已经同意过授权，不会再弹第二个框
+export async function toyIdentityToken(sdk: Pick<ToySdk, 'getIdentityToken'> | undefined, supported: Promise<boolean>): Promise<string | null> {
+  try {
+    if (!sdk || !(await supported)) return null;
+    const { token } = await sdk.getIdentityToken();
+    return typeof token === 'string' && token ? token : null;
   } catch {
     return null;
   }

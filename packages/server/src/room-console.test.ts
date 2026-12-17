@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { forfeit } from '@coup/engine';
 import { Room } from './room.ts';
+import { publish, pushJoined } from './push.ts';
 import type { GameRepository } from './repository.ts';
 import { roomCheck } from '../../../scripts/deploy-room-check.mjs';
 
@@ -54,6 +55,26 @@ describe('Room 控制台快照分档', () => {
     expect(snapshot.game?.deck.length).toBe(11);
     expect(snapshot.players.find((p) => p.isComputer)?.temperament).toBeDefined();
     expect(JSON.stringify(snapshot)).not.toContain(alice.secret);
+  });
+
+  it('确认过 B站 账号的座位在快照里只标 bilibili，账号本身不进快照，也不进发给客户端的任何消息', () => {
+    vi.useFakeTimers();
+    const room = makeRoom();
+    const alice = room.addPlayer('Alice', 'sock1');
+    const bob = room.addPlayer('Bob', 'sock2');
+    alice.toyOpenId = 'toy-open-id-secret';
+    const snapshot = room.consoleSnapshot();
+    expect(snapshot.players.find((p) => p.id === alice.id)?.bilibili).toBe(true);
+    expect(snapshot.players.find((p) => p.id === bob.id)).not.toHaveProperty('bilibili');
+    expect(JSON.stringify(snapshot)).not.toContain('toy-open-id-secret');
+
+    const sent: unknown[] = [];
+    const io = { to: () => ({ emit: (_event: string, payload: object) => void sent.push(payload) }) };
+    pushJoined(io, room, alice, false);
+    room.startGame(alice.id, 'sock1');
+    publish(io, room, []);
+    expect(sent.length).toBeGreaterThan(2);
+    expect(JSON.stringify(sent)).not.toContain('toy-open-id-secret');
   });
 
   it('部署检查读的就是真实快照：busy 要确认并列出在打的真人，waiting 只提示，idle 不出声', () => {

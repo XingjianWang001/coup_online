@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { creditsFor, siteFor } from './credits.ts';
+import { creditsFor, siteFor, toyIdFor } from './credits.ts';
 
 it('returns only the credits for the requested site and language, with a separate default roster', () => {
   const fallback = { name: 'Example alias', contribution: 'Development' };
@@ -33,4 +33,20 @@ it('returns the filing and card style switch for the requested site only', () =>
   expect(siteFor(sites, 'game.example')).toEqual({ filing: { icp: 'ICP-2' }, cardStyles: false });
   expect(siteFor(sites, 'other.example')).toEqual({ cardStyles: false });
   expect(siteFor({}, 'localhost:8787')).toEqual({ cardStyles: true });
+});
+
+it('reads the Toy ID per site, only as a string of digits, and keeps it out of what siteFor returns', () => {
+  const sites = {
+    'cards.example': { toyId: '1001', cardStyles: true },
+    'game.example': { toyId: 1001 },
+    'other.example': { toyId: 'abc' },
+    'null.example': null as never,
+  };
+  expect(toyIdFor(sites, 'CARDS.example:8080')).toBe('1001');
+  expect(toyIdFor(sites, 'game.example')).toBeNull();
+  expect(toyIdFor(sites, 'other.example')).toBeNull();
+  expect(toyIdFor(sites, 'null.example')).toBeNull();
+  expect(toyIdFor(sites, 'unknown.example')).toBeNull();
+  expect(toyIdFor({}, 'localhost')).toBeNull();
+  expect(siteFor(sites, 'cards.example')).toEqual({ cardStyles: true });
 });

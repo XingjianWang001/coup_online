@@ -76,7 +76,7 @@ function roomHtml(room) {
     const s = seats.get(p.id);
     const t = p.temperament;
     return `<tr><td>${esc(p.name)}${p.id === room.hostId ? '（房主）' : ''}</td>
-      <td>${p.isComputer ? `电脑 · ${STRENGTH[p.strength] ?? esc(p.strength)}` : '真人'}</td>
+      <td>${p.isComputer ? `电脑 · ${STRENGTH[p.strength] ?? esc(p.strength)}` : p.bilibili ? '真人 · B站' : '真人'}</td>
       <td>${p.isComputer ? '—' : p.connected ? '在线' : p.present ? '断线宽限中' : '离线'}</td>
       <td>${t ? `诈唬 ${t.bluff.toFixed(2)} · 多疑 ${t.suspicion.toFixed(2)} · 进攻 ${t.aggression.toFixed(2)}` : '—'}</td>
       <td class="n">${s ? s.coins : '—'}</td><td>${s ? roles(s.hand) : '—'}</td><td>${s ? roles(s.revealed) : '—'}</td>

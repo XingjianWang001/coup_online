@@ -100,6 +100,8 @@ export interface RoomPlayer {
   // 电脑玩家没有连接：connected 恒为 false，所以它不算在场、不能当房主、任何连接都冒充不了它
   isComputer: boolean;
   strength?: Strength; // 只有电脑玩家有
+  // 平台确认过的 B站 账号标识（ADR 0019）。只在内存里，不落盘、不进日志、不发给任何客户端；控制台只看有没有
+  toyOpenId?: string;
 }
 
 type JoinResult =
@@ -1002,6 +1004,7 @@ export class Room {
         isComputer: p.isComputer,
         connected: p.connected,
         present: this.isPresent(p),
+        ...(p.toyOpenId && { bilibili: true }),
         ...(p.strength && { strength: p.strength }),
         ...(this.temperaments.has(p.id) && { temperament: this.temperaments.get(p.id) }),
       })),
