@@ -19,7 +19,7 @@ import { TUTORIAL_RULE_TIPS } from './rules.ts';
 import { RoomView, TransientMessage, type Lesson } from './RoomView.tsx';
 import { followToySafeArea, randomNickname, SERVER, TITLE, TOY, toyNickname } from './edition.ts';
 import { ExchangeStage, LossStage, ShowdownStage } from './ShowdownStage.tsx';
-import { applyMotionLevel, loadMotionLevel, persistMotionLevel, type MotionLevel } from './motion.ts';
+import { applyMotionLevel, loadMotionLevel, motionOff, persistMotionLevel, type MotionLevel } from './motion.ts';
 
 const REACTION_MS = 3000; // 与 style.css 里 .nameplate-text 的淡出时刻对齐
 // 不短于 style.css 里牌局提示条的滑出（--notice-exit-duration）
@@ -73,6 +73,8 @@ if (IN_TOY) void followToySafeArea(window.toy);
 const TOY_PROFILE: Promise<boolean> = (IN_TOY && window.toy?.isSupport('getUserProfile').catch(() => false)) || Promise.resolve(false);
 // 整个页面一份背景音乐；放在模块里，开发模式下 StrictMode 重复挂载也不会建出第二份
 const music = createMusic();
+
+const playCoin = (playerId: string) => music.playEffect('coin', playerId);
 
 function browserStorage(): Storage | null {
   try {
@@ -221,7 +223,8 @@ export function App() {
     const added = motions.filter((m) => m.kind === 'coins' && !previousMotions.current.includes(m));
     previousMotions.current = motions;
     const coin = added.find((m) => m.kind === 'coins' && m.delta > 0) ?? added[0];
-    if (coin) music.playEffect('coin', coin.playerId);
+    // 完整和精简档由座位上的钱数逐枚响（RoomView 的 CoinCount），这里只在关闭档整笔响一次
+    if (coin && motionOff()) music.playEffect('coin', coin.playerId);
   }, [motions]);
   // 政变的背后灵按时长收掉，不等座位上的动画回调：发起者的座位中途卸载、页面在后台时动画播不完，
   // 而被政变的人要等它收掉才看到选牌界面（session.ts 的 openStages）
@@ -816,6 +819,7 @@ export function App() {
           log={log}
           motions={motions}
           onMotionDone={finishMotion}
+          playCoin={playCoin}
           selectedAction={selectedAction}
           setSelectedAction={setSelectedAction}
           onStart={startGame}

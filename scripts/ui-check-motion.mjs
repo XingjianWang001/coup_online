@@ -68,7 +68,8 @@ export default async function motionScenario(ui) {
       const before = pub().players.find((p) => p.id === me.id).coins;
       bot.intent({ type: 'chooseAction', action: 'steal', targetId: me.id });
       await until('Me 被针对', () => has('.seat.self.targeted'));
-      const label = await text('.seat.self .name .visually-hidden');
+      // 自己的座位名字里有两段读屏文字：「（你）」在前、「被针对」在后，要合起来看
+      const label = await ui.evaluate(`[...document.querySelectorAll('.seat.self .name .visually-hidden')].map((e) => e.textContent).join('')`);
       assert(/targeted|被针对/.test(label ?? ''), `被针对的读屏文字缺失：${label}`);
       await ui.shot('targeted');
       await everyonePasses(current);

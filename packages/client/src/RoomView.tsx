@@ -7,6 +7,7 @@ import { copyToClipboard } from './clipboard.ts';
 import { inviteLink, TOY, toyQrCode, toyShare } from './edition.ts';
 import { useModalDialog } from './dialog.ts';
 import { EASE_OUT, motionOff, useSmoothHeight } from './motion.ts';
+import { centerOf, coinSparks, dust, foil, shake, strike } from './fx.ts';
 import type { LatestReaction, ReactionBubble, SeatMotion, TransientNoticeState } from './session.ts';
 import { placeSeats, type PlacedSeat, type SeatSide } from './seating.ts';
 import { localizeCoinCount, localizeNotice, translate, translateParts, type Locale } from './localization.ts';
@@ -165,6 +166,8 @@ interface RoomViewProps {
   log: LogEntry[];
   motions: SeatMotion[];
   onMotionDone: (id: number) => void;
+  // 金币逐枚响：每落袋、每花掉一枚响一次（关闭档不传进来逐枚响，App 整笔响一次）
+  playCoin?: (playerId: string) => void;
   tunnelUrl: string | null;
   canStartTunnel: boolean;
   tunnelLoading: boolean;
@@ -303,6 +306,7 @@ export function RoomView(props: RoomViewProps) {
       log={props.log}
       motions={props.motions}
       onMotionDone={props.onMotionDone}
+      playCoin={props.playCoin}
       selectedAction={props.selectedAction}
       setSelectedAction={props.setSelectedAction}
       onAction={props.onAction}
@@ -604,8 +608,10 @@ function SeatGhost({ motion, onDone }: { motion: Extract<SeatMotion, { kind: 'gh
 }
 
 // 政变：金色的纹章玫瑰从发起者身后显形。和声称的背后灵同样的大小、透明度和曲线，只是停留得久一点，没有牌光。
-// 这条动效到 COUP_GHOST_MS 由 App 收掉（被政变的人等它收掉才看到选牌界面），所以这里只管播，不回调
-function SeatCoup() {
+// 这条动效到 COUP_GHOST_MS 由 App 收掉（被政变的人等它收掉才看到选牌界面），所以这里只管播，不回调。
+// 完整档：玫瑰显形后离开发起者，划弧飞到目标座位，落下时目标闪一圈、溅金屑和花瓣、牌桌震一下；600ms 起飞、460ms 落定，在 COUP_GHOST_MS 之内
+const STRIKE_AT_MS = 600;
+function SeatCoup({ targetId }: { targetId?: string }) {
   const ref = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
     const ghost = ref.current!;
@@ -622,13 +628,90 @@ function SeatCoup() {
           { opacity: 0.5, transform: 'scale(1.05)', offset: 0.3 },
           { opacity: 0, transform: 'scale(1.5)' },
         ], { duration: COUP_GHOST_MS, easing: EASE_OUT_EXPO, fill: 'both' });
-    return () => run.cancel();
-  }, []);
+    const throwAt = setTimeout(() => {
+      // 目标是另一个座位，按 data-seat 找它在屏幕上的位置
+      const target = targetId && document.querySelector(`[data-seat="${CSS.escape(targetId)}"]`);
+      if (target) strike(seat, target, ghost.querySelector('svg') ?? ghost, () => shake(seat.closest('.board') ?? seat));
+    }, STRIKE_AT_MS);
+    return () => {
+      run.cancel();
+      clearTimeout(throwAt);
+    };
+  }, [targetId]);
   return (
     <span ref={ref} className="seat-ghost seat-ghost--coup" aria-hidden="true">
       <RoseIcon />
     </span>
   );
+}
+
+// 钱数。完整和精简档：收钱时金币一枚枚从桌心（偷窃时从被偷者的钱币上）划弧飞来，每落一枚加一、响一声，最后一枚落下时溅几点碎光（碎光只在完整档）；
+// 花钱时每 65ms 减一、响一声；被偷时每飞走一枚减一，不响（落袋那边响）。关闭档直接显示新值，金币声由 App 整笔响一次。
+// 每条金币动效挂一个新的计数（key 是动效的 id）：动效收掉（+N 淡出）后换回不带动效的计数，显示服务器给的数，中途被打断也不会停在半路
+const COIN_FLY_MS = 420;
+const COIN_GAP_MS = 90;
+const COIN_FLY_MAX = 6;
+const COIN_DRAIN_MS = 65;
+function CoinCount({ coins, motion, playCoin }: { coins: number; motion?: Extract<SeatMotion, { kind: 'coins' }>; playCoin?: (playerId: string) => void }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [animated] = useState(() => !!motion && !motionOff());
+  const [shown, setShown] = useState(animated && motion ? coins - motion.delta : coins);
+  useLayoutEffect(() => {
+    if (!animated || !motion) return;
+    const el = ref.current!;
+    const start = coins - motion.delta;
+    const step = (value: number, up: boolean) => {
+      setShown(value);
+      el.animate(up ? [{ transform: 'translateY(50%)', opacity: 0.2 }, { transform: 'none', opacity: 1 }] : [{ transform: 'translateY(-45%)', opacity: 0.3 }, { transform: 'none', opacity: 1 }], { duration: up ? 160 : 110, easing: EASE_OUT });
+    };
+    if (motion.delta < 0) {
+      const stolen = !!motion.to;
+      const timers = Array.from({ length: -motion.delta }, (_, i) => setTimeout(() => {
+        step(start - i - 1, false);
+        if (!stolen) playCoin?.(motion.playerId);
+      }, stolen ? i * COIN_GAP_MS : 30 + i * COIN_DRAIN_MS));
+      return () => timers.forEach(clearTimeout);
+    }
+    const icon = el.previousElementSibling ?? el;
+    // 起飞点在别的组件里（桌心的叙述，或被偷者座位上的钱币），按选择器取它在屏幕上的位置
+    const source = (motion.from && document.querySelector(`[data-seat="${CSS.escape(motion.from)}"] .coins svg`)) || document.querySelector('.narration') || document.querySelector('.table') || icon;
+    const from = centerOf(source);
+    const to = centerOf(icon);
+    const n = Math.min(motion.delta, COIN_FLY_MAX);
+    const layer = document.createElement('div');
+    layer.className = 'fx-layer';
+    document.body.append(layer);
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    const lift = Math.min(110, Math.hypot(dx, dy) * 0.3);
+    let landed = 0;
+    const runs = Array.from({ length: n }, (_, i) => {
+      const coin = document.createElement('i');
+      coin.className = 'fx fx-coin';
+      Object.assign(coin.style, { left: `${from.x}px`, top: `${from.y}px` });
+      layer.append(coin);
+      const spread = (i - (n - 1) / 2) * 16;
+      // 抛物线取六个点：横向匀速，纵向先抬后落
+      const frames = [0, 0.2, 0.4, 0.6, 0.8, 1].map((t) => ({
+        opacity: t === 0 ? 0 : 1,
+        transform: `translate(${dx * t + spread * Math.sin(Math.PI * t)}px, ${dy * t - 4 * lift * t * (1 - t)}px) scale(${1 - 0.35 * t})`,
+      }));
+      const run = coin.animate(frames, { duration: COIN_FLY_MS, delay: i * COIN_GAP_MS, easing: 'cubic-bezier(0.45, 0, 0.55, 1)', fill: 'both' });
+      run.finished.then(() => {
+        coin.remove();
+        landed += 1;
+        step(start + Math.round((motion.delta * landed) / n), true);
+        playCoin?.(motion.playerId);
+        if (landed === n) coinSparks(icon, Math.min(n + 2, 5));
+      }, () => {});
+      return run;
+    });
+    return () => {
+      runs.forEach((r) => r.cancel());
+      layer.remove();
+    };
+  }, []);
+  return <span ref={ref} className={motion ? 'coin-count bump' : 'coin-count'}>{shown}</span>;
 }
 
 // 针对性行动的目标在问询与对质期间被标出；进入选失去的影响力后让位给 losing
@@ -659,6 +742,8 @@ function GameBoard(props: {
   log: LogEntry[];
   motions: SeatMotion[];
   onMotionDone: (id: number) => void;
+  // 金币逐枚响：每落袋、每花掉一枚响一次（关闭档不传进来逐枚响，App 整笔响一次）
+  playCoin?: (playerId: string) => void;
   locale: Locale;
 }) {
   const { state, me } = props;
@@ -688,6 +773,31 @@ function GameBoard(props: {
   useEffect(() => {
     if (!props.selectedAction || !isMyTurn) setAimedAt(null);
   }, [props.selectedAction, isMyTurn]);
+
+  // 有人新翻开一张明牌（弃牌、出局）时，那张牌边扬起几粒浮尘（只在完整档）。重连后第一次拿到的状态只记下、不播
+  const revealedSeen = useRef(new Map<string, number>());
+  useEffect(() => {
+    const seen = revealedSeen.current;
+    for (const p of state.players) {
+      const before = seen.get(p.id);
+      seen.set(p.id, p.revealed.length);
+      if (before === undefined || p.revealed.length <= before) continue;
+      const card = document.querySelector(`[data-seat="${CSS.escape(p.id)}"] .cards-row > :last-child`);
+      if (card) dust(card);
+    }
+  }, [state]);
+  // 只在自己赢时撒金箔（只在完整档）；别人赢、旁观都不撒。揭穿谎言直接结束时对质舞台还开着，等它收起再撒（同戴冠，见 style.css）。
+  // 舞台由 App 开关，牌桌只能看它还在不在
+  const iWon = state.phase === 'gameOver' && !!me && state.winnerId === me;
+  useEffect(() => {
+    if (!iWon) return;
+    let timer: ReturnType<typeof setTimeout>;
+    const waitStage = () => {
+      timer = document.querySelector('.stage-overlay[open]') ? setTimeout(waitStage, 200) : setTimeout(foil, 350);
+    };
+    waitStage();
+    return () => clearTimeout(timer);
+  }, [iWon]);
 
   const narration = describePending(told, props.locale);
   // 终局：胜者写在桌心，座位戴冠、挂金环；不再另起横幅
@@ -759,7 +869,7 @@ function GameBoard(props: {
           {p.alive ? (
             <span className="coins" role="img" aria-label={localizeCoinCount(props.locale, p.coins)}>
               <CoinIcon />
-              <span key={`count-${coinMotion?.id ?? ''}`} className={coinMotion ? 'coin-count bump' : 'coin-count'}>{p.coins}</span>
+              <CoinCount key={`count-${coinMotion?.id ?? ''}`} coins={p.coins} motion={coinMotion?.kind === 'coins' ? coinMotion : undefined} playCoin={props.playCoin} />
               {coinMotion?.kind === 'coins' && (
                 <span
                   key={`delta-${coinMotion.id}`}
@@ -805,7 +915,7 @@ function GameBoard(props: {
         </div>
         {renderNameplate(p.id)}
         {ghost?.kind === 'ghost' && <SeatGhost key={ghost.id} motion={ghost} onDone={props.onMotionDone} />}
-        {coup && <SeatCoup key={coup.id} />}
+        {coup && <SeatCoup key={coup.id} targetId={state.lossPlayerId ?? undefined} />}
         {aim && p.id !== me && p.alive && (
           <span className={`seat-aim${aimedAt === p.id ? ' active' : ''}`} style={{ color: aim.color }} aria-hidden="true">
             {aim.icon}
