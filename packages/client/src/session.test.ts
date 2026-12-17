@@ -511,4 +511,18 @@ describe('政变', () => {
     // 不是自己在选牌时没有原因
     expect(lossCause(run(received('bystander', 'a', 'b 不阻挡暗杀')))).toBeNull();
   });
+
+  // 匕首只落在刺杀得手造成的那次弃牌上（App 按 lossCause 是暗杀来播）
+  it('刺杀得手时被刺的人选牌带落刀；被阻挡、被拆穿时不用选牌', () => {
+    expect(lossCause(run(received('bystander', 'b', 'b 不阻挡暗杀')))?.kind).toBe('assassinate');
+    expect(openStages(run(received('stab', 'b', 'a 不质疑阻挡'))).loss).toBe(false);
+    // a 质疑 b 的暗杀，b 没有刺客：翻牌就丢了那张，a 不用选牌
+    expect(openStages(closeShowdown(run(received('seats', 'a', 'b 翻开队长')))).loss).toBe(false);
+  });
+
+  it('质疑暗杀失败时，先为质疑丢的那张不带落刀，接着为暗杀丢的那张带', () => {
+    const challengeLost = closeShowdown(run(received('stab', 'b', 'a 翻开刺客')));
+    expect(lossCause(challengeLost)).toEqual({ kind: 'challenge', role: 'assassin' });
+    expect(lossCause(run(received('stab', 'b', 'b 不阻挡暗杀', 'a 翻开刺客'), challengeLost))).toEqual({ kind: 'assassinate', by: 'a' });
+  });
 });

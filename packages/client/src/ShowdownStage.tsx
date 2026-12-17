@@ -8,7 +8,7 @@ import type { LossCause, ShowdownView } from './session.ts';
 import { translate, translateParts, type Locale } from './localization.ts';
 import { DecisionTimer, type Clock } from './clock.tsx';
 import { BigCard, RoleIcon, RoseIcon } from './icons.tsx';
-import { dust, petals, shards } from './fx.ts';
+import { dust, petals, shards, stab, STAB_EXIT_MS, STAB_MS } from './fx.ts';
 import { inertWhen, LessonBlock, useLessonFocus, type Lesson } from './RoomView.tsx';
 
 // ---------- 对质舞台与私下选牌（动效：聚光、静止的牌带发热边框、快速翻牌、盖章；原型分支未归档） ----------
@@ -411,10 +411,17 @@ export function ShowdownStage(props: {
 // coup：被政变。确认后先在牌中心附近随机一处滴下一滴金色火漆，再盖上纹章玫瑰；印落下的那一刻溅出几点金屑，
 // 整个选牌界面震一下，牌原地褪色（不下沉，印留在落下的地方）；停一会儿再发出意图。各段时长见 SEAL_STEPS_MS
 const SEAL_SPARKS = 9;
+// 刺杀落刀前，选牌界面的标题和按钮先淡出的时长（算在落刀的总长里：120 + 1790 = 1910）
+export const STAB_LEAD_MS = 120;
 
-// cause、byName：标题说为什么要失去（谁政变、谁暗杀了你，或你的质疑失败了），认不出时退回泛泛的一句
-export function LossStage(props: { hand: Card[]; locale: Locale; clock: Clock | null; onLose: (cardId: string) => void; lesson?: Lesson | null; suspended: boolean; coup?: boolean; cause?: LossCause | null; byName?: string }) {
-  const { hand, locale, lesson } = props;
+// cause、byName：标题说为什么要失去（谁政变、谁暗杀了你，或你的质疑失败了），认不出时退回泛泛的一句。
+// 被刺杀（cause 是暗杀、档位不是关闭）：确认后弃牌意图立刻发出，界面留着播完落刀，再调 onSettled 收起；其余情况发出意图后马上调。
+// interrupt：落刀播着时又要你回应新决定，立刻收掉让路
+export function LossStage(props: { hand: Card[]; locale: Locale; clock: Clock | null; onLose: (cardId: string) => void; onSettled?: () => void; interrupt?: boolean; lesson?: Lesson | null; suspended: boolean; coup?: boolean; cause?: LossCause | null; byName?: string }) {
+  const { locale, lesson } = props;
+  // 意图发出后手牌会少掉那一张，落刀播着时牌定格在发出那一刻
+  const [kept, setKept] = useState<Card[] | null>(null);
+  const hand = kept ?? props.hand;
   // 被政变时倒计时不显示留给落印的那一段：归零前点了确认，落印播完时服务器还没超时
   const clock = useMemo(() => {
     const snapshot = props.clock?.snapshot;
@@ -429,11 +436,37 @@ export function LossStage(props: { hand: Card[]; locale: Locale; clock: Clock | 
   const slots = useRef<(HTMLElement | null)[]>([]);
   useModalDialog(() => {}, root, firstFocus as RefObject<HTMLElement>);
   useLessonFocus(root, lesson);
+  const stabbing = useRef<{ cancel: () => void; timers: ReturnType<typeof setTimeout>[] } | null>(null);
+  const settle = () => {
+    stabbing.current?.cancel();
+    stabbing.current?.timers.forEach(clearTimeout);
+    stabbing.current = null;
+    props.onSettled?.();
+  };
+  useEffect(() => {
+    if (props.interrupt && stabbing.current) settle();
+  }, [props.interrupt]);
+  useEffect(() => () => stabbing.current?.cancel(), []);
 
   async function lose() {
     if (picked === null || sent) return;
     setSent(true);
     const slot = slots.current[picked];
+    // 刺杀：标题和按钮先在 STAB_LEAD_MS 里淡出（牌不动），刀落下时不穿过标题；然后匕首钉进这张牌，和牌一起退场时整个界面跟着淡出
+    const card = props.cause?.kind === 'assassinate' && !motionOff() ? slot?.querySelector<HTMLElement>('.stage-card') : null;
+    if (card) {
+      setKept(props.hand);
+      props.onLose(hand[picked].id);
+      const stage = root.current!.querySelector<HTMLElement>('.stage')!;
+      stage.querySelectorAll('.stage-title, .stage-foot').forEach((el) => animate(el, [{ opacity: 0 }], { duration: STAB_LEAD_MS, easing: 'ease-out' }));
+      const run = { cancel: () => {}, timers: [] as ReturnType<typeof setTimeout>[] };
+      stabbing.current = run;
+      run.timers.push(setTimeout(() => {
+        run.cancel = stab(card)?.cancel ?? run.cancel;
+        animate(stage, [{ opacity: 0 }], { delay: STAB_EXIT_MS, duration: STAB_MS - STAB_EXIT_MS, easing: 'ease-in' });
+      }, STAB_LEAD_MS), setTimeout(settle, STAB_LEAD_MS + STAB_MS));
+      return;
+    }
     const seal = slot?.querySelector<HTMLElement>('.stage-seal');
     const part = (name: string) => seal!.querySelector(name)!;
     const spread = (max: number) => (Math.random() * 2 - 1) * max;
@@ -505,6 +538,7 @@ export function LossStage(props: { hand: Card[]; locale: Locale; clock: Clock | 
     }
     if (seal) await sleep(SEAL_STEPS_MS.hold);
     props.onLose(hand[picked].id);
+    props.onSettled?.();
   }
 
   const { cause, byName = '' } = props;
