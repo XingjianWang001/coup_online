@@ -215,6 +215,8 @@ io.on('connection', (socket) => {
       // 验完时这条连接可能已经入座，座位补上；还没入座的由 emitJoined 补
       const player = rooms.get(socket.data.roomCode)?.players.get(socket.data.playerId);
       if (player) player.toyOpenId = toyOpenId;
+    } catch {
+      // 现在抛不出来；留着是因为这里没人接，漏出去一个 rejection 就是进程退出
     } finally {
       socket.data.toyVerifying = false;
     }

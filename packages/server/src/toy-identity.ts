@@ -16,19 +16,30 @@ export type KeySource = (now: number) => Promise<Jwk[] | null>;
 
 export function cachedKeys(load: () => Promise<Jwk[]>): KeySource {
   let entry: { until: number; keys: Promise<Jwk[] | null> } | undefined;
+  // 上一份取到的公钥：重取失败时接着用，平台抖一下不至于谁都认不上
+  let good: Jwk[] | null = null;
   return (now) => {
     if (!entry || now >= entry.until) {
-      const keys = load().then((list) => (Array.isArray(list) ? list : null), () => null);
-      const fresh = { until: now + KEYS_TTL_MS, keys };
+      // entry 要在等结果之前换掉：同时来的调用拿同一个在途请求，不各取一次
+      const fresh: NonNullable<typeof entry> = {
+        until: now + KEYS_TTL_MS,
+        keys: load().then((list) => {
+          if (!Array.isArray(list)) throw new Error('no key list');
+          return (good = list);
+        }).catch(() => {
+          fresh.until = now + FAILED_TTL_MS;
+          return good;
+        }),
+      };
       entry = fresh;
-      void keys.then((list) => { if (!list) fresh.until = now + FAILED_TTL_MS; });
     }
     return entry.keys;
   };
 }
 
 async function fetchJwks(): Promise<Jwk[]> {
-  const res = await fetch(JWKS_URL, { signal: AbortSignal.timeout(5000) });
+  // 不跟重定向：公钥只认这个地址给的，被引到别处就等于谁都能签发令牌
+  const res = await fetch(JWKS_URL, { signal: AbortSignal.timeout(5000), redirect: 'error' });
   if (!res.ok) throw new Error(`jwks ${res.status}`);
   return ((await res.json()) as { keys: Jwk[] }).keys;
 }

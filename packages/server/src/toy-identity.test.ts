@@ -101,6 +101,24 @@ describe('cachedKeys', () => {
     expect(load).toHaveBeenCalledTimes(2);
   });
 
+  it('shares one fetch between calls that arrive together', async () => {
+    const { load, keys } = setup();
+    await Promise.all([keys(NOW.getTime()), keys(NOW.getTime())]);
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps using the last keys it got when a refresh fails', async () => {
+    const { privateKey, publicKey } = pair();
+    const load = vi.fn(async () => [jwkOf(publicKey, 'k1')]);
+    const keys = cachedKeys(load);
+    await keys(NOW.getTime());
+    load.mockRejectedValue(new Error('down'));
+    const later = new Date(NOW.getTime() + 300_000);
+    expect(await verifyToyToken(token(privateKey, { claims: { exp: seconds(later) + 600 } }), '1001', later, keys)).toBe('open-id-1');
+    await keys(later.getTime() + 29_000);
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
   it('treats a response without a key list as a failure', async () => {
     expect(await cachedKeys(async () => undefined as never)(NOW.getTime())).toBeNull();
   });
