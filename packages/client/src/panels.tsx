@@ -2,6 +2,7 @@ import { Fragment, useEffect, useId, useRef, useState, type CSSProperties, type 
 import { actionName, coinLegend, roleDescription, roleName, ROLES, rulesFor, type RuleLevel, type RuleSection, type RuleTip } from './rules.ts';
 import { useModalDialog } from './dialog.ts';
 import { CARD_STYLES, type CardStyle } from './cardStyle.ts';
+import { MOTION_LEVELS, type MotionLevel } from './motion.ts';
 import { LANGUAGE_OPTIONS, translate, type Locale } from './localization.ts';
 import { CoinIcon, HelpIcon, RoleIcon, SpeakerIcon } from './icons.tsx';
 import { MUSIC_PIECES, PIECE_NAMES, slideVolume, type MusicSettings } from './music.ts';
@@ -14,6 +15,8 @@ interface SettingsProps {
   onLocaleChange: (locale: Locale) => void;
   cardStyle?: CardStyle;
   onCardStyleChange: (style: CardStyle) => void;
+  motionLevel: MotionLevel;
+  onMotionLevelChange: (level: MotionLevel) => void;
   music: MusicSettings;
   onMusicChange: (settings: MusicSettings) => void;
   // 键盘快捷键：没有键盘的设备不给（undefined），设置里就没有这一项。说明在规则中心，这里只给入口
@@ -195,6 +198,8 @@ function MusicOptions({ locale, music, onMusicChange }: Pick<SettingsProps, 'loc
   );
 }
 
+const MOTION_LEVEL_NAMES = { full: 'motionFull', lite: 'motionLite', off: 'motionOff' } as const;
+
 // 一行一个设置：左边名字，右边分段按钮。底下仍是同名单选框，方向键切换、表单语义都照旧
 function ChoiceRow<T extends string>(props: { label: string; name: string; value: T; options: { value: T; label: string; lang?: string }[]; onChange: (value: T) => void }) {
   const labelId = useId();
@@ -234,29 +239,34 @@ function SettingsOptions(props: SettingsProps) {
   const shortcutsId = useId();
   return (
     <>
-      {(!TOY || props.cardStyle) && (
-        <div className="settings-group">
-          {/* Toy 版只有中文界面 */}
-          {!TOY && (
-            <ChoiceRow
-              label={translate(props.locale, 'language')}
-              name="locale"
-              value={props.locale}
-              options={LANGUAGE_OPTIONS.map((option) => ({ value: option.locale, label: option.label, lang: option.locale }))}
-              onChange={props.onLocaleChange}
-            />
-          )}
-          {props.cardStyle && (
-            <ChoiceRow
-              label={translate(props.locale, 'cardStyle')}
-              name="cardStyle"
-              value={props.cardStyle}
-              options={CARD_STYLES.map((style) => ({ value: style, label: translate(props.locale, style === 'totem' ? 'cardStyleTotem' : 'cardStyleDefault') }))}
-              onChange={props.onCardStyleChange}
-            />
-          )}
-        </div>
-      )}
+      <div className="settings-group">
+        {/* Toy 版只有中文界面 */}
+        {!TOY && (
+          <ChoiceRow
+            label={translate(props.locale, 'language')}
+            name="locale"
+            value={props.locale}
+            options={LANGUAGE_OPTIONS.map((option) => ({ value: option.locale, label: option.label, lang: option.locale }))}
+            onChange={props.onLocaleChange}
+          />
+        )}
+        {props.cardStyle && (
+          <ChoiceRow
+            label={translate(props.locale, 'cardStyle')}
+            name="cardStyle"
+            value={props.cardStyle}
+            options={CARD_STYLES.map((style) => ({ value: style, label: translate(props.locale, style === 'totem' ? 'cardStyleTotem' : 'cardStyleDefault') }))}
+            onChange={props.onCardStyleChange}
+          />
+        )}
+        <ChoiceRow
+          label={translate(props.locale, 'motionLevel')}
+          name="motionLevel"
+          value={props.motionLevel}
+          options={MOTION_LEVELS.map((level) => ({ value: level, label: translate(props.locale, MOTION_LEVEL_NAMES[level]) }))}
+          onChange={props.onMotionLevelChange}
+        />
+      </div>
       <MusicOptions locale={props.locale} music={props.music} onMusicChange={props.onMusicChange} />
       {props.shortcuts !== undefined && (
         <div className="settings-group">
