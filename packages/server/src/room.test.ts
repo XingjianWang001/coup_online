@@ -1,5 +1,5 @@
 // packages/server/src/room.test.ts
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { assert, afterEach, describe, expect, it, vi } from 'vitest';
 import { pickQuickJoinRoom, Room, type RoomOptions } from './room.ts';
 import { challenge, chooseAction, forfeit, type GameEvent, type GameState, type Role } from '@coup/engine';
 import type { GameRepository } from './repository.ts';
@@ -113,11 +113,11 @@ describe('Room 断连清理', () => {
 
     // 已弃权的 Bob 回来看结果，又在回收计时到点前断线
     vi.advanceTimersByTime(4 * 60_000);
-    room.addPlayer('Bob', 'sock2b', { id: bob.id, secret: bob.secret });
+    room.joinPlayer('Bob', 'sock2b', bob);
     room.markDisconnected(bob.id, 'sock2b');
     vi.advanceTimersByTime(60_000);
     expect(events.onEmpty).not.toHaveBeenCalled();
-    room.addPlayer('Bob', 'sock2c', { id: bob.id, secret: bob.secret });
+    room.joinPlayer('Bob', 'sock2c', bob);
     expect(room.players.has(bob.id)).toBe(true);
 
     room.markDisconnected(bob.id, 'sock2c');
@@ -135,7 +135,7 @@ describe('Room 连接归属', () => {
     const alice = room.addPlayer('Alice', 'old');
     room.hostId = alice.id;
     room.addPlayer('Bob', 'bob');
-    room.addPlayer('Alice', 'new', { id: alice.id, secret: alice.secret });
+    room.joinPlayer('Alice', 'new', alice);
 
     expect(() => room.startGame(alice.id, 'old')).toThrow('illegalIntent');
     expect(() => room.leavePlayer(alice.id, 'old')).toThrow('illegalIntent');
@@ -164,7 +164,7 @@ describe('Room 连接归属', () => {
     expect(room.markDisconnected(alice.id, 'first')).toBe(true);
     expect(room.playerList.find((p) => p.id === alice.id)?.connected).toBe(false);
     vi.advanceTimersByTime(89_000);
-    room.addPlayer('Alice', 'second', { id: alice.id, secret: alice.secret });
+    room.joinPlayer('Alice', 'second', alice);
     vi.advanceTimersByTime(1_001);
     expect(room.playerList.find((p) => p.id === alice.id)?.connected).toBe(true);
     expect(room.getPublicState()?.players.find((p) => p.id === alice.id)?.alive).toBe(true);
@@ -213,8 +213,8 @@ describe('Room 加入守卫', () => {
     const legacy = 'MoonlightCardCollector';
     returning.name = legacy;
     expect(() => room.addPlayer(legacy, 'guest')).toThrow('invalidName');
-    expect(() => room.addPlayer(legacy, 'other', { id: returning.id, secret: 'wrong' })).toThrow('invalidName');
-    expect(room.addPlayer(' ' + legacy, 'rejoined', returning).id).toBe(returning.id);
+    expect(() => room.joinPlayer(legacy, 'other', { id: returning.id, secret: 'wrong' })).toThrow('invalidName');
+    expect(room.joinPlayer(' ' + legacy, 'rejoined', returning)).toMatchObject({ kind: 'returning', player: { id: returning.id } });
   });
 
   it('六名玩家后拒绝第七名新玩家', () => {
@@ -234,13 +234,9 @@ describe('Room 加入守卫', () => {
       room.addPlayer(`Player ${index}`, `sock${index}`);
     }
 
-    const reconnected = room.addPlayer('Alice', 'replacement-socket', {
-      id: returning.id,
-      secret: returning.secret,
-    });
-
-    expect(reconnected).toBe(returning);
-    expect(reconnected.socketId).toBe('replacement-socket');
+    const reconnected = room.joinPlayer('Alice', 'replacement-socket', returning);
+    expect(reconnected).toEqual({ kind: 'returning', player: returning, previousSocketId: 'sock1' });
+    expect(returning.socketId).toBe('replacement-socket');
     expect(room.players.size).toBe(6);
   });
 
@@ -255,8 +251,8 @@ describe('Room 加入守卫', () => {
     const { room } = makeRoom();
     const p = room.addPlayer('Alice', 'sock1');
     room.game = { phase: 'choosingAction', players: [] } as unknown as GameState;
-    const re = room.addPlayer('Alice', 'sock2', { id: p.id, secret: p.secret });
-    expect(re.id).toBe(p.id);
+    const re = room.joinPlayer('Alice', 'sock2', p);
+    expect(re).toMatchObject({ kind: 'returning', player: { id: p.id } });
   });
 
   it('getPrivateState 牌局外玩家返回 null 而非抛错', () => {
@@ -541,7 +537,7 @@ describe('Room 大厅阶段', () => {
     expect(room.hostId).toBe(alice.id);
     room.markDisconnected(alice.id, 'sock1');
     expect(room.hostId).toBe(bob.id);
-    room.addPlayer('Alice', 'sock1b', { id: alice.id, secret: alice.secret });
+    room.joinPlayer('Alice', 'sock1b', alice);
     expect(room.hostId).toBe(bob.id);
     expect(() => room.startGame(alice.id, 'sock1b')).toThrow('hostOnly');
   });
@@ -668,7 +664,7 @@ describe('Room 牌局结束后', () => {
     room.rematch(alice.id, 'sock1');
     room.leavePlayer(bob.id, 'sock2');
     expect(room.previousWinnerId).toBeNull();
-    room.addPlayer('Bob', 'sock2b', { id: bob.id, secret: bob.secret });
+    room.joinPlayer('Bob', 'sock2b', bob);
     expect(crowned(room)).toEqual([]);
   });
 
@@ -677,7 +673,7 @@ describe('Room 牌局结束后', () => {
     const { room, alice, bob } = finishedRoom();
     room.markDisconnected(bob.id, 'sock2');
     room.rematch(alice.id, 'sock1');
-    room.addPlayer('Bob', 'sock2b', { id: bob.id, secret: bob.secret });
+    room.joinPlayer('Bob', 'sock2b', bob);
     expect(crowned(room)).toEqual(['Bob']);
   });
 
@@ -729,7 +725,7 @@ describe('Room 牌局结束后', () => {
     vi.useFakeTimers();
     const { room, alice, bob, carol } = finishedRoom();
     for (const [p, sock] of [[alice, 'sock1'], [bob, 'sock2'], [carol, 'sock3']] as const) room.markDisconnected(p.id, sock);
-    room.addPlayer('Bob', 'sock2b', { id: bob.id, secret: bob.secret });
+    room.joinPlayer('Bob', 'sock2b', bob);
     expect(room.hostId).toBe(bob.id);
   });
 
@@ -827,7 +823,7 @@ describe('Room 电脑玩家', () => {
     const { room, alice } = lobby();
     for (let i = 0; i < 4; i += 1) room.addComputer(alice.id, 'sock1');
     const [first, , , last] = computers(room);
-    room.addPlayer('Alice', 'sock1b', { id: alice.id, secret: alice.secret });
+    room.joinPlayer('Alice', 'sock1b', alice);
     expect(room.players.size).toBe(6);
 
     const carol = room.addPlayer('Carol', 'sock3');
@@ -845,7 +841,7 @@ describe('Room 电脑玩家', () => {
     const bob = room.addPlayer('Bob', 'sock2');
     room.markDisconnected(alice.id, 'sock1');
     expect(room.hostId).toBe(bob.id);
-    room.addPlayer('Alice', 'sock1b', { id: alice.id, secret: alice.secret });
+    room.joinPlayer('Alice', 'sock1b', alice);
     room.leavePlayer(bob.id, 'sock2');
     room.leavePlayer(alice.id, 'sock1b');
     const dave = room.addPlayer('Dave', 'sock4');
@@ -963,10 +959,11 @@ describe('Room 电脑玩家', () => {
     expect([...room.players.values()].every((p) => p.isComputer)).toBe(true);
     expect(vi.getTimerCount()).toBe(1);
 
-    const back = room.addPlayer('Alice', 'sock1b', { id: alice.id, secret: alice.secret });
-    expect(back.id).not.toBe(alice.id);
-    expect(room.hostId).toBe(back.id);
-    room.startGame(back.id, 'sock1b');
+    const back = room.joinPlayer('Alice', 'sock1b', alice);
+    assert(back.kind === 'new');
+    expect(back.player.id).not.toBe(alice.id);
+    expect(room.hostId).toBe(back.player.id);
+    room.startGame(back.player.id, 'sock1b');
     expect(room.game?.players).toHaveLength(3);
   });
 
@@ -1501,7 +1498,7 @@ describe('Room 表态', () => {
 
   it('被接管的旧连接不能表态', () => {
     const { room, bob } = playingRoom();
-    room.addPlayer('Bob', 'sock2b', { id: bob.id, secret: bob.secret });
+    room.joinPlayer('Bob', 'sock2b', bob);
     expect(() => room.react(bob.id, 'sock2', { kind: 'phrase', phrase: 'sure' })).toThrow();
   });
 });
@@ -1888,7 +1885,7 @@ describe('房主移出玩家', () => {
     expect(room.addPlayer('Bob', 's4').id).not.toBe(bob.id);
   });
 
-  it('认得出被移出的座位的重连凭据：离线被移出的人重连时不能再坐回来', () => {
+  it('离线时被房主移出，凭原身份重连不会重新入座；过了宽限期则可以新加入', () => {
     vi.useFakeTimers();
     const { room } = makeRoom();
     const host = room.addPlayer('Alice', 's1');
@@ -1896,13 +1893,15 @@ describe('房主移出玩家', () => {
     const dan = room.addPlayer('Dan', 's4');
     room.markDisconnected(cal.id, 's3');
     room.kickPlayer(host.id, 's1', cal.id);
-    expect(room.wasKicked({ id: cal.id, secret: cal.secret })).toBe(true);
-    expect(room.wasKicked({ id: cal.id, secret: 'guess' })).toBe(false);
+    expect(room.joinPlayer('Cal', 's5', cal)).toEqual({ kind: 'kicked' });
+    expect([...room.players.keys()]).toEqual([host.id, dan.id]);
+    expect(room.joinPlayer('Cal', 's6', { id: cal.id, secret: 'guess' })).toMatchObject({ kind: 'new' });
     // 断线过了宽限期被移出的不是房主移出的：重连照常给新座位（#51）
     room.markDisconnected(dan.id, 's4');
     vi.advanceTimersByTime(90_000);
     expect(room.players.has(dan.id)).toBe(false);
-    expect(room.wasKicked({ id: dan.id, secret: dan.secret })).toBe(false);
+    expect(room.joinPlayer('Dan', 's7', dan)).toMatchObject({ kind: 'new' });
+    expect(room.playerList.map((p) => p.name)).toEqual(['Alice', 'Cal', 'Dan']);
     vi.useRealTimers();
   });
 

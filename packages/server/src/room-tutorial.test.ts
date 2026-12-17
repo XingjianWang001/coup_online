@@ -1,5 +1,5 @@
 // 教程（ADR 0018）：隐藏房间里照剧本走的一局，你对 Ada 和 Alan，一直打到你获胜
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { assert, afterEach, describe, expect, it, vi } from 'vitest';
 import type { GameEvent, Role } from '@coup/engine';
 import { DISCONNECT_GRACE_MS, TUTORIAL_LESSONS, TUTORIAL_STEPS, type TutorialLesson } from '@coup/shared';
 import { Room } from './room.ts';
@@ -265,9 +265,10 @@ describe('Room 教程', () => {
 
     room.markDisconnected(me.id, 'sock1');
     vi.advanceTimersByTime(DISCONNECT_GRACE_MS - 1);
-    const back = room.addPlayer('', 'sock2', { id: me.id, secret: me.secret });
+    const back = room.joinPlayer('', 'sock2', me);
+    assert(back.kind === 'returning');
     const sent: { to: string; event: string; payload: object }[] = [];
-    pushJoined({ to: (to) => ({ emit: (event, payload) => sent.push({ to, event, payload }) }) }, room, back, false);
+    pushJoined({ to: (to) => ({ emit: (event, payload) => sent.push({ to, event, payload }) }) }, room, back.player, false);
 
     expect(room.game).toEqual(game);
     expect(sent.find((m) => m.event === 'privateState')?.payload).toMatchObject({ tutorialStep: step });

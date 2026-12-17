@@ -2,7 +2,7 @@ import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type CSS
 import { ACTION_CLAIM, ACTION_TIMEOUT_MS, ASSASSINATE_COST, BLOCK_ROLES, COUP_COST, COUP_GHOST_MS, FORCED_COUP_COINS, STEAL_AMOUNT, WINDOW_TIMEOUT_MS, influenceOf, MAX_PLAYERS, STRENGTHS, type ActionType, type Card, type LobbyPlayer, type PublicState, type Reaction, type Role, type Strength, type TUTORIAL_STEPS, type TutorialMove } from '@coup/shared';
 import { connect, send } from './socket.ts';
 import { actionName, ACTIONS, roleDescription, roleName, roleShortName, type RuleTip } from './rules.ts';
-import { describeLesson, describePending, describeReaction, describeWaiting, groupLog, nameOf, segmentsText, selfAsYou, type LogEntry, type Segment } from './narration.ts';
+import { awaitingMe, describeLesson, describePending, describeReaction, describeWaiting, groupLog, nameOf, segmentsText, selfAsYou, type LogEntry, type Segment } from './narration.ts';
 import { copyToClipboard } from './clipboard.ts';
 import { inviteLink, TOY, toyQrCode, toyShare } from './edition.ts';
 import { useModalDialog } from './dialog.ts';
@@ -664,34 +664,15 @@ function GameBoard(props: {
   const { state, me } = props;
   const tutorial = props.lesson !== null;
   const myView = state.players.find((p) => p.id === me);
-  const isMyTurn = state.currentPlayerId === me;
+  const decision = me && awaitingMe(state, me) ? state.phase : null;
+  const isMyTurn = decision === 'choosingAction';
   const aliveOthers = state.players.filter((p) => p.alive && p.id !== me);
   const pending = state.pending;
 
-  const meIsClaimant =
-    state.challengeSubject === 'action'
-      ? pending?.actorId === me
-      : state.challengeSubject === 'block'
-        ? pending?.blockById === me
-        : false;
-
-  const passed = !!me && state.passed.includes(me);
-  const canChallenge = state.phase === 'awaitingChallenge' && !!myView?.alive && !meIsClaimant && !passed;
-
-  let canBlock = false;
-  let canBlockRoles: readonly Role[] = [];
-  if (state.phase === 'awaitingBlock' && pending) {
-    // 外援人人可挡；其余可阻挡的行动只有目标能挡
-    canBlock = (pending.action === 'foreignAid' ? pending.actorId !== me : pending.targetId === me) && !!myView?.alive && !passed;
-    canBlockRoles = BLOCK_ROLES[pending.action];
-  }
-
-  const amLosing = state.phase === 'choosingLoss' && state.lossPlayerId === me;
   // 赛后揭晓：获胜者点暗牌向所有人翻开。教程终局只有「返回菜单」
   const canPostGameReveal = !tutorial && state.phase === 'gameOver' && !!me && state.winnerId === me;
   // 战绩图：和赛后揭晓一样只给获胜者，教程没有
   const [posterOpen, setPosterOpen] = useState(false);
-  const amExchanging = state.phase === 'choosingExchange' && pending?.actorId === me;
   // 牌局结束后，或真人玩家都已出局（只剩电脑在打）时，房主可以再来一局；旁观的其他真人照常旁观，不提示等房主
   const rematchOpen = state.phase === 'gameOver' || !state.players.some((p) => p.alive && !props.computers.has(p.id));
   // 对质时等待提示由对质舞台给出，控制区不再重复
@@ -713,7 +694,7 @@ function GameBoard(props: {
   const winnerText = state.phase === 'gameOver'
     ? state.winnerId === me ? translate(props.locale, 'youWin') : translate(props.locale, 'winner', { name: nameOf(state, state.winnerId) })
     : null;
-  const centerText = narration ?? (isMyTurn && state.phase === 'choosingAction' ? [translate(props.locale, 'yourTurn')] : winnerText ? [winnerText] : null);
+  const centerText = narration ?? (isMyTurn ? [translate(props.locale, 'yourTurn')] : winnerText ? [winnerText] : null);
   // 胜负那一行用衬线标题的字号（昵称回到无衬线），同对质舞台的标题
   const winnerLine = !narration && winnerText
     ? state.winnerId === me ? winnerText : translateParts<ReactNode>(props.locale, 'winner', { name: <span key="name" className="stage-name">{nameOf(state, state.winnerId)}</span> })
@@ -836,11 +817,11 @@ function GameBoard(props: {
 
   // 控制区内容切换的键：变化时重挂载以触发入场动画（避免行动选项闪现）
   let controlMode = 'waiting';
-  if (state.phase === 'choosingAction' && isMyTurn) controlMode = 'action';
-  else if (canChallenge) controlMode = 'challenge';
-  else if (canBlock) controlMode = 'block';
-  else if (amLosing) controlMode = 'loss';
-  else if (amExchanging) controlMode = 'exchange';
+  if (isMyTurn) controlMode = 'action';
+  else if (decision === 'awaitingChallenge') controlMode = 'challenge';
+  else if (decision === 'awaitingBlock') controlMode = 'block';
+  else if (decision === 'choosingLoss') controlMode = 'loss';
+  else if (decision === 'choosingExchange') controlMode = 'exchange';
   else if (me === props.hostId && rematchOpen) controlMode = 'rematch';
   // 再来一局的键不随行动者变：旁观时电脑约 1 秒一步，按钮不能每步重挂载、短暂 inert
   const controlKey = controlMode === 'rematch' ? controlMode : `${controlMode}:${state.currentPlayerId ?? ''}:${pending?.actorId ?? ''}:${state.lossPlayerId ?? ''}`;
@@ -874,7 +855,8 @@ function GameBoard(props: {
   const frozenBody = useRef<ReactNode>(null);
   // 抽屉：控制区吸在底边时可以收成标题行（提示 + 倒计时）。收起只对眼下这个决定有效，新的决定总是展开着来，
   // 错过不了限时窗口。教程的讲解在控制区里，不收；等待行本来就只有一行
-  const collapsible = !tutorial && (controlMode === 'action' || controlMode === 'challenge' || controlMode === 'block');
+  const decisionMine = controlMode === 'action' || controlMode === 'challenge' || controlMode === 'block';
+  const collapsible = !tutorial && decisionMine;
   const [collapsedKey, setCollapsedKey] = useState<string | null>(null);
   // 决定一换就忘掉收起：键会再来（每次轮到自己都是 action:<我>::，同一人每次声称的质疑窗口也同键），留着下次就收着来
   if (collapsedKey !== null && collapsedKey !== shownKey) setCollapsedKey(null);
@@ -957,7 +939,7 @@ function GameBoard(props: {
   const spectatingText = translate(props.locale, 'spectating');
   const body = (
       <div className="controls-body" id="controls-body" key={controlKey} {...{ inert: armed && !lit && !props.suspended ? undefined : '' }}>
-        {state.phase === 'choosingAction' && isMyTurn && (
+        {controlMode === 'action' && (
           <Actions
             timer={headTimer}
             coins={myView?.coins ?? 0}
@@ -973,7 +955,7 @@ function GameBoard(props: {
           />
         )}
 
-        {canChallenge && (
+        {controlMode === 'challenge' && (
           <div className="row" role="group" aria-labelledby="challenge-heading">
             <p id="challenge-heading" className="decision-heading">{translate(props.locale, 'challengePrompt')} {headTimer}</p>
             {withTip(translate(props.locale, 'challengeTip'), (
@@ -987,10 +969,10 @@ function GameBoard(props: {
           </div>
         )}
 
-        {canBlock && (
+        {controlMode === 'block' && pending && (
           <div className="row" role="group" aria-labelledby="block-heading">
             <p id="block-heading" className="decision-heading">{translate(props.locale, 'blockPrompt')} {headTimer}</p>
-            {canBlockRoles.map((r) => (
+            {BLOCK_ROLES[pending.action].map((r) => (
               <Fragment key={r}>
                 {withTip(<span className={`role--${r}`}><RoleIcon role={r} /></span>, (
                   <button {...goldIfScripted(scripted?.type === 'block' && scripted.role === r, `role-btn role--${r}`)} aria-keyshortcuts={key(BLOCK_KEYS[r])} onClick={() => props.onIntent({ type: 'block', role: r })}>
@@ -1052,7 +1034,6 @@ function GameBoard(props: {
   );
   // 停在亮着按钮的那一刻时，画的是那一刻的控制区（已 inert，只是看）
   if (!holding) frozenBody.current = body;
-  const decisionMine = controlMode === 'action' || controlMode === 'challenge' || controlMode === 'block';
   const showBar = !timeoutPick && (decisionMine || !!waiting);
 
   return (

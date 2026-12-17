@@ -313,6 +313,8 @@ describe('awaitingMe', () => {
     expect(awaitingMe(state({ phase: 'awaitingChallenge', challengeSubject: 'action', pending: tax, passed: ['b'] }), 'b')).toBe(false);
     expect(awaitingMe(state({ phase: 'awaitingBlock', pending: assassinate }), 'a')).toBe(false);
     expect(awaitingMe(state({ phase: 'awaitingBlock', pending: foreignAid }), 'a')).toBe(false);
+    expect(awaitingMe(state({ phase: 'awaitingBlock', pending: foreignAid, passed: ['b'] }), 'b')).toBe(false);
+    expect(awaitingMe(state({ phase: 'awaitingBlock', pending: foreignAid }), 'spectator')).toBe(false);
     expect(awaitingMe(state({ phase: 'showdown', showdown: { challengerId: 'b', claimantId: 'a', role: 'duke' } }), 'b')).toBe(false);
     expect(awaitingMe(state({ players: out, phase: 'awaitingBlock', pending: foreignAid }), 'b')).toBe(false);
     expect(awaitingMe(state({ phase: 'gameOver', currentPlayerId: null, winnerId: 'a' }), 'a')).toBe(false);

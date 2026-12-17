@@ -102,6 +102,11 @@ export interface RoomPlayer {
   strength?: Strength; // 只有电脑玩家有
 }
 
+type JoinResult =
+  | { kind: 'kicked' }
+  | { kind: 'returning'; player: RoomPlayer; previousSocketId: string }
+  | { kind: 'new'; player: RoomPlayer };
+
 export interface RoomEvents {
   // 房间状态变化后的唯一推送出口：所有改变房间的方法结束时都会调用（加入/重连除外，由传输层在连接入房后推送）。
   onBroadcast(room: Room, events: GameEvent[]): void;
@@ -265,11 +270,6 @@ export class Room {
     return target;
   }
 
-  // 这份重连凭据的座位是不是被房主移出的
-  wasKicked(reconnect: { id: string; secret: string }): boolean {
-    return this.kicked.get(reconnect.id) === reconnect.secret;
-  }
-
   setOpen(playerId: string, socketId: string, open: boolean): void {
     this.requireLobbyHost(playerId, socketId);
     this.open = open;
@@ -295,31 +295,33 @@ export class Room {
     if (this.game) throw new ClientError({ code: 'illegalIntent' });
   }
 
-  // 加入或重连。reconnect 提供 id + secret，匹配才复用座位，否则视为新玩家（防劫持）。
-  addPlayer(name: string, socketId: string, reconnect?: { id: string; secret: string }): RoomPlayer {
-    const returning = reconnect ? this.players.get(reconnect.id) : undefined;
-    const existing = returning && returning.secret === reconnect?.secret ? returning : undefined;
-    // 单人模式：不认识的连接一律当作房间不存在；真人的名字就是开局时的「你」，重连带来的昵称不管
-    if (this.solo && !existing) throw new ClientError({ code: 'roomNotFound' });
-    if (this.solo && existing) name = existing.name;
-    // An authenticated returning seat may keep a nickname admitted under the old limit.
-    const keepsLegacyName = existing && typeof name === 'string' && name.length <= 32 && existing.name === name.trim();
-    if (!isValidNickname(name) && !keepsLegacyName) {
-      throw new ClientError({ code: 'invalidName' });
-    }
+  // 房主移出的旧身份不能自动坐回来；正常离开或宽限期已过则按新玩家加入。
+  joinPlayer(name: string, socketId: string, reconnect?: { id: string; secret: string }): JoinResult {
+    if (reconnect && this.kicked.get(reconnect.id) === reconnect.secret) return { kind: 'kicked' };
+    const player = reconnect && this.players.get(reconnect.id);
+    if (!player || player.secret !== reconnect.secret) return { kind: 'new', player: this.addPlayer(name, socketId) };
+
+    // 单人模式沿用开局时的名字；凭原身份重连也可保留以前允许的长昵称。
+    if (this.solo) name = player.name;
+    const keepsLegacyName = typeof name === 'string' && name.length <= 32 && player.name === name.trim();
+    if (!isValidNickname(name) && !keepsLegacyName) throw new ClientError({ code: 'invalidName' });
+    const previousSocketId = player.socketId;
+    player.socketId = socketId;
+    player.connected = true;
+    player.name = name.trim();
+    this.clearDisconnectTimer(player.id);
+    this.clearEmptyTimer();
+    this.handOffOfflineHost();
+    return { kind: 'returning', player, previousSocketId };
+  }
+
+  addPlayer(name: string, socketId: string): RoomPlayer {
+    if (this.solo) throw new ClientError({ code: 'roomNotFound' });
+    if (!isValidNickname(name)) throw new ClientError({ code: 'invalidName' });
     name = name.trim();
-    if (existing) {
-      existing.socketId = socketId;
-      existing.connected = true;
-      existing.name = name;
-      this.clearDisconnectTimer(existing.id);
-      this.clearEmptyTimer();
-      this.handOffOfflineHost();
-      return existing;
-    }
     // 新玩家：服务器生成全新 id 与 secret。牌局进行中或结束后、还没再来一局时加入的先观战（CONTEXT.md），不在这局牌局里，
     // 所以 room.players 不一定都在 game.players 里：按 isSpectator 区分。
-    // 满座时最后加入的电脑玩家给真人让座（重连已在上面返回，不会走到这里）。牌局中电脑还在打，等回到大厅阶段再让，这期间真人没坐满就能进来观战
+    // 满座时最后加入的电脑玩家给真人让座。牌局中电脑还在打，等回到大厅阶段再让，这期间真人没坐满就能进来观战
     if (this.game) {
       if ([...this.players.values()].filter((p) => !p.isComputer).length >= MAX_PLAYERS) {
         throw new ClientError({ code: 'roomFull', params: { maximum: MAX_PLAYERS } });

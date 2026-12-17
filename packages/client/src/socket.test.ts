@@ -47,9 +47,9 @@ describe('send', () => {
     expect(socket.emit).not.toHaveBeenCalled();
   });
 
-  it('断线时只有离开房间照常发出等连上后补发；进房意图由 App 记下，不进 socket.io 的缓存', () => {
+  it('断线时只有离开房间照常发出等连上后补发；进房意图不进 socket.io 的缓存', () => {
     const socket = fakeSocket(false);
-    send(socket, { type: 'createRoom', name: '张三' });
+    expect(send(socket, { type: 'createRoom', name: '张三' })).toBe(false);
     send(socket, { type: 'startSolo', name: '张三', seats: 4, strength: 'standard' });
     send(socket, { type: 'startTutorial', lesson: 0 });
     send(socket, { type: 'joinRoom', roomCode: 'ABC123', name: '张三' });
@@ -60,7 +60,7 @@ describe('send', () => {
 
   it('在线时直接发出', () => {
     const socket = fakeSocket(true);
-    send(socket, { type: 'passChallenge' });
+    expect(send(socket, { type: 'passChallenge' })).toBe(true);
     expect(socket.emit).toHaveBeenCalledWith('intent', { type: 'passChallenge' });
   });
 });
