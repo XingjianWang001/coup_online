@@ -653,8 +653,7 @@ input:focus-visible {
   animation: fade-in 200ms ease-out;
   transition: opacity 300ms ease-out;
 }
-/* 反光比别处的大牌亮一档：这张牌就是拿来看反光的 */
-.entry-spotlight .big-card { --w: min(168px, 38vw); --light: 0.2; }
+.entry-spotlight .big-card { --w: min(168px, 38vw); }
 .entry-spotlight .big-card::after { --glow: 1; }
 .entry-spotlight .big-card-lit { opacity: 1; }
 /* 收回：遮罩淡去，光在飞回途中熄掉，落回手里时和别的手牌一样 */
