@@ -8,8 +8,6 @@ import { inviteLink, TOY, toyQrCode, toyShare } from './edition.ts';
 import { useModalDialog } from './dialog.ts';
 import { EASE_OUT, motionOff, useSmoothHeight } from './motion.ts';
 import { ash, centerOf, coinSparks, dust, foil, shake, strike } from './fx.ts';
-// 座位上翻开一张牌（style.css 的 card-flip 400ms）快播完时，出局的灰烬才升起
-const ASH_AFTER_FLIP_MS = 350;
 import type { LatestReaction, ReactionBubble, SeatMotion, TransientNoticeState } from './session.ts';
 import { placeSeats, type PlacedSeat, type SeatSide } from './seating.ts';
 import { localizeCoinCount, localizeNotice, translate, translateParts, type Locale } from './localization.ts';
@@ -18,6 +16,9 @@ import { AddComputerIcon, CardIcon, CoinIcon, ComputerBadge, CrownIcon, EyeIcon,
 import { ReactionTray } from './ReactionTray.tsx';
 import { PosterDialog } from './poster.tsx';
 import { ACTION_KEYS, BLOCK_KEYS, CANCEL_KEY, CHALLENGE_KEY, PASS_KEY, REMATCH_KEY, shortcutOf, targetKey } from './shortcuts.ts';
+
+// 座位上翻开一张牌（style.css 的 card-flip 400ms）快播完时，出局的灰烬才升起
+const ASH_AFTER_FLIP_MS = 350;
 
 const CONTROLS_ARM_MS = 500; // 控制区换内容后多久才收输入，见 GameBoard 的 armedKey
 

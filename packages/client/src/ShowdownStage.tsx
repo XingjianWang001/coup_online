@@ -412,7 +412,9 @@ export function ShowdownStage(props: {
 // 整个选牌界面震一下，牌原地褪色（不下沉，印留在落下的地方）；停一会儿再发出意图。各段时长见 SEAL_STEPS_MS
 const SEAL_SPARKS = 9;
 // 刺杀落刀前，选牌界面的标题和按钮先淡出的时长（算在落刀的总长里：120 + 1790 = 1910）
-export const STAB_LEAD_MS = 120;
+const STAB_LEAD_MS = 120;
+// 这次弃牌要不要落刀（选牌舞台和 App 共用这一处）：刺杀造成的弃牌，档位不是关闭
+export const stabsOnLoss = (cause: LossCause | null | undefined) => cause?.kind === 'assassinate' && !motionOff();
 
 // cause、byName：标题说为什么要失去（谁政变、谁暗杀了你，或你的质疑失败了），认不出时退回泛泛的一句。
 // 被刺杀（cause 是暗杀、档位不是关闭）：确认后弃牌意图立刻发出，界面留着播完落刀，再调 onSettled 收起；其余情况发出意图后马上调。
@@ -446,14 +448,18 @@ export function LossStage(props: { hand: Card[]; locale: Locale; clock: Clock | 
   useEffect(() => {
     if (props.interrupt && stabbing.current) settle();
   }, [props.interrupt]);
-  useEffect(() => () => stabbing.current?.cancel(), []);
+  // 卸载（换实例、离开房间）时动画和定时器一起收掉，免得旧实例的定时器替新实例调 onSettled
+  useEffect(() => () => {
+    stabbing.current?.cancel();
+    stabbing.current?.timers.forEach(clearTimeout);
+  }, []);
 
   async function lose() {
     if (picked === null || sent) return;
     setSent(true);
     const slot = slots.current[picked];
     // 刺杀：标题和按钮先在 STAB_LEAD_MS 里淡出（牌不动），刀落下时不穿过标题；然后匕首钉进这张牌，和牌一起退场时整个界面跟着淡出
-    const card = props.cause?.kind === 'assassinate' && !motionOff() ? slot?.querySelector<HTMLElement>('.stage-card') : null;
+    const card = stabsOnLoss(props.cause) ? slot?.querySelector<HTMLElement>('.stage-card') : null;
     if (card) {
       setKept(props.hand);
       props.onLose(hand[picked].id);

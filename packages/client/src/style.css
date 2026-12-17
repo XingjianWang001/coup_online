@@ -4233,6 +4233,8 @@ button.stage-slot[aria-disabled='true'] { cursor: default; }
    和「选牌时别的座位变暗、他抬起」「胜利时全场褪色、胜者抬起」都不同 */
 :where(:root:not([data-motion='off'])) .seat.dead { scale: 0.95; transition-delay: 0s, 0s, 0s, 0s, 0.4s; }
 :where(:root:not([data-motion='off'])) .seat.dead .seat-out { animation: fx-out-in 500ms ease-out 400ms both; }
+/* 被淘汰的同时牌局结束：胜利那条（全场褪色）权重更高，会把下沉的等待一起改成 0，这里把它补回来 */
+:where(:root:not([data-motion='off'])) .board:has(.seat.winner) .seat.dead:not(.winner) { transition-delay: 0s, 0s, 0.25s, 0.25s, 0.4s; }
 @keyframes fx-out-in {
   from { opacity: 0; transform: translateY(3px); }
 }
