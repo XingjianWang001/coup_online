@@ -30,8 +30,8 @@ describe('motion level', () => {
 
   it("keeps the player's pick over the system setting and ignores unknown values", () => {
     const storage = memory();
-    persistMotionLevel(storage, 'reduced');
-    expect(loadMotionLevel(storage, true)).toBe('reduced');
+    persistMotionLevel(storage, 'lite');
+    expect(loadMotionLevel(storage, true)).toBe('lite');
     persistMotionLevel(storage, 'full');
     expect(loadMotionLevel(storage, true)).toBe('full');
     storage.setItem('coup.motion', 'wild');

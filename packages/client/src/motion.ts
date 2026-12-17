@@ -68,9 +68,10 @@ export function useSmoothHeight(
   }, deps); // 由调用方声明「什么算换了内容」
 }
 
-// 动效档位（CONTEXT.md）：完整、精简、关闭。没选过就跟系统的「减少动态效果」（开着落在关闭），选过听玩家的。
+// 动效档位（CONTEXT.md）：完整 full、精简 lite、关闭 off。精简不叫 reduced：代码里的 reduced 一向指系统的减少动态，对应的是关闭。
+// 没选过就跟系统的「减少动态效果」（开着落在关闭），选过听玩家的。
 // 档位挂在 <html data-motion>，style.css 和 motionOff() 都只认它；App 在首次渲染前就挂上，入口的开场不会先按错的档播
-export const MOTION_LEVELS = ['full', 'reduced', 'off'] as const;
+export const MOTION_LEVELS = ['full', 'lite', 'off'] as const;
 export type MotionLevel = (typeof MOTION_LEVELS)[number];
 const MOTION_KEY = 'coup.motion';
 

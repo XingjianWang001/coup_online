@@ -198,7 +198,7 @@ function MusicOptions({ locale, music, onMusicChange }: Pick<SettingsProps, 'loc
   );
 }
 
-const MOTION_LEVEL_NAMES = { full: 'motionFull', reduced: 'motionReduced', off: 'motionOff' } as const;
+const MOTION_LEVEL_NAMES = { full: 'motionFull', lite: 'motionLite', off: 'motionOff' } as const;
 
 // 一行一个设置：左边名字，右边分段按钮。底下仍是同名单选框，方向键切换、表单语义都照旧
 function ChoiceRow<T extends string>(props: { label: string; name: string; value: T; options: { value: T; label: string; lang?: string }[]; onChange: (value: T) => void }) {
