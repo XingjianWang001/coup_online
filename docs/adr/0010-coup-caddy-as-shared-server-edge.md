@@ -1,5 +1,7 @@
 # coup 的 Caddy 兼做整台服务器的入口
 
+> 状态：升级条件 (a)(c) 已满足，本决策已被 [ADR 0020](0020-caddy-moved-to-standalone-edge.md) 取代。下文作为历史记录保留。
+
 [ADR 0009](0009-private-cloud-staging-and-fixed-domain.md) 让 Caddy 以固定域名发布 coup，并独占服务器的 80/443。现在同一台服务器还要托管 `www.davidxjwang.com` 个人主页（独立仓库、纯静态），两者不能各自运行一个 Caddy。
 
 ## 决策

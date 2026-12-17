@@ -60,7 +60,7 @@ Git 和 Docker 构建均忽略这个目录。一键私有部署通过 SSH 单独
 
    上海服务器若拉取 Docker Hub 基础镜像超时，可按[腾讯云镜像源文档](https://cloud.tencent.com/document/product/213/8623)在 Docker 的 `/etc/docker/daemon.json` 中加入 `"registry-mirrors": ["https://mirror.ccs.tencentyun.com"]`，然后运行 `sudo systemctl restart docker`。如果该文件已有其他设置，应合并 JSON 内容，不要覆盖原配置。
 
-2. 将仓库源码放到服务器，例如 `/home/ubuntu/coup-online`。至少需要 `packages/`、根目录的 `package.json`、`pnpm-lock.yaml`、`pnpm-workspace.yaml`、`tsconfig.base.json`、`Dockerfile`、`.dockerignore`、`compose.yaml` 和 `Caddyfile`。不要上传 PEM 密钥或本地 `.env`。
+2. 将仓库源码放到服务器，例如 `/home/ubuntu/coup-online`。至少需要 `packages/`、根目录的 `package.json`、`pnpm-lock.yaml`、`pnpm-workspace.yaml`、`tsconfig.base.json`、`Dockerfile`、`.dockerignore`、`compose.yaml` 和 `compose.edge.yaml`。不要上传 PEM 密钥或本地 `.env`。
 
 3. 在该目录启动应用：
 
@@ -95,33 +95,27 @@ Git 和 Docker 构建均忽略这个目录。一键私有部署通过 SSH 单独
 
 取得域名并完成公开发布所需手续后，将域名的 A 记录指向服务器公网 IP，并在腾讯云轻量应用服务器的防火墙开放 TCP 80 和 443。
 
-使用一键部署时，在 `.deploy-private.local.json` 中加入 `"Domain": "实际域名"`（例如 `"coup.davidxjwang.com"`），再运行部署命令。同一个应用可用多个域名访问，用逗号分隔，例如 `"coup.davidxjwang.com,coup.example.com"`；各域名共用同一批房间。脚本每次发布都会在新版本目录写入 `SITE_DOMAIN` 与 `TRUST_PROXY=1`，以 `public` 配置同时启动应用和 Caddy，最后从本机逐个检查 `https://域名/healthz`，任一域名失败即报错并指出该域名；全部成功后直接退出，不再开 SSH 隧道。新增域名时先配置 A 记录，再部署。删去 `Domain` 后再次部署会移除 Caddy 容器、恢复私有部署行为；`.\deploy.cmd -AccessOnly` 仍可打开 SSH 隧道排查问题。首页底部的 ICP 与公安备案号按访问域名取自下文的 `.private-credits/sites.json`；未登记的域名（含 localhost 和 SSH 隧道）不显示页脚。新增或更换域名、备案主体时同步修改该文件后重新部署。
+公网入口不在本仓库：服务器的 80/443、HTTPS 证书和所有域名路由都由独立的 edge 项目负责（[ADR 0020](adr/0020-caddy-moved-to-standalone-edge.md)），coup 只是它的一个上游。公网发布前，服务器上必须已经运行 edge，并且 edge 仓库的 `sites/coup.caddy` 中已有要发布的域名。首页底部的 ICP 与公安备案号按访问域名取自下文的 `.private-credits/sites.json`；未登记的域名（含 localhost 和 SSH 隧道）不显示页脚。新增或更换域名、备案主体时同步修改该文件后重新部署。
 
-手动部署时，在项目目录的 `.env` 写入 `SITE_DOMAIN=实际域名` 与 `TRUST_PROXY=1`（多个域名写成 `SITE_DOMAIN=a.example.com, b.example.com`，逗号后须有空格），然后执行：
+使用一键部署时，在 `.deploy-private.local.json` 中加入 `"Domain": "实际域名"`（例如 `"coup.davidxjwang.com"`），再运行部署命令。同一个应用可以用多个域名访问，域名之间用逗号分隔，例如 `"coup.davidxjwang.com,coup.surwhy.com"`；这些域名共用同一批房间。脚本每次发布都会在新版本目录写入 `TRUST_PROXY=1`，叠加 `compose.edge.yaml` 启动应用，使应用加入 edge 的 `edge-coup` 网络（别名 `coup-app`），最后从本机逐个检查 `https://域名/healthz`。任一域名失败时，脚本报错并指出该域名；全部成功后直接退出，不再开 SSH 隧道。如果服务器上还没有 `edge-coup` 网络，脚本会在替换容器之前停下，并提示先部署 edge。
+
+新增域名时，依次完成以下步骤：配置 A 记录，在 edge 仓库的 `sites/coup.caddy` 中加入该域名并发布 edge，把域名加入这里的 `Domain`，最后部署 coup。删去 `Domain` 后再次部署，应用会退出 `edge-coup` 网络，恢复私有部署行为：edge 上 coup 的域名返回 502，同一台服务器上的其他站点不受影响。`.\deploy.cmd -AccessOnly` 仍可打开 SSH 隧道排查问题。首页底部的 ICP 与公安备案号按访问域名取自 `packages/client/src/App.tsx` 的 `FILINGS`；未登记的域名（含 localhost 和 SSH 隧道）不显示页脚。新增或更换域名、更换备案主体时，需要同步修改 `FILINGS`，并且要先合入 `dev` 再部署。
+
+`-Revision` 只能回到拆分之后的提交，因为拆分之前的版本没有 `compose.edge.yaml`。如果要回到拆分之前，必须使用那个提交自带的部署脚本，步骤见 edge 仓库的回滚 Runbook。
+
+手动部署时，在项目目录的 `.env` 写入 `TRUST_PROXY=1`，然后执行：
 
 ```bash
-sudo docker compose --profile public up -d --build
+sudo docker compose -f compose.yaml -f compose.edge.yaml up -d --build app
 ```
 
-Caddy 会为该域名申请 HTTPS 证书，并代理网页与 Socket.IO；`https://实际域名/healthz` 应返回 `ok`。应用自身的 8787 端口仍只绑定服务器本机。域名应先正确解析到此服务器，否则证书申请不会成功。不要在没有域名时把服务器 IP 填入 `SITE_DOMAIN` 来期待浏览器信任的 HTTPS。
+edge 会为它路由的域名申请 HTTPS 证书，并代理网页与 Socket.IO；`https://实际域名/healthz` 应返回 `ok`。应用自身的 8787 端口仍然只绑定在服务器本机。
 
 ## 同一服务器上的其他站点
 
-这个 Caddy 也是整台服务器的入口（[ADR 0010](adr/0010-coup-caddy-as-shared-server-edge.md)）。公网发布时，部署脚本会创建 `~/.edge/sites` 与 `~/.edge/www`，并通过 `.env` 的 `EDGE_DIR` 将它们只读挂载到 Caddy 容器的 `/etc/caddy/sites` 与 `/srv/www`。个人主页等站点由各自的仓库上传文件，例如 `~/.edge/sites/www.caddy`：
+其他站点由 edge 项目统一接入。每个站点有自己的 Docker 网络、上游别名和健康检查路径，具体约定见 edge 仓库的 `docs/edge-integration-contract.md`。coup 的部署、`down` 和 `down -v` 不会停止或删除 edge 及其他站点的容器、网络和文件，也不会读写 `~/.edge`。
 
-```caddy
-www.davidxjwang.com {
-  encode zstd gzip
-  root * /srv/www
-  file_server
-}
-
-davidxjwang.com {
-  redir https://www.davidxjwang.com{uri} permanent
-}
-```
-
-只更新 `~/.edge/www` 里的静态文件时，不需要重启或重载 Caddy。新增或修改片段后，在服务器上运行 `sudo docker exec coup-online-caddy-1 caddy reload --config /etc/caddy/Caddyfile`。如果之后重新部署 coup，Caddy 启动时也会读入这些片段。新域名同样需要配置 A 记录，Caddy 会自动申请证书。去掉 coup 的 `Domain` 会同时停掉这些站点。
+个人主页沿用 ADR 0010 的约定：自己的仓库把片段放进 `~/.edge/sites/`，把静态文件放进 `~/.edge/www/`，由 edge 以相同的挂载路径接入。修改片段后，用 `sudo docker exec edge-caddy-1 caddy reload --config /etc/caddy/Caddyfile` 重载。迁移之前的容器名是 `coup-online-caddy-1`，仍使用这个名字的脚本需要同步改成新名字。
 
 当前项目借用了《Coup》的名称和规则相关表达；公开发布前，应根据取得的授权回复和主管部门要求确认知识产权与备案／游戏审批条件。私有验证不等于已经满足公开发布条件。
 

@@ -13,25 +13,5 @@ services:
       - ./.private-credits:/app/.private-credits:ro
       - app_data:/app/data
 
-  caddy:
-    profiles: [public]
-    image: caddy:2
-    restart: unless-stopped
-    depends_on:
-      - app
-    environment:
-      SITE_DOMAIN: ${SITE_DOMAIN:-}
-    ports:
-      - "80:80"
-      - "443:443"
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - ${EDGE_DIR:-./.edge}/sites:/etc/caddy/sites:ro
-      - ${EDGE_DIR:-./.edge}/www:/srv/www:ro
-      - caddy_data:/data
-      - caddy_config:/config
-
 volumes:
   app_data:
-  caddy_data:
-  caddy_config:

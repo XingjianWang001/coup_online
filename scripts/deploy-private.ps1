@@ -31,7 +31,8 @@ function Read-DeployConfig {
 
   if ($config.Host -notmatch '^[A-Za-z0-9][A-Za-z0-9.-]*$') { throw 'Invalid server host in deploy config.' }
   if ($config.User -notmatch '^[A-Za-z_][A-Za-z0-9_-]*$') { throw 'Invalid SSH user in deploy config.' }
-  # 可选 Domain：设置后以 Caddy 公网 HTTPS 发布，不再开 SSH 隧道；多个域名用逗号分隔，同一个 app 同时用这些域名提供
+  # 可选 Domain：设置后 app 接入 edge 项目的网络、逐个检查这些域名的公网 HTTPS，不再开 SSH 隧道；
+  # 域名路由与证书在 edge 仓库里维护（ADR-0020），这里的列表只用于发布后的检查。多个域名用逗号分隔
   $domain = if ($config.PSObject.Properties['Domain']) { ([string]$config.Domain).ToLowerInvariant().Trim() -replace '\s*,\s*', ',' } else { '' }
   if ($domain -and $domain -notmatch '^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}(,([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,})*$') { throw 'Invalid Domain in deploy config.' }
   $config | Add-Member -NotePropertyName Domain -NotePropertyValue $domain -Force
@@ -70,7 +71,7 @@ try {
 
   $trackedFiles = @(& git ls-tree -r --name-only $commit)
   Assert-ExitCode 'Reading the release file list'
-  foreach ($required in @('compose.yaml', 'Dockerfile', 'packages/server/src/index.ts')) {
+  foreach ($required in @('compose.yaml', 'compose.edge.yaml', 'Dockerfile', 'packages/server/src/index.ts')) {
     if ($trackedFiles -cnotcontains $required) { throw "$commit lacks $required. Merge the deployment files into dev first." }
   }
   foreach ($path in $trackedFiles) {
@@ -150,7 +151,7 @@ try {
       } catch { $lastError = $_.Exception.Message }
       Start-Sleep -Seconds 2
     }
-    if (-not $healthy) { throw "$publicUrl/healthz did not answer ok ($lastError). Check DNS, firewall ports 80/443 and 'docker compose -p coup-online logs caddy'." }
+    if (-not $healthy) { throw "$publicUrl/healthz did not answer ok ($lastError). Check DNS, firewall ports 80/443, that the edge project routes $name, and 'docker logs edge-caddy-1'." }
     Write-Host "Public access verified: $publicUrl"
     }
     Write-Host 'Deployment verified on every domain.'
