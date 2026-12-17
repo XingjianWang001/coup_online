@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { followToySafeArea, inviteLink, toySpace, toyNickname, toyPicture, toyQrCode, toyShare } from './edition.ts';
+import { followToySafeArea, inviteLink, toySpace, toyIdentityToken, toyNickname, toyPicture, toyQrCode, toyShare } from './edition.ts';
 import { normalizeRoomCode } from './Entry.tsx';
 
 it('加入链接：网站版是给的地址，Toy 版是 B站 上套着这个包的那个页面，都把房间码跟在 ?room= 后面', () => {
@@ -73,6 +73,18 @@ it('Toy 版的昵称取 B站 昵称并收成合法昵称；SDK 不在、不支�
   expect(await toyNickname(sdk('某人'), Promise.resolve(false))).toBeNull();
   expect(await toyNickname(sdk('   '), yes)).toBeNull();
   expect(await toyNickname({ getUserProfile: () => Promise.reject(new Error('denied')) }, yes)).toBeNull();
+});
+
+it('Toy 版的身份令牌是 SDK 给的字符串；SDK 不在、不支持、被拒绝、没登录或给的不是字符串都是 null', async () => {
+  const yes = Promise.resolve(true);
+  const sdk = (token: unknown) => ({ getIdentityToken: async () => ({ token }) });
+  expect(await toyIdentityToken(sdk('a.b.c'), yes)).toBe('a.b.c');
+  expect(await toyIdentityToken(undefined, yes)).toBeNull();
+  expect(await toyIdentityToken(sdk('a.b.c'), Promise.resolve(false))).toBeNull();
+  expect(await toyIdentityToken(sdk(''), yes)).toBeNull();
+  expect(await toyIdentityToken(sdk(42), yes)).toBeNull();
+  expect(await toyIdentityToken({ getIdentityToken: () => Promise.reject(new Error('user_denied')) }, yes)).toBeNull();
+  expect(await toyIdentityToken({ getIdentityToken: () => Promise.reject(new Error('not_logged_in')) }, yes)).toBeNull();
 });
 
 it('B站 App 里跟着平台给的安全区留白，平台再通知就跟着改；不支持的地方什么都不动', async () => {

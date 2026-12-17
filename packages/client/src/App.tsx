@@ -17,7 +17,7 @@ import { EntryForm, EntryHand, EntryMenu, FilingFooter, loadSoloChoice, normaliz
 import { CreditsPanel, LeaveConfirmation, RulesPanel, SettingsPanel, TutorialIntro, TutorialRuleTip } from './panels.tsx';
 import { TUTORIAL_RULE_TIPS } from './rules.ts';
 import { RoomView, TransientMessage, type Lesson } from './RoomView.tsx';
-import { followToySafeArea, randomNickname, SERVER, TITLE, TOY, toyNickname } from './edition.ts';
+import { followToySafeArea, randomNickname, SERVER, TITLE, TOY, toyIdentityToken, toyNickname } from './edition.ts';
 import { ExchangeStage, LossStage, ShowdownStage } from './ShowdownStage.tsx';
 import { applyMotionLevel, loadMotionLevel, persistMotionLevel, type MotionLevel } from './motion.ts';
 
@@ -67,10 +67,11 @@ let pendingLinkRoom = LINK_ROOM;
 let replaced = false;
 const savedRejoin = () => rejoinIntent(loadIdentity(), loadRoomCode(), pendingLinkRoom, replaced);
 // Toy 版嵌在 B站 的页面里时（没被嵌进去就不问 SDK：它要等 10 秒握手超时才报错），跟着平台让开状态栏和胶囊按钮，只挂一次，和页面同寿；
-// 能不能取昵称也在这时问好，见 toyNickname
+// 能不能取昵称、取身份令牌也在这时问好，见 toyNickname、toyIdentityToken
 const IN_TOY = TOY && window.parent !== window;
 if (IN_TOY) void followToySafeArea(window.toy);
 const TOY_PROFILE: Promise<boolean> = (IN_TOY && window.toy?.isSupport('getUserProfile').catch(() => false)) || Promise.resolve(false);
+const TOY_IDENTITY: Promise<boolean> = (IN_TOY && window.toy?.isSupport('getIdentityToken').catch(() => false)) || Promise.resolve(false);
 // 整个页面一份背景音乐；放在模块里，开发模式下 StrictMode 重复挂载也不会建出第二份
 const music = createMusic();
 
@@ -492,7 +493,10 @@ export function App() {
 
   // 上桌用的名字。Toy 版（ADR 0019）在这时取 B站 昵称，取不到就用系统给的那个；之后重连、再进房都沿用
   async function tableName(): Promise<string> {
-    return (IN_TOY && (await toyNickname(window.toy, TOY_PROFILE))) || name;
+    const nickname = IN_TOY && await toyNickname(window.toy, TOY_PROFILE);
+    // 取到昵称才要身份令牌（玩家已同意授权，不再弹框）。不等它：进房照常立刻发，令牌晚到服务器也会补上，见 index.ts
+    if (nickname) void toyIdentityToken(window.toy, TOY_IDENTITY).then((token) => token && socket.emit('toyIdentity', token));
+    return nickname || name;
   }
 
   const createRoom = () => entry.submit(async () => ({ type: 'createRoom', name: await tableName() }));

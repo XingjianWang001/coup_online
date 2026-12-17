@@ -16,7 +16,7 @@ interface Filing {
 }
 
 // 文件内容不可信，逐项校验后才交给前端
-type Sites = Record<string, { filing?: { icp?: unknown; police?: { code?: unknown; label?: unknown } }; cardStyles?: unknown }>;
+type Sites = Record<string, { filing?: { icp?: unknown; police?: { code?: unknown; label?: unknown } }; cardStyles?: unknown; toyId?: unknown }>;
 
 // 本地开发和 ui-check 没有 sites.json，也要能看到牌面风格切换
 const LOCAL_HOSTS = ['localhost', '127.0.0.1'];
@@ -54,4 +54,11 @@ export function siteFor(sites: Sites, host: string): { filing?: Filing; cardStyl
     ? { icp, ...(typeof police?.code === 'string' && typeof police.label === 'string' && { police: { code: police.code, label: police.label } }) }
     : undefined;
   return { ...(filing && { filing }), cardStyles: site?.cardStyles === true || LOCAL_HOSTS.includes(hostname) };
+}
+
+// 这个域名上的 Toy 的 ID，验身份令牌的 aud 用。只在服务器里用，所以不放进 siteFor（它的结果会发给每个访客）；没配就不验
+export function toyIdFor(sites: Sites, host: string): string | null {
+  const hostname = hostnameOf(host);
+  const toyId = Object.hasOwn(sites, hostname) ? sites[hostname]?.toyId : undefined;
+  return typeof toyId === 'string' && /^\d+$/.test(toyId) ? toyId : null;
 }

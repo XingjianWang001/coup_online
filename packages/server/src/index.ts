@@ -11,7 +11,8 @@ import { parseClientIntent, PROTOCOL_VERSION, VERSION_MISMATCH, type ClientInten
 import { ClientError, toServerError } from './errors.ts';
 import { reserveRoomCreation } from './room-limits.ts';
 import { publish, pushJoined } from './push.ts';
-import { creditsFor, readRoster, readSites, siteFor } from './credits.ts';
+import { creditsFor, readRoster, readSites, siteFor, toyIdFor } from './credits.ts';
+import { verifyToyToken } from './toy-identity.ts';
 import { appendRecord } from './data-file.ts';
 import { deviceOf, pruneVisits, recordVisit, type Visit } from './visits.ts';
 import { readStats } from './stats.ts';
@@ -193,12 +194,30 @@ function emitJoined(socket: Socket, room: Room, player: RoomPlayer): void {
   socket.join(room.code);
   socket.data.roomCode = room.code;
   socket.data.playerId = player.id;
+  if (socket.data.toyOpenId) player.toyOpenId = socket.data.toyOpenId;
   pushJoined(io, room, player, canStartTunnel(socket.handshake));
 }
 
 io.on('connection', (socket) => {
   socket.on('timeSync', (ack: (serverNow: number) => void) => {
     if (typeof ack === 'function') ack(Date.now());
+  });
+
+  // 不是 intent：Toy 版客户端拿到 B站 昵称后顺手发来的身份令牌，晚到、不发、验不过都不影响玩（ADR 0019），失败不回任何消息
+  socket.on('toyIdentity', async (token: unknown) => {
+    if (socket.data.toyOpenId || socket.data.toyVerifying) return;
+    socket.data.toyVerifying = true;
+    try {
+      const toyId = toyIdFor(await readSites(), socket.handshake.headers.host ?? '');
+      const toyOpenId = toyId && await verifyToyToken(token, toyId);
+      if (!toyOpenId) return;
+      socket.data.toyOpenId = toyOpenId;
+      // 验完时这条连接可能已经入座，座位补上；还没入座的由 emitJoined 补
+      const player = rooms.get(socket.data.roomCode)?.players.get(socket.data.playerId);
+      if (player) player.toyOpenId = toyOpenId;
+    } finally {
+      socket.data.toyVerifying = false;
+    }
   });
 
   socket.on('intent', (raw: unknown) => {
