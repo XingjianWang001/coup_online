@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
-import { COUP_GHOST_MS, parseServerError, TUTORIAL_STEPS, VERSION_MISMATCH, type ActionType, type ServerError, type TutorialLesson } from '@coup/shared';
+import { COUP_GHOST_MS, parseServerError, TUTORIAL_STEPS, VERSION_MISMATCH, type ActionType, type Card, type ServerError, type TutorialLesson } from '@coup/shared';
 import { clearIdentity, clearRoomCode, connect, forgetStaleRoomCode, loadIdentity, loadRoomCode, onMessage, saveIdentity, saveRoomCode, send, type ServerMessage } from './socket.ts';
 import { awaitingMe, estimateServerOffset, nameOf } from './narration.ts';
 import { scheduleAutoDismiss, TRANSIENT_MS } from './transient.ts';
-import { clockPlaces, initialSession, lessonInStage, lossCause, lossFromCoup, noticeHeld, openStages, sessionReducer } from './session.ts';
+import { clockPlaces, initialSession, lessonInStage, lossCause, lossFromCoup, noticeHeld, openStages, sessionReducer, type LossCause } from './session.ts';
 import { createEntryRequests, rejoinIntent } from './entryRequests.ts';
 import { loadCardStyle, persistCardStyle, preloadCardStyle, type CardStyle } from './cardStyle.ts';
 import { hasKeyboard, loadShortcuts, persistShortcuts } from './shortcuts.ts';
@@ -18,7 +18,7 @@ import { CreditsPanel, LeaveConfirmation, RulesPanel, SettingsPanel, TutorialInt
 import { TUTORIAL_RULE_TIPS } from './rules.ts';
 import { RoomView, TransientMessage, type Lesson } from './RoomView.tsx';
 import { followToySafeArea, randomNickname, SERVER, TITLE, TOY, toyIdentityToken, toyNickname } from './edition.ts';
-import { ExchangeStage, LossStage, ShowdownStage } from './ShowdownStage.tsx';
+import { ExchangeStage, LossStage, ShowdownStage, stabsOnLoss } from './ShowdownStage.tsx';
 import { applyMotionLevel, loadMotionLevel, motionOff, persistMotionLevel, type MotionLevel } from './motion.ts';
 
 const REACTION_MS = 3000; // 与 style.css 里 .nameplate-text 的淡出时刻对齐
@@ -119,6 +119,9 @@ function TopLayer({ raised, children }: { raised: boolean; children: ReactNode }
   }, [raised]);
   return <div ref={hostRef} className="top-layer">{children}</div>;
 }
+
+// 选牌舞台显示的东西：牌局里正在选，或被刺杀后多留着播落刀的那一份
+type LossShown = { key: string; coup: boolean; cause: LossCause | null; byName?: string; hand: Card[] };
 
 export function App() {
   const socket = useMemo(() => connect(), []);
@@ -432,7 +435,9 @@ export function App() {
   useAutoDismiss(error, setError);
   // 提示条、表态的计时器只负责到点派发；该不该生效（舞台压着、一条滑走后才放下一条、是不是还是这一条）由会话 reducer 判断
   const stages = openStages(session);
-  const held = noticeHeld(stages);
+  // 被刺杀的人的选牌舞台多留着播落刀时，提示条（如「你被淘汰」）也等它，和座位出局同时出现；停留时间从显示那一刻算
+  const [stabbedLoss, setStabbedLoss] = useState<LossShown | null>(null);
+  const held = noticeHeld(stages) || !!stabbedLoss;
   useEffect(() => {
     if (!notice) return;
     const timeout = setTimeout(() => dispatchSession({ type: 'dismissNotice', id: notice.id }), TRANSIENT_MS);
@@ -485,6 +490,14 @@ export function App() {
   const clocks = clockPlaces(session, stages);
   // 选牌舞台标题里的原因
   const loss = stages.loss ? lossCause(session) : null;
+  // 被刺杀的人确认弃牌后，意图立刻发出、牌局照常往下走，选牌舞台照原样多留到匕首落完（LossStage 的 onSettled），座位上的出局也等它。
+  // 这期间又要自己回应（问询里的质疑、阻挡，再选一张，对质、发牌展示、交换）就立刻让路。轮到自己行动不算：
+  // 两人局和被刺的人正好是下一位时每次都会这样，落刀就永远播不完；自己的回合不急这 1.9 秒，舞台收起后操作区就在
+  const lossShown: LossShown | null = stages.loss && publicState
+    // key 带上自己已翻开的牌数：每弃一张都换一个新的选牌舞台，不会复用点过确认的那一个
+    ? { key: `${publicState.lossPlayerId}:${joinCount}:${publicState.players.find((p) => p.id === me)?.revealed.length ?? 0}`, coup: lossFromCoup(publicState), cause: loss, byName: loss && loss.kind !== 'challenge' ? nameOf(publicState, loss.by) : undefined, hand }
+    : stabbedLoss;
+  const yieldStab = !!stabbedLoss && !stages.loss && (stages.showdown || stages.deal || stages.exchange || (!!me && !!publicState && publicState.phase !== 'choosingAction' && awaitingMe(publicState, me)));
 
   // 教程不带昵称，服务器给你的名字固定是「你」：座位、叙述和记录里按当前界面语言显示，换语言跟着换
   const tableState = useMemo(
@@ -718,18 +731,23 @@ export function App() {
         />
       )}
 
-      {stages.loss && publicState && (
+      {lossShown && (
         <LossStage
           suspended={suspended}
-          key={`${publicState.lossPlayerId}:${joinCount}`}
-          hand={hand}
+          key={lossShown.key}
+          hand={lossShown.hand}
           locale={locale}
-          clock={clock}
-          onLose={(cardId) => send(socket, { type: 'resolveLoss', cardId })}
-          lesson={lesson}
-          coup={lossFromCoup(publicState)}
-          cause={loss}
-          byName={loss && loss.kind !== 'challenge' ? nameOf(publicState, loss.by) : undefined}
+          clock={stages.loss ? clock : null}
+          onLose={(cardId) => {
+            if (stabsOnLoss(lossShown.cause)) setStabbedLoss(lossShown);
+            send(socket, { type: 'resolveLoss', cardId });
+          }}
+          onSettled={() => setStabbedLoss(null)}
+          interrupt={yieldStab}
+          lesson={stages.loss ? lesson : null}
+          coup={lossShown.coup}
+          cause={lossShown.cause}
+          byName={lossShown.byName}
         />
       )}
 
@@ -822,6 +840,7 @@ export function App() {
           clock={clocks.controls ? clock : null}
           log={log}
           motions={motions}
+          stabbing={!!stabbedLoss}
           onMotionDone={finishMotion}
           playCoin={playCoin}
           selectedAction={selectedAction}

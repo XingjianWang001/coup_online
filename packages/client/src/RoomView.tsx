@@ -7,7 +7,7 @@ import { copyToClipboard } from './clipboard.ts';
 import { inviteLink, TOY, toyQrCode, toyShare } from './edition.ts';
 import { useModalDialog } from './dialog.ts';
 import { EASE_OUT, motionOff, useSmoothHeight } from './motion.ts';
-import { centerOf, coinSparks, dust, foil, shake, strike } from './fx.ts';
+import { ash, centerOf, coinSparks, dust, foil, shake, strike } from './fx.ts';
 import type { LatestReaction, ReactionBubble, SeatMotion, TransientNoticeState } from './session.ts';
 import { placeSeats, type PlacedSeat, type SeatSide } from './seating.ts';
 import { localizeCoinCount, localizeNotice, translate, translateParts, type Locale } from './localization.ts';
@@ -16,6 +16,9 @@ import { AddComputerIcon, CardIcon, CoinIcon, ComputerBadge, CrownIcon, EyeIcon,
 import { ReactionTray } from './ReactionTray.tsx';
 import { PosterDialog } from './poster.tsx';
 import { ACTION_KEYS, BLOCK_KEYS, CANCEL_KEY, CHALLENGE_KEY, PASS_KEY, REMATCH_KEY, shortcutOf, targetKey } from './shortcuts.ts';
+
+// 座位上翻开一张牌（style.css 的 card-flip 400ms）快播完时，出局的灰烬才升起
+const ASH_AFTER_FLIP_MS = 350;
 
 const CONTROLS_ARM_MS = 500; // 控制区换内容后多久才收输入，见 GameBoard 的 armedKey
 
@@ -168,6 +171,8 @@ interface RoomViewProps {
   onMotionDone: (id: number) => void;
   // 金币逐枚响：每落袋、每花掉一枚响一次（关闭档不传进来逐枚响，App 整笔响一次）
   playCoin?: (playerId: string) => void;
+  // 自己被刺杀、匕首还在选牌舞台里落着（App 让舞台多留到落完）：座位先不显示出局
+  stabbing?: boolean;
   tunnelUrl: string | null;
   canStartTunnel: boolean;
   tunnelLoading: boolean;
@@ -307,6 +312,7 @@ export function RoomView(props: RoomViewProps) {
       motions={props.motions}
       onMotionDone={props.onMotionDone}
       playCoin={props.playCoin}
+      stabbing={props.stabbing}
       selectedAction={props.selectedAction}
       setSelectedAction={props.setSelectedAction}
       onAction={props.onAction}
@@ -747,6 +753,8 @@ function GameBoard(props: {
   onMotionDone: (id: number) => void;
   // 金币逐枚响：每落袋、每花掉一枚响一次（关闭档不传进来逐枚响，App 整笔响一次）
   playCoin?: (playerId: string) => void;
+  // 自己被刺杀、匕首还在选牌舞台里落着（App 让舞台多留到落完）：座位先不显示出局
+  stabbing?: boolean;
   locale: Locale;
 }) {
   const { state, me } = props;
@@ -777,18 +785,34 @@ function GameBoard(props: {
     if (!props.selectedAction || !isMyTurn) setAimedAt(null);
   }, [props.selectedAction, isMyTurn]);
 
-  // 有人新翻开一张明牌（弃牌、出局）时，那张牌边扬起几粒浮尘（只在完整档）。重连后第一次拿到的状态只记下、不播
+  // 被刺杀的人自己那边：匕首落完、选牌舞台收起（stabbing 变回 false）之后座位才显示出局，下沉和灰烬接在落刀后面
+  const shownDead = (p: PublicState['players'][number]) => !p.alive && !(p.id === me && props.stabbing);
+  // 有人新翻开一张明牌（弃牌）时，那张牌边扬起几粒浮尘（只在完整档）；出局的那一张不扬，改由下面升起灰烬。重连后第一次拿到的状态只记下、不播
   const revealedSeen = useRef(new Map<string, number>());
   useEffect(() => {
     const seen = revealedSeen.current;
     for (const p of state.players) {
       const before = seen.get(p.id);
       seen.set(p.id, p.revealed.length);
-      if (before === undefined || p.revealed.length <= before) continue;
+      if (before === undefined || p.revealed.length <= before || !p.alive) continue;
       const card = document.querySelector(`[data-seat="${CSS.escape(p.id)}"] .cards-row > :last-child`);
       if (card) dust(card);
     }
   }, [state]);
+  // 淘汰：座位显示出局时，等最后一张翻完（card-flip 400ms）从整排牌上升起灰烬（只在完整档）。重连进来时已出局的不补播
+  const deadSeen = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    const first = deadSeen.current === null;
+    const seen = (deadSeen.current ??= new Set());
+    for (const p of state.players) {
+      // 单人再来一局时牌桌不卸载：又活过来的人从记录里拿掉，下一局出局时照样播
+      if (!shownDead(p)) seen.delete(p.id);
+      if (!shownDead(p) || seen.has(p.id)) continue;
+      seen.add(p.id);
+      const row = document.querySelector(`[data-seat="${CSS.escape(p.id)}"] .cards-row`);
+      if (!first && row) setTimeout(() => ash(row), ASH_AFTER_FLIP_MS);
+    }
+  }, [state, props.stabbing]);
   // 只在自己赢时撒金箔（只在完整档）；别人赢、旁观都不撒。揭穿谎言直接结束时对质舞台还开着，等它收起再撒（同戴冠，见 style.css）。
   // 舞台由 App 开关，牌桌只能看它还在不在
   const iWon = state.phase === 'gameOver' && !!me && state.winnerId === me;
@@ -863,7 +887,7 @@ function GameBoard(props: {
       <div
         key={p.id}
         data-seat={p.id}
-        className={`seat ${angle == null ? 'self' : 'opponent'}${isCurrent ? ' current' : ''}${isLosing ? ' losing' : ''}${isTargeted ? ' targeted' : ''}${isWinner ? ' winner' : ''}${claimRole ? ' claimant' : ''}${p.alive ? '' : ' dead'}`}
+        className={`seat ${angle == null ? 'self' : 'opponent'}${isCurrent ? ' current' : ''}${isLosing ? ' losing' : ''}${isTargeted ? ' targeted' : ''}${isWinner ? ' winner' : ''}${claimRole ? ' claimant' : ''}${shownDead(p) ? ' dead' : ''}`}
         aria-current={isCurrent ? 'true' : undefined}
         style={style}
       >
@@ -874,7 +898,7 @@ function GameBoard(props: {
             {p.id === me && <span className="visually-hidden">{translate(props.locale, 'selfMarker')}</span>}
             {isTargeted && <span className="visually-hidden">{translate(props.locale, 'targetedMarker')}</span>}
           </SeatName>
-          {p.alive ? (
+          {!shownDead(p) ? (
             <span className="coins" role="img" aria-label={localizeCoinCount(props.locale, p.coins)}>
               <CoinIcon />
               <CoinCount key={`count-${coinMotion?.id ?? ''}`} coins={p.coins} motion={coinMotion?.kind === 'coins' ? coinMotion : undefined} playCoin={props.playCoin} />

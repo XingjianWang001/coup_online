@@ -209,7 +209,8 @@ export default async function motionEffectsScenario(ui) {
 
   if (BEFORE) return;
   const seen = await ui.evaluate('[...window.__fx]');
-  const expectSeen = { full: ['fx-coin', 'fx-spark', 'fx-rose', 'fx-ring', 'fx-petal', 'fx-shard', 'fx-dust', 'fx-foil'], lite: ['fx-coin'], off: [] }[LEVEL];
+  // 两个机器人都出局：完整档还有淘汰的灰烬（第二批）
+  const expectSeen = { full: ['fx-coin', 'fx-spark', 'fx-rose', 'fx-ring', 'fx-petal', 'fx-shard', 'fx-dust', 'fx-foil', 'fx-ash', 'fx-ash--ember'], lite: ['fx-coin'], off: [] }[LEVEL];
   const allowed = new Set(['fx', ...expectSeen]);
   for (const c of expectSeen) assert(seen.includes(c), `${LEVEL} 档应出现 ${c}，出现过：${seen.join(' ')}`);
   for (const c of seen) assert(allowed.has(c), `${LEVEL} 档不该出现 ${c}`);
