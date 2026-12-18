@@ -100,6 +100,64 @@ function openTutorial() {
   });
 }
 
+// 运营者通知（ADR 0021）：控制台页面 POST 过来，服务器转给全体或一个房间
+describe('运营者通知', () => {
+  const post = (body: unknown, headers: Record<string, string> = {}) =>
+    fetch(`http://127.0.0.1:${consolePort}/api/notice`, {
+      method: 'POST',
+      headers: { Origin: `http://127.0.0.1:${consolePort}`, 'Content-Type': 'application/json', ...headers },
+      body: JSON.stringify(body),
+    });
+
+  // 坐进一个教程房间，记下房间码，之后收到的 operatorNotice 依次放进 notices
+  const seated = () =>
+    new Promise<{ ws: WebSocket; roomCode: string; notices: unknown[] }>((resolve, reject) => {
+      const ws = new WebSocket(`ws://127.0.0.1:${port}/socket.io/?EIO=4&transport=websocket`);
+      const notices: unknown[] = [];
+      ws.onerror = () => reject(new Error('websocket error'));
+      ws.onmessage = ({ data }) => {
+        const packet = String(data);
+        if (packet === '2') ws.send('3');
+        else if (packet.startsWith('0')) ws.send('40');
+        else if (packet.startsWith('40')) ws.send(`42${JSON.stringify(['intent', { type: 'startTutorial' }])}`);
+        else if (packet.startsWith('42["joined"')) resolve({ ws, roomCode: JSON.parse(packet.slice(2))[1].roomCode, notices });
+        else if (packet.startsWith('42["operatorNotice"')) notices.push(JSON.parse(packet.slice(2))[1]);
+      };
+    });
+
+  it('只收控制台页面自己发来的 JSON：别的来源、没带来源、不是 JSON 的一律 403', async () => {
+    expect((await post({ text: 'hi' }, { Origin: 'https://evil.example' })).status).toBe(403);
+    expect((await post({ text: 'hi' }, { Origin: 'http://localhost:5173' })).status).toBe(403);
+    expect((await post({ text: 'hi' }, { 'Content-Type': 'text/plain' })).status).toBe(403);
+    expect((await fetch(`http://127.0.0.1:${consolePort}/api/notice`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"text":"hi"}' })).status).toBe(403);
+    expect((await fetch(`http://127.0.0.1:${port}/api/notice`, { method: 'POST' })).status).toBe(404);
+  });
+
+  it('空的、过长的、房间码不是字符串的回 400，没有这个房间回 404', async () => {
+    expect((await post({ text: '   ' })).status).toBe(400);
+    expect((await post({ text: '字'.repeat(201) })).status).toBe(400);
+    expect((await post({ text: 'hi', room: 42 })).status).toBe(400);
+    expect((await post('not an object')).status).toBe(400);
+    expect((await post({ text: 'hi', room: 'NOPE' })).status).toBe(404);
+  });
+
+  it('发给全体时每条连接都收到，发给房间时只有房里的收到；文字去掉首尾空白，回报发给了几条连接', async () => {
+    const a = await seated();
+    const b = await seated();
+    try {
+      const toRoom = await post({ text: '  只给 A  ', room: a.roomCode });
+      expect(await toRoom.json()).toEqual({ sent: 1 });
+      const toAll = await post({ text: '字'.repeat(200) });
+      expect(((await toAll.json()) as { sent: number }).sent).toBeGreaterThanOrEqual(2);
+      await expect.poll(() => a.notices).toEqual([{ text: '只给 A' }, { text: '字'.repeat(200) }]);
+      await expect.poll(() => b.notices).toEqual([{ text: '字'.repeat(200) }]);
+    } finally {
+      a.ws.close();
+      b.ws.close();
+    }
+  });
+});
+
 // Toy 版（ADR 0019）：页面开在 B站 的域名下，跨域连到这里
 describe('Toy 版', () => {
   const TOY = 'https://www.bilibili.com';
