@@ -1,7 +1,20 @@
 {
-  "description": "Lockfile guard before edits; typecheck and tests on Stop via .agents/hooks/verify.sh (shared with Codex). Ask before history-rewriting git and deploys. Design hooks come from the impeccable plugin.",
+  "description": "Lockfile guard before edits; typecheck and tests on Stop via .agents/hooks/verify.sh (shared with Codex). Deny reading deploy and filing secrets. Ask before history-rewriting git, deploys, merges, and edits to the checks themselves. Design hooks come from the impeccable plugin.",
   "permissions": {
+    "deny": [
+      "Read(/.deploy-private.local.json)",
+      "Read(/.private-credits/**)",
+      "Read(**/.env)",
+      "Read(**/*.env)"
+    ],
     "ask": [
+      "Edit(/.claude/settings.json)",
+      "Edit(/.claude/hooks/**)",
+      "Edit(/.agents/hooks/**)",
+      "Edit(/.githooks/**)",
+      "Edit(/.github/workflows/**)",
+      "Bash(gh pr merge*)",
+      "PowerShell(gh pr merge*)",
       "Bash(git push*--force*)",
       "Bash(git push* -f*)",
       "Bash(git reset --hard*)",

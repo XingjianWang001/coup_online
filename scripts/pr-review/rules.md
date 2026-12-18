@@ -25,7 +25,7 @@
 
 ## 硬性检查
 
-仓库唯一的硬性门槛是 CI（`pnpm test`、strict 模式的 `pnpm typecheck`、`pnpm build:client`），没有 lint。见 `<ci_checks>`：
+仓库唯一的硬性门槛是 CI（`pnpm test`、strict 模式的 `pnpm typecheck`、`pnpm build:client`、默认场景的 `pnpm ui-check`、部署包检查；改动玩家可见内容的 PR 还要过 `PR screenshots`），没有 lint。见 `<ci_checks>`：
 
 - 有失败、未完成或没有结果时，结论不能是 ✅，并在概述中写明。
 - 失败的检查要列为 🔴，能从代码定位原因就给出位置。
