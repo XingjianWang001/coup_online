@@ -253,6 +253,8 @@ export function reduceSession(s: Session, msg: ServerMessage, now: number): Sess
       return { ...s, tunnelUrl: msg.url, tunnelLoading: false };
     case 'left':
       return restarted(s);
+    case 'operatorNotice': // 不属于房间会话，App 自己管
+      return s;
     case 'reaction': {
       const bubble = { id: s.nextReactionId, reaction: msg.reaction, at: now };
       return {

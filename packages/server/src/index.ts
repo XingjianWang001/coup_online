@@ -148,7 +148,22 @@ async function serveHttp(req: IncomingMessage, res: ServerResponse): Promise<voi
   if (home) visit(from, { event: 'home' });
 }
 
-// 控制台：只读，页面、所有房间的完整状态和统计。游戏端口上没有这些路由
+// 运营者通知的请求体：{ text, room? }，没有 room 就是发给所有连接。文字去掉首尾空白后 1–200 个字
+function parseOperatorNotice(body: string): { text: string; room?: string } | null {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(body);
+  } catch {
+    return null;
+  }
+  const { text, room } = (raw ?? {}) as Record<string, unknown>;
+  const trimmed = typeof text === 'string' ? text.trim() : '';
+  if (!trimmed || [...trimmed].length > 200) return null;
+  if (room === undefined) return { text: trimmed };
+  return typeof room === 'string' ? { text: trimmed, room } : null;
+}
+
+// 控制台：页面、所有房间的完整状态和统计，外加发运营者通知（ADR 0021）。游戏端口上没有这些路由
 const CONSOLE_PAGE = readFileSync(join(__dirname, 'console.html'));
 const consoleServer = createServer((req, res) => {
   const [path, query = ''] = (req.url ?? '').split('?');
@@ -165,6 +180,29 @@ const consoleServer = createServer((req, res) => {
     res.end(CONSOLE_PAGE);
   } else if (req.method === 'GET' && path === '/api/state') {
     json({ rooms: [...rooms.values()].map((room) => room.consoleSnapshot()) });
+  } else if (req.method === 'POST' && path === '/api/notice') {
+    // 能写的接口还要挡 CSRF：别的网页往 127.0.0.1 提交的表单 Host 也是本机。只收控制台页面自己 fetch 来的 JSON
+    if (req.headers.origin !== `http://${req.headers.host}` || req.headers['content-type']?.split(';')[0] !== 'application/json') {
+      res.writeHead(403);
+      res.end();
+      return;
+    }
+    let body = '';
+    req.setEncoding('utf8');
+    req.on('data', (chunk: string) => {
+      body += chunk;
+      if (body.length > 4096) req.destroy();
+    });
+    req.on('end', () => {
+      const notice = parseOperatorNotice(body);
+      if (!notice || (notice.room !== undefined && !rooms.has(notice.room))) {
+        res.writeHead(notice ? 404 : 400);
+        res.end();
+        return;
+      }
+      (notice.room === undefined ? io : io.to(notice.room)).emit('operatorNotice', { text: notice.text });
+      json({ sent: notice.room === undefined ? io.of('/').sockets.size : (io.sockets.adapter.rooms.get(notice.room)?.size ?? 0) });
+    });
   } else if (req.method === 'GET' && path === '/api/stats') {
     readStats(new URLSearchParams(query).get('games') === 'all').then(json, (error) => {
       console.error('console stats error', error);

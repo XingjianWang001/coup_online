@@ -233,7 +233,9 @@ export type ServerMessage =
   // inRoom：这条连接此刻是否还在房间里。不在（房间已释放、重连时座位已不在……）则会话结束，客户端不必按错误码猜
   | ({ type: 'error'; inRoom: boolean } & ServerError)
   // kicked：房主在大厅阶段把你移出了房间
-  | { type: 'left'; reason: 'left' | 'replaced' | 'kicked' };
+  | { type: 'left'; reason: 'left' | 'replaced' | 'kicked' }
+  // 运营者通知（ADR 0021）：控制台发来的一段原样显示的文字，房间内外都收；旧客户端不认这个事件名，忽略它，不必升协议版本
+  | { type: 'operatorNotice'; text: string };
 
 // fixtures/message-flows.json 的形状：每条流程按步骤记每位玩家（a、b、c）的连接收到的消息。
 // server/src/message-flows.test.ts 按它录制、client/src/session.test.ts 按它重放，流程名或形状一变两边都过不了类型检查

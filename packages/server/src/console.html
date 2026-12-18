@@ -42,11 +42,20 @@
   .daily th { position: sticky; top: 0; background: var(--bg); }
   @media (prefers-reduced-motion: reduce) { .room > summary::before { transition: none; } }
   .wide { overflow-x: auto; }
+  textarea { display: block; box-sizing: border-box; width: 100%; margin: 0 0 8px; padding: 6px 8px; font: inherit; color: var(--fg); background: var(--card); border: 1px solid var(--line); border-radius: 4px; resize: vertical; }
 </style>
 </head>
 <body>
 <main>
 <h1>控制台</h1>
+<h2>通知 <span class="muted">发出去就不管了：之后才连上或刷新的人看不到</span></h2>
+<textarea id="notice-text" rows="2" maxlength="200" aria-label="通知内容"></textarea>
+<div class="toolbar">
+  <button id="notice-all">发给全体</button>
+  <button id="notice-update">填入「即将更新」</button>
+  <span class="muted">发给单个房间：展开下面的房间点按钮</span>
+  <span id="notice-status" role="status"></span>
+</div>
 <h2>实时房间 <span class="muted" id="live-status">读取中…</span></h2>
 <div id="rooms"></div>
 <h2>统计 <span class="muted">访问只留最近 90 天</span></h2>
@@ -89,6 +98,7 @@ function roomHtml(room) {
       <span class="tier-${esc(room.tier)}">${esc(TIER[room.tier] ?? room.tier)}</span>
       <span>第 ${esc(room.gameNumber)} 局</span><span>${roster || '—'}</span></summary>
     <div class="body">
+      <p><button data-notice-room="${esc(room.code)}">把上面的通知发给这个房间</button></p>
       <table><tr><th>玩家</th><th>类型</th><th>连接</th><th>性格</th><th>金币</th><th>暗牌</th><th>明牌</th><th>状态</th></tr>${rows}</table>
       ${g ? `<p>当前行动：${esc(nameOf(g.currentPlayerId))}　获胜者：${g.winnerId ? esc(nameOf(g.winnerId)) : '—'}</p>
         <p>牌堆（${g.deck.length} 张，顶在前）：${roles(g.deck)}</p>` : ''}
@@ -106,6 +116,34 @@ async function pollState() {
     status.textContent = `读取失败（${error.message}），5 秒后重试`;
   }
 }
+const noticeText = document.getElementById('notice-text');
+const noticeStatus = document.getElementById('notice-status');
+async function sendNotice(room) {
+  const text = noticeText.value.trim();
+  if (!text) {
+    noticeStatus.textContent = '先写通知内容';
+    noticeText.focus();
+    return;
+  }
+  if (!room && !confirm(`发给所有在线的人？\n\n${text}`)) return;
+  try {
+    const res = await fetch('/api/notice', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(room ? { text, room } : { text }) });
+    if (!res.ok) throw new Error(res.status === 404 ? '房间已经不在了' : `HTTP ${res.status}`);
+    const { sent } = await res.json();
+    noticeStatus.textContent = `已发给${room ? `房间 ${room} 的 ` : ' '}${sent} 个连接 · ${new Date().toLocaleTimeString('zh-CN')}`;
+  } catch (error) {
+    noticeStatus.textContent = `发送失败（${error.message}）`;
+  }
+}
+document.getElementById('notice-all').addEventListener('click', () => sendNotice());
+document.getElementById('notice-update').addEventListener('click', () => {
+  noticeText.value = '服务器 5 分钟后更新，请尽快结束对局 / Server update in 5 minutes, please finish your game';
+  noticeText.focus();
+});
+document.getElementById('rooms').addEventListener('click', (e) => {
+  const room = e.target.closest('[data-notice-room]')?.dataset.noticeRoom;
+  if (room) sendNotice(room);
+});
 document.getElementById('rooms').addEventListener('toggle', (e) => {
   const code = e.target.dataset?.code;
   if (code) e.target.open ? open.add(code) : open.delete(code);

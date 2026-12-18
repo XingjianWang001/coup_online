@@ -115,8 +115,12 @@ _Avoid_: 离线（名单上的「离线」标的是别的玩家）
 _Avoid_: 管理员、admin（容易被当成管理房间的人，和房主混淆）
 
 **控制台 Console**
-只有运营者能打开的只读页面：看实时的房间与牌局，看过往牌局和访问的统计。不改变任何房间或牌局。实时房间里，已确认是 B站 账号的座位标出「B站」。
+只有运营者能打开的页面：看实时的房间与牌局，看过往牌局和访问的统计，发运营者通知。不改变任何房间或牌局。实时房间里，已确认是 B站 账号的座位标出「B站」。
 _Avoid_: 后台、管理面板
+
+**运营者通知 Operator Notice**
+运营者从控制台发给全体在线的人或某一个房间的一段文字，原样显示，不翻译。样子像提示条，前面一个 📢，但不自动消失，点 ✕ 才收；房间内外、发牌展示和舞台开着时都看得见，新的一条替换旧的。它挂着时牌局的提示条先排着。不保存：发出时没连着的人看不到。
+_Avoid_: 公告、广播、系统消息
 
 **牌局摘要 Game Summary**
 一局牌局开局后留下的一条概况：起止时间、真人和电脑各几位（电脑的强度）、获胜者是真人还是电脑。中途结束的牌局也留一条，标为中途结束、没有获胜者。不记昵称。
@@ -370,6 +374,7 @@ _Avoid_: 雨爱模式
 | 叙述 | `.narration` | table、decision-clock |
 | 提示条 | `.notice` | table、spectate |
 | 掉线提示 | `.offline-notice`（进 top layer 的宿主是 `.top-layer`） | offline |
+| 运营者通知 | `.operator-notice`（宿主同样是 `.top-layer`） | operator-notice |
 | 战绩图 | `.poster-panel`（预览 `.poster-frame`，按钮 `.poster-actions`，保存结果 `.poster-status`） | poster |
 | 控制区 | `.controls`（行动与目标按钮在 `.actions`；按钮的快捷键是 `aria-keyshortcuts`，行动气泡里的键帽是 `.action-tip-key`） | block-switch、decision-clock、table、motion、coup、spectate-rematch、tutorial、keyboard、spectate |
 | 讲解 | `.lesson`（文字 `.lesson-text`；控制区里包在 `.lesson-region` 中，舞台开着时收起） | tutorial、tutorial-offline |

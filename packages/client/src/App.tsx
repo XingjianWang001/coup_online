@@ -281,6 +281,9 @@ export function App() {
   const musicNoticeId = useRef(0);
   const showMusicNotice = (piece: MusicPiece, failed: boolean) => setMusicNotice({ id: (musicNoticeId.current += 1), piece, failed });
   useAutoDismiss(musicNotice?.failed ? musicNotice : null, setMusicNotice);
+  // 运营者通知（ADR 0021）：房间内外都显示，一直挂着，点 ✕ 才收；新来的一条替换旧的
+  const [operatorNotice, setOperatorNotice] = useState<{ id: number; text: string } | null>(null);
+  const operatorNoticeId = useRef(0);
   function changeMusic(next: MusicSettings) {
     const previous = musicSettingsRef.current;
     setMusicSettings(next);
@@ -376,6 +379,9 @@ export function App() {
           setIdentity(null);
           setConfirmLeave(false);
           break;
+        case 'operatorNotice':
+          setOperatorNotice({ id: (operatorNoticeId.current += 1), text: msg.text });
+          break;
       }
     });
     return off;
@@ -437,7 +443,8 @@ export function App() {
   const stages = openStages(session);
   // 被刺杀的人的选牌舞台多留着播落刀时，提示条（如「你被淘汰」）也等它，和座位出局同时出现；停留时间从显示那一刻算
   const [stabbedLoss, setStabbedLoss] = useState<LossShown | null>(null);
-  const held = noticeHeld(stages) || !!stabbedLoss;
+  // 运营者通知挂着时牌局提示也先排着：两条都钉在屏幕上沿，会叠在一起
+  const held = noticeHeld(stages) || !!stabbedLoss || !!operatorNotice;
   useEffect(() => {
     if (!notice) return;
     const timeout = setTimeout(() => dispatchSession({ type: 'dismissNotice', id: notice.id }), TRANSIENT_MS);
@@ -642,7 +649,7 @@ export function App() {
   const offlineNotice = (suspended || (offline && !notice)) && !outdated;
   const musicNoticeRegion = (
     <TransientMessage
-      value={notice ? null : musicNotice}
+      value={notice || operatorNotice ? null : musicNotice}
       className={musicFailed ? 'error' : 'notice'}
       regionClassName="music-notice"
       role={musicFailed ? 'alert' : 'status'}
@@ -785,6 +792,23 @@ export function App() {
           role="alert"
           ariaLive="assertive"
           render={() => translate(locale, 'offlineNotice')}
+        />
+      </TopLayer>
+      {/* 对质舞台、对话框开着时也要看得见，所以也进 top layer；掉线时让掉线提示先放，连回来再出来 */}
+      <TopLayer raised={!!operatorNotice && !offlineNotice}>
+        <TransientMessage
+          value={offlineNotice ? null : operatorNotice}
+          className="notice"
+          regionClassName="operator-notice"
+          role="status"
+          ariaLive="polite"
+          render={({ text }) => (
+            <>
+              <span aria-hidden="true">📢</span>
+              <span>{text}</span>
+              <button className="ghost" aria-label={translate(locale, 'close')} onClick={() => setOperatorNotice(null)}>✕</button>
+            </>
+          )}
         />
       </TopLayer>
 

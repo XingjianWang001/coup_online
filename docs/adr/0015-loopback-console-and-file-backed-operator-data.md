@@ -1,5 +1,7 @@
 # A loopback-only Console, and Operator data kept in local files
 
+> Status: the Console is no longer read-only. [ADR 0021](0021-console-sends-operator-notices.md) adds Operator Notices and the `Origin` check that guards them. The rest still holds.
+
 The Operator had no way to see the server. `docs/deployment.md` says to make sure no Game is in progress before an update, but nothing could tell whether one was, and there was no answer to "is anyone playing, and how?". The server now serves a read-only Console and keeps Game Summaries and Visits on disk.
 
 **The Console listens on its own port, bound to the server's `127.0.0.1` and not proxied by Caddy.** The Operator reaches it through the SSH port forward that `deploy.cmd -AccessOnly` already opens, so the SSH key is the only credential and the server holds no login code. The Console serves a JSON endpoint and a page that polls it every 5 seconds. The deploy script reads the same endpoint over SSH before it restarts the app. If any Room has a Game in progress with a Human Player still in it, the script stops and asks the Operator whether to continue. It only warns about Lobby Phases and finished Games, and ignores Rooms where only Computer Players are still playing. A Game that starts in the seconds between that check and the restart is lost. The Console is read-only, so no maintenance mode exists to prevent that.
