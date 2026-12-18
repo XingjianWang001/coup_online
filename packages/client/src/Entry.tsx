@@ -327,6 +327,9 @@ export const LIGHT_REST = { x: 0.4, y: 0.36 };
 const TILT_RANGE = 30;
 const TILT_REACH = 0.42;
 const LIGHT_MARGIN = 0.08;
+// 读数不直接上牌面：光和牌的倾斜每帧朝读数追过去（时间常数 SMOOTH_MS），读数跳一下牌面也只是顺过去；大牌跟着设备微倾，最多 CARD_TILT 度
+const SMOOTH_MS = 110;
+const CARD_TILT = 6;
 export interface Tilt { beta: number; gamma: number }
 
 // beta 绕设备的横轴（顶边抬起为正），gamma 绕设备的竖轴（右边沉下为正），都是设备自己的坐标；
@@ -381,11 +384,25 @@ function EntrySpotlight({ role, slot, motion, locale, onClosed }: Shown & { loca
     let latest: Pose;
     let frame = 0;
     let open = true;
+    const now = { ...LIGHT_REST };
+    let aim = { ...LIGHT_REST };
+    let glide = 0;
+    let last = 0;
+    const tick = (t: number) => {
+      const k = 1 - Math.exp(-(last ? t - last : 16) / SMOOTH_MS);
+      last = t;
+      now.x += (aim.x - now.x) * k;
+      now.y += (aim.y - now.y) * k;
+      shineAt(card(), now.x, now.y);
+      card().style.transform = `perspective(900px) rotateX(${((now.y - LIGHT_REST.y) / TILT_REACH) * CARD_TILT}deg) rotateY(${(-(now.x - LIGHT_REST.x) / TILT_REACH) * CARD_TILT}deg)`;
+      if (Math.abs(aim.x - now.x) + Math.abs(aim.y - now.y) > 0.0005) glide = requestAnimationFrame(tick);
+      else glide = last = 0;
+    };
     const follow = () => {
       frame = 0;
       if (base?.angle !== latest.angle) base = latest;
-      const { x, y } = lightFromTilt(base, latest, latest.angle);
-      shineAt(card(), x, y);
+      aim = lightFromTilt(base, latest, latest.angle);
+      glide ||= requestAnimationFrame(tick);
     };
     const onTilt = (e: DeviceOrientationEvent) => {
       if (e.beta === null || e.gamma === null) return;
@@ -397,6 +414,7 @@ function EntrySpotlight({ role, slot, motion, locale, onClosed }: Shown & { loca
       open = false;
       removeEventListener('deviceorientation', onTilt);
       cancelAnimationFrame(frame);
+      cancelAnimationFrame(glide);
     };
   }, [motion]);
 
