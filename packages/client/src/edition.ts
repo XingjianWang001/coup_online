@@ -66,7 +66,6 @@ export async function followToySafeArea(sdk: Pick<ToySdk, 'isSupport' | 'onConta
 // 分享和二维码给平台的都是相对这个 Toy 的路径，完整链接由平台生成（和 inviteLink 拼出来的是同一个地址）
 const roomPath = (roomCode: string) => `index.html?room=${roomCode}`;
 
-// B站 App 里的原生分享面板。只有 App 里支持；浏览器里、没被嵌进 B站 的页面里都是 null，大厅就只有「复制」
 // 制作人员里留了 B站 UID 的人：点名字去他的空间。Toy 里不能放链接（站外的不许，bilibili:// 也被拦），站内跳转只走平台的 navigate
 export async function toySpace(sdk: Pick<ToySdk, 'isSupport' | 'navigate'> | undefined): Promise<((uid: string) => void) | null> {
   try {
@@ -77,6 +76,7 @@ export async function toySpace(sdk: Pick<ToySdk, 'isSupport' | 'navigate'> | und
   }
 }
 
+// B站 App 里的原生分享面板。只有 App 里支持；浏览器里、没被嵌进 B站 的页面里都是 null，大厅就只有「复制」
 export async function toyShare(sdk: Pick<ToySdk, 'isSupport' | 'share'> | undefined): Promise<((roomCode: string) => void) | null> {
   try {
     if (!sdk || !(await sdk.isSupport('share'))) return null;
