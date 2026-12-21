@@ -374,7 +374,8 @@ function EntrySpotlight({ role, slot, motion, locale, onClosed }: Shown & { loca
 
   useLayoutEffect(() => {
     shineAt(card(), LIGHT_REST.x, LIGHT_REST.y);
-    if (!motionOff()) animate(card(), [{ transform: onSlot() }, { transform: 'none' }], { duration: 460, easing: EASE_OUT });
+    // fill 'none'：飞完就交还给行内样式，下面跟着设备的微倾才看得见
+    if (!motionOff()) animate(card(), [{ transform: onSlot() }, { transform: 'none' }], { duration: 460, easing: EASE_OUT, fill: 'none' });
   }, []);
 
   // 设备方向一帧最多处理一次；转屏后换基准。页面在后台时浏览器本来就不发这个事件
