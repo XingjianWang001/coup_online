@@ -1,8 +1,8 @@
 // AI 玩家（#210、ADR 0022）：座位这一层直接测 AiSeats 配真的 Room；协议那一层在 http.test.ts 里用官方客户端连真的服务器
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AI_ACTION_TIMEOUT_MS, AI_WINDOW_TIMEOUT_MS, DISCONNECT_GRACE_MS } from '@coup/shared';
+import { AI_ACTION_TIMEOUT_MS, AI_IDLE_MS, AI_WINDOW_TIMEOUT_MS, DISCONNECT_GRACE_MS } from '@coup/shared';
 import type { Role } from '@coup/engine';
-import { AiSeats, IDLE_MS, MAX_AI_SEATS, WAIT_MS } from './mcp.ts';
+import { AiSeats, MAX_AI_SEATS, WAIT_MS } from './mcp.ts';
 import type { GameRepository } from './repository.ts';
 import { pickQuickJoinRoom, Room, type RoomOptions } from './room.ts';
 
@@ -80,7 +80,7 @@ describe('AI 玩家的座位', () => {
     const { room, seats, join, watchAndStart } = setup();
     const [a, b] = [join('A'), join('B')];
     const player = (name: string) => [...room.players.values()].find((p) => p.name === name)!;
-    vi.advanceTimersByTime(IDLE_MS);
+    vi.advanceTimersByTime(AI_IDLE_MS);
     expect(player('A').connected).toBe(false);
     const waiting = seats.wait(a);
     expect(player('A').connected).toBe(true);
@@ -88,7 +88,7 @@ describe('AI 玩家的座位', () => {
     await vi.advanceTimersByTimeAsync(WAIT_MS);
     expect(await waiting).toMatchObject({ status: 'lobby' });
     watchAndStart();
-    await vi.advanceTimersByTimeAsync(IDLE_MS + DISCONNECT_GRACE_MS);
+    await vi.advanceTimersByTimeAsync(AI_IDLE_MS + DISCONNECT_GRACE_MS);
     expect(room.game!.phase).toBe('gameOver');
   });
 
@@ -200,7 +200,7 @@ describe('AI 玩家的牌局', () => {
     expect([...moves].sort()).toEqual(['assassinate', 'block', 'challenge', 'coup', 'exchange', 'foreignAid', 'income', 'keep', 'lose', 'pass', 'reveal', 'steal', 'tax']);
     expect(room.playerList.reduce((sum, p) => sum + (p.wins ?? 0), 0)).toBe(GAMES);
     expect(onGameSummary).toHaveBeenCalledTimes(GAMES);
-    expect(onGameSummary.mock.calls[0][0]).toMatchObject({ humans: 0, computers: [], ais: ['model-A', 'model-B', 'model-C', 'model-D'], winner: 'ai', endedEarly: false });
+    expect(onGameSummary.mock.calls[0][0]).toMatchObject({ humans: 0, computers: [], ais: ['model-A', 'model-B', 'model-C', 'model-D'], winner: 'ai', winnerModel: expect.stringMatching(/^model-/), endedEarly: false });
   });
 
   it('牌局结束和再来一局都叫醒 wait，各一次', async () => {

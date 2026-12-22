@@ -15,6 +15,9 @@ export function inviteLink(base: string | null, roomCode: string, toy = TOY, pat
   return base ? `${base}?room=${roomCode}` : '';
 }
 
+// AI 玩家（CONTEXT.md）连接的地址：这一页所在的服务器。Toy 版的界面不介绍它
+export const mcpUrl = (): string => `${window.location.origin}/mcp`;
+
 // Toy SDK（toy 模式下由 vite.config.ts 写进 index.html）里用到的那一点
 interface ToySdk {
   isSupport(ability: string): Promise<boolean>;

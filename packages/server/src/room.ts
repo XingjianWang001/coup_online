@@ -138,6 +138,7 @@ export interface GameSummary {
   ais?: string[]; // 各位 AI 玩家自报的模型名，没有 AI 玩家时不带
   endedEarly: boolean;
   winner: 'human' | 'computer' | 'ai' | null;
+  winnerModel?: string; // 获胜的是 AI 玩家时，它自报的模型名
 }
 
 export interface RoomOptions {
@@ -619,7 +620,7 @@ export class Room {
     if (!this.summaryStart) return;
     const p = winnerId ? this.players.get(winnerId) : null;
     const winner = winnerId ? (p?.isComputer ? 'computer' : p?.model ? 'ai' : 'human') : null;
-    this.events.onGameSummary?.({ ...this.summaryStart, endedAt: new Date().toISOString(), endedEarly: !winner, winner });
+    this.events.onGameSummary?.({ ...this.summaryStart, endedAt: new Date().toISOString(), endedEarly: !winner, winner, ...(p?.model && { winnerModel: p.model }) });
     this.summaryStart = null;
   }
 
