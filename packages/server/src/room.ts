@@ -299,13 +299,15 @@ export class Room {
     this.events.onBroadcast(this, []);
   }
 
-  // 大厅阶段真人给自己改：只观战就让出座位，回来入座时和新加入的人一样，满座由最后加入的电脑玩家让座
+  // 大厅阶段真人给自己改，房间里有 AI 玩家时才能改成只观战；AI 玩家走了，已经只观战的人不变，随时能回来入座。
+  // 只观战就让出座位，回来入座时和新加入的人一样，满座由最后加入的电脑玩家让座
   setWatching(playerId: string, socketId: string, watching: boolean): void {
     this.requireCurrentConnection(playerId, socketId);
     if (this.game || this.solo) throw new ClientError({ code: 'illegalIntent' });
     const p = this.players.get(playerId)!;
     if (p.watching === watching) return;
     if (!watching) this.makeRoomForHuman();
+    else if (![...this.players.values()].some((q) => q.model)) throw new ClientError({ code: 'illegalIntent' });
     else if (this.players.size - this.seated.length >= MAX_WATCHERS) throw new ClientError({ code: 'roomFull', params: { maximum: MAX_WATCHERS } });
     p.watching = watching;
     this.events.onBroadcast(this, []);

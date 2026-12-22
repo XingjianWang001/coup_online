@@ -262,8 +262,8 @@ export function RoomView(props: RoomViewProps) {
                 {p.wins && <span className="roster-wins"> {translate(props.locale, 'roomWins', { count: p.wins })}</span>}
                 {p.model && <span className="roster-model">{p.model}</span>}
               </span>
-              {/* 自己：入座或只观战（CONTEXT.md） */}
-              {p.id === me && !leaving && (
+              {/* 自己：入座或只观战（CONTEXT.md）。房间里有 AI 玩家才出现；AI 玩家走了，已经只观战的人还能改回来 */}
+              {p.id === me && !leaving && (p.watching || props.players.some((q) => q.model)) && (
                 <span className="segmented" role="group" aria-label={translate(props.locale, 'seatChoice')}>
                   {[false, true].map((watching) => (
                     <button
