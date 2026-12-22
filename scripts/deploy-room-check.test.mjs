@@ -5,6 +5,7 @@ import { roomCheck } from './deploy-room-check.mjs';
 
 const human = (id, present = true) => ({ id, isComputer: false, present });
 const computer = (id) => ({ id, isComputer: true, present: true });
+const ai = (id) => ({ id, isComputer: false, model: 'm', present: true });
 const game = (...alive) => ({ phase: 'choosingAction', players: alive.map(([id, a]) => ({ id, alive: a })) });
 
 test('busy 房间要确认，列出房间码和还在打的真人数', () => {
@@ -17,6 +18,14 @@ test('busy 房间要确认，列出房间码和还在打的真人数', () => {
   assert.equal(confirm, true);
   assert.match(lines.join('\n'), /AAA111: 2 humans playing/);
   assert.match(lines.join('\n'), /BBB222/);
+});
+
+test('AI 玩家单独数，不算真人', () => {
+  const { confirm, lines } = roomCheck({
+    rooms: [{ code: 'DDD444', tier: 'busy', players: [human('a'), ai('m'), ai('n')], game: game(['m', true], ['n', true]) }],
+  });
+  assert.equal(confirm, true);
+  assert.match(lines.join('\n'), /DDD444: 0 humans, 2 AIs playing/);
 });
 
 test('只有 waiting 房间：打印提示，不确认', () => {

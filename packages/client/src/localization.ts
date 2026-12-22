@@ -104,6 +104,8 @@ const english = {
   notEnoughPlayers: 'Too few players',
   waitingForStart: 'Host {name} has not started the game yet',
   computerPlayer: 'Computer player',
+  aiPlayer: 'AI player · {model}',
+  roomWins: 'Won {count}',
   strongComputerPlayer: 'Advanced computer player',
   addComputer: 'Add computer player',
   computerStrength: 'Strength of {name}',
@@ -168,6 +170,8 @@ const english = {
   lossTitleCoup: '{name}’s coup',
   lossTitleAssassinate: '{name} assassinates you',
   rematch: 'Rematch',
+  rematchConfirmation: 'AI players are still playing. A rematch ends this game without a winner.',
+  confirmRematch: 'End it and rematch',
   waitingForRematch: 'Host {name} has not started a rematch yet',
   spectating: "You're watching this Game and will get a seat in the next one",
   watchingOnly: "You're watching",
@@ -355,6 +359,8 @@ const simplifiedChinese = {
   notEnoughPlayers: '人数不足',
   waitingForStart: '房主 {name} 尚未开始游戏',
   computerPlayer: '电脑玩家',
+  aiPlayer: 'AI 玩家 · {model}',
+  roomWins: '{count} 胜',
   strongComputerPlayer: '进阶电脑玩家',
   addComputer: '添加电脑玩家',
   computerStrength: '{name} 的强度',
@@ -419,6 +425,8 @@ const simplifiedChinese = {
   lossTitleCoup: '{name} 发动政变',
   lossTitleAssassinate: '{name} 暗杀你',
   rematch: '再来一局',
+  rematchConfirmation: 'AI 玩家还在打。再来一局会中途结束这局牌局，没有获胜者。',
+  confirmRematch: '结束并再来一局',
   waitingForRematch: '房主 {name} 尚未发起再来一局',
   spectating: '你在观战，下一局开始时入座',
   watchingOnly: '你在观战',
@@ -530,6 +538,8 @@ interface MessageValues {
   errorMinimumPlayers: { minimum: number };
   removeComputer: { name: string };
   kickPlayer: { name: string };
+  aiPlayer: { model: string };
+  roomWins: { count: number };
   computerStrength: { name: string };
   winner: { name: string };
   playerEliminated: { name: string };

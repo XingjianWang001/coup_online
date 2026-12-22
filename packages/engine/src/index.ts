@@ -16,6 +16,7 @@ export type {
 export {
   ACTION_CLAIM,
   ASSASSINATE_COST,
+  awaitingMe,
   BLOCK_ROLES,
   COUP_COST,
   FORCED_COUP_COINS,

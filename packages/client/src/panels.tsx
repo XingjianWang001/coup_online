@@ -285,7 +285,8 @@ function SettingsOptions(props: SettingsProps) {
 }
 
 // 单人模式只有牌局可离开，说「离开牌局」（CONTEXT.md「离开房间」）
-export function LeaveConfirmation(props: { locale: Locale; solo: boolean; onConfirm: () => void; onClose: () => void }) {
+// 做之前先问一句：离开房间，或 AI 玩家还在打时再来一局。焦点先落在「取消」上
+export function Confirmation(props: { locale: Locale; label: string; text: string; action: string; suspended?: boolean; onConfirm: () => void; onClose: () => void }) {
   const cancelButtonRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
   useModalDialog(props.onClose, dialogRef, cancelButtonRef);
@@ -295,13 +296,13 @@ export function LeaveConfirmation(props: { locale: Locale; solo: boolean; onConf
       ref={dialogRef}
       className="overlay"
       role="alertdialog"
-      aria-label={translate(props.locale, props.solo ? 'leaveGame' : 'leaveRoom')}
-      aria-describedby="leave-confirmation-description"
+      aria-label={props.label}
+      aria-describedby="confirmation-text"
       onClick={(event) => event.target === event.currentTarget && props.onClose()}
     >
       <div className="panel">
-        <p id="leave-confirmation-description">{translate(props.locale, props.solo ? 'leaveGameConfirmation' : 'leaveConfirmation')}</p>
-        <button onClick={props.onConfirm}>{translate(props.locale, props.solo ? 'confirmLeaveGame' : 'confirmLeave')}</button>
+        <p id="confirmation-text">{props.text}</p>
+        <button onClick={props.onConfirm} disabled={props.suspended}>{props.action}</button>
         <button ref={cancelButtonRef} className="ghost" onClick={props.onClose}>
           {translate(props.locale, 'cancel')}
         </button>

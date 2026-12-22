@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { MessageFlows, ServerMessage } from '@coup/shared';
+import { AI_ACTION_TIMEOUT_MS, AI_WINDOW_TIMEOUT_MS, type MessageFlows, type ServerMessage } from '@coup/shared';
 import recorded from '@coup/shared/fixtures/message-flows.json';
 import { clockPlaces, closeShowdown, dropMotion, initialSession, lossCause, lossFromCoup, openStages, reduceSession, sessionReducer, type Session, type SessionAction } from './session.ts';
 
@@ -88,6 +88,11 @@ describe('房间会话', () => {
     const { remainingMs, deadlineAt } = msg;
     expect(remainingMs).not.toBeNull();
     expect(reduceSession(initialSession, msg, 42).countdown).toEqual({ remainingMs, deadlineAt, receivedAt: 42 });
+  });
+
+  it('有 AI 玩家的牌局带来放宽的时限，每个阶段各用各的', () => {
+    expect(run(received('ai', 'a', 'a 开局'))).toMatchObject({ countdown: { limitMs: AI_ACTION_TIMEOUT_MS }, players: [{ id: 'a' }, { id: 'Opus', model: 'test-model' }] });
+    expect(run(received('ai', 'a', 'a 征税')).countdown?.limitMs).toBe(AI_WINDOW_TIMEOUT_MS);
   });
 
   it('开局后收到手牌即发牌展示；刷新重连只收到手牌时不展示', () => {

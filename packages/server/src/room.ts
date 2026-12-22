@@ -18,7 +18,7 @@ import {
   resolveShowdownTimeout,
 } from '@coup/engine';
 import type { GameRepository } from './repository.ts';
-import { ACTION_TIMEOUT_MS, COUP_GHOST_MS, COUP_SEAL_MS, DISCONNECT_GRACE_MS, isValidNickname, MAX_WATCHERS, REACTION_MIN_INTERVAL_MS, REVEAL_MS, TUTORIAL_LESSONS, TUTORIAL_STEPS, WINDOW_TIMEOUT_MS, type TutorialLesson, type TutorialMove, type TutorialStep, type LobbyPlayer, type Reaction, type Strength } from '@coup/shared';
+import { ACTION_TIMEOUT_MS, AI_ACTION_TIMEOUT_MS, AI_WINDOW_TIMEOUT_MS, COUP_GHOST_MS, COUP_SEAL_MS, DISCONNECT_GRACE_MS, isValidModelName, isValidNickname, MAX_WATCHERS, REACTION_MIN_INTERVAL_MS, REVEAL_MS, TUTORIAL_LESSONS, TUTORIAL_STEPS, WINDOW_TIMEOUT_MS, type TutorialLesson, type TutorialMove, type TutorialStep, type LobbyPlayer, type Reaction, type Strength } from '@coup/shared';
 import { ClientError } from './errors.ts';
 import { TUNINGS, applyIntent, decideForSeat, drawTemperament, moveForSeat, type ComputerIntent, type GameIntent, type Returned, type Temperament } from './computer.ts';
 import { AFTER_GAME_MS, afterGame, afterOwnClaim, afterResult, offTurn, onOwnTurn, probe, replyTo, speak, stagger, targeted, temper, type Heard, type Moment, type Said } from './speech.ts';
@@ -100,6 +100,10 @@ export interface RoomPlayer {
   // 电脑玩家没有连接：connected 恒为 false，所以它不算在场、不能当房主、任何连接都冒充不了它
   isComputer: boolean;
   strength?: Strength; // 只有电脑玩家有
+  // AI 玩家（CONTEXT.md）自报的模型名，只有 AI 玩家有。它由 mcp.ts 操作，socketId 不是真的连接；和真人一样会离线、弃权，
+  // 但不算在场（不会让房间留着）、不能当房主
+  model?: string;
+  wins: number; // 房间胜场（CONTEXT.md），离开房间就没了
   watching: boolean; // 只观战（CONTEXT.md）：不占座位、开局不发牌，跨局保持；只有真人玩家会是 true
   // 平台确认过的 B站 账号标识（ADR 0019）。只在内存里，不落盘、不进日志、不发给任何客户端；控制台只看有没有
   toyOpenId?: string;
@@ -131,8 +135,9 @@ export interface GameSummary {
   endedAt: string;
   humans: number;
   computers: Strength[];
+  ais?: string[]; // 各位 AI 玩家自报的模型名，没有 AI 玩家时不带
   endedEarly: boolean;
-  winner: 'human' | 'computer' | null;
+  winner: 'human' | 'computer' | 'ai' | null;
 }
 
 export interface RoomOptions {
@@ -188,10 +193,16 @@ export class Room {
   // 房主移出的座位：id → secret。离线时被移出的人页面还记着身份，重连时凭它认出来、告诉他被移出了，不当作新玩家再坐回来
   private kicked = new Map<string, string>();
   private deadlineAt: number | null = null;
+  // 这一局坐着 AI 玩家：全桌时限放宽，胜者记房间胜场。开局时定，中途 AI 离开也不变
+  relaxed = false;
+  // 眼下这个决定的编号，换阶段或换行动者就加一：AI 玩家出招时带回来，来晚了的一招不会落到下一个决定上
+  decisionId = 0;
+  // 揭晓动画、背后灵、发牌展示播到几时：电脑玩家的出手顺延到它之后，AI 玩家也等到这时才拿到要作的决定
+  settledAt = 0;
   // 最近一次对质揭晓的动画播到几时：这之前有人出招（例如开了减弱动效，舞台早收起），下一段计时也等别人的动画播完才算
   private revealUntil = 0;
   // 本局摘要开局时就有的部分，写出后清空：同一局不会写第二条
-  private summaryStart: Pick<GameSummary, 'startedAt' | 'humans' | 'computers'> | null = null;
+  private summaryStart: Pick<GameSummary, 'startedAt' | 'humans' | 'computers' | 'ais'> | null = null;
   private emptyTimer: ReturnType<typeof setTimeout> | null = null;
   private disconnectTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly computerRandom: () => number;
@@ -220,6 +231,8 @@ export class Room {
       isComputer: p.isComputer,
       ...(p.strength && { strength: p.strength }),
       ...(p.watching && { watching: true as const }),
+      ...(p.model && { model: p.model }),
+      ...(p.wins && { wins: p.wins }),
     }));
   }
 
@@ -241,7 +254,7 @@ export class Room {
   private seatComputer(strength: Strength): void {
     const free = (taken: RoomPlayer[]) => COMPUTER_NAMES.find((n) => !taken.some((p) => p.name === n));
     const name = free([...this.players.values()]) ?? free(this.seated.filter((p) => p.isComputer))!;
-    const p: RoomPlayer = { id: genId(), secret: genSecret(), name, socketId: '', connected: false, isComputer: true, strength, watching: false };
+    const p: RoomPlayer = { id: genId(), secret: genSecret(), name, socketId: '', connected: false, isComputer: true, strength, watching: false, wins: 0 };
     this.players.set(p.id, p);
   }
 
@@ -297,7 +310,23 @@ export class Room {
     this.events.onBroadcast(this, []);
   }
 
-  // 大厅阶段给一位真人腾出座位：满座时最后加入的电脑玩家让座，没有电脑可让就是满员
+  // AI 玩家入座（mcp.ts）：和真人凭房间码进房一样，满座时电脑让座，牌局中先观战
+  seatAi(name: string, model: string, socketId: string): RoomPlayer {
+    if (!isValidModelName(model)) throw new ClientError({ code: 'invalidName' });
+    const p = this.addPlayer(name, socketId, model.trim());
+    this.events.onBroadcast(this, []);
+    return p;
+  }
+
+  // 标为离线的 AI 玩家又来调用了
+  aiReturned(id: string): void {
+    const p = this.players.get(id)!;
+    p.connected = true;
+    this.clearDisconnectTimer(id);
+    this.events.onBroadcast(this, []);
+  }
+
+  // 大厅阶段给一位真人或 AI 玩家腾出座位：满座时最后加入的电脑玩家让座，没有电脑可让就是满员
   private makeRoomForHuman(): void {
     if (this.seated.length < MAX_PLAYERS) return;
     const yielding = this.seated.filter((p) => p.isComputer).pop();
@@ -344,7 +373,7 @@ export class Room {
     return { kind: 'returning', player, previousSocketId };
   }
 
-  addPlayer(name: string, socketId: string): RoomPlayer {
+  addPlayer(name: string, socketId: string, model?: string): RoomPlayer {
     if (this.solo) throw new ClientError({ code: 'roomNotFound' });
     if (!isValidNickname(name)) throw new ClientError({ code: 'invalidName' });
     name = name.trim();
@@ -358,8 +387,9 @@ export class Room {
     } else {
       this.makeRoomForHuman();
     }
-    const p: RoomPlayer = { id: genId(), secret: genSecret(), name, socketId, connected: true, isComputer: false, watching: false };
+    const p: RoomPlayer = { id: genId(), secret: genSecret(), name, socketId, connected: true, isComputer: false, watching: false, wins: 0, ...(model && { model }) };
     this.players.set(p.id, p);
+    if (model) return p; // AI 玩家不算在场：不接任房主，也不让空房留得更久
     // 房主已离开或离线（含最后一人离开后空房被重新加入）：由在线的玩家接任。
     this.handOffOfflineHost();
     this.clearEmptyTimer();
@@ -422,8 +452,8 @@ export class Room {
     if (id === this.previousWinnerId) this.previousWinnerId = null;
     this.clearDisconnectTimer(id);
     if (!this.hasPresentPlayer()) this.scheduleEmptyCleanup();
-    // 房主只能是真人：只剩电脑玩家时没有房主，下一位加入的真人经 handOffOfflineHost 接任
-    const heir = [...this.players.values()].find((p) => !p.isComputer);
+    // 房主只能是真人：只剩电脑和 AI 玩家时没有房主，下一位加入的真人经 handOffOfflineHost 接任
+    const heir = [...this.players.values()].find((p) => !p.isComputer && !p.model);
     if (heir && id === this.hostId) {
       this.hostId = heir.id;
       this.handOffOfflineHost();
@@ -435,19 +465,20 @@ export class Room {
     return p.connected || this.disconnectTimers.has(p.id);
   }
 
+  // 只看真人：没有真人在场的房间照空房处理，AI 玩家不会自己把房间一直占着
   private hasPresentPlayer(): boolean {
-    return [...this.players.values()].some((p) => this.isPresent(p));
+    return [...this.players.values()].some((p) => !p.model && this.isPresent(p));
   }
 
   // 还有真人在打：牌局进行中且有真人未出局（断线但在宽限期内的仍存活）。不在打时房主能开局或再来一局
   private humansStillPlaying(): boolean {
-    return !!this.game && this.game.phase !== 'gameOver' && this.humanAlive();
+    return !!this.game && this.game.phase !== 'gameOver' && this.anyoneAlive((p) => !p.isComputer && !p.model);
   }
 
   // 没有真人在打时房主离线：开局或再来一局的权利立即交给最早加入的在线玩家，不等宽限期。
   private handOffOfflineHost(): void {
     if (this.humansStillPlaying() || this.players.get(this.hostId)?.connected) return;
-    const next = [...this.players.values()].find((p) => p.connected);
+    const next = [...this.players.values()].find((p) => p.connected && !p.model);
     if (next) this.hostId = next.id;
   }
 
@@ -500,8 +531,10 @@ export class Room {
     });
     this.gameNumber += 1;
     const computers = entries.filter((p) => p.isComputer);
+    const ais = entries.flatMap((p) => p.model ?? []);
+    this.relaxed = ais.length > 0;
     // 教程不写牌局摘要：剧本局不算进胜率和按人统计
-    this.summaryStart = tutorial ? null : { startedAt: new Date().toISOString(), humans: entries.length - computers.length, computers: computers.map((p) => p.strength!) };
+    this.summaryStart = tutorial ? null : { startedAt: new Date().toISOString(), humans: entries.length - computers.length - ais.length, computers: computers.map((p) => p.strength!), ...(ais.length && { ais }) };
     this.temperaments = new Map(computers.map((p) => [p.id, drawTemperament(this.computerRandom, TUNINGS[p.strength!])]));
     this.gameEvents = [];
     this.revealUntil = 0;
@@ -511,7 +544,7 @@ export class Room {
     this.repo.save(this.code, this.game);
     // 教程没有决策倒计时，电脑玩家等「继续」再按剧本出招
     if (!tutorial) {
-      this.startTimer(ACTION_TIMEOUT_MS);
+      this.startTimer(this.limitMs!);
       this.scheduleComputers(COMPUTER_FIRST_MOVE_MS);
     }
     const events: GameEvent[] = [{ type: 'started', turnOrder: entries.map((p) => p.id) }];
@@ -560,6 +593,8 @@ export class Room {
     if (!this.game) return;
     if (this.game.winnerId) {
       this.previousWinnerId = this.game.winnerId;
+      // 赛后揭晓也会走到这里，只在宣布胜者的那一次记。弃权离开的人不会是胜者，所以他一定还在房间里
+      if (this.relaxed && events.some((e) => e.type === 'gameOver')) this.players.get(this.game.winnerId)!.wins += 1;
       this.writeSummary(this.game.winnerId);
     }
     this.handOffOfflineHost();
@@ -573,7 +608,7 @@ export class Room {
     // 时限从进入阶段起算：有人放弃回应、已淘汰者弃权等不换阶段也不换行动者的变化不重新计时
     if (this.timerKey() !== timerKeyBefore) {
       const phase = this.game.phase;
-      if (isTimed(phase)) this.startTimer(PHASE_TIMEOUTS[phase].ms + reveal + (coup ? COUP_GHOST_MS + COUP_SEAL_MS : 0));
+      if (isTimed(phase)) this.startTimer(this.limitMs! + reveal + (coup ? COUP_GHOST_MS + COUP_SEAL_MS : 0));
       else this.clearTimer();
     }
     this.scheduleComputers(reveal + (coup ? COUP_GHOST_MS : 0));
@@ -582,13 +617,23 @@ export class Room {
 
   private writeSummary(winnerId: string | null): void {
     if (!this.summaryStart) return;
-    const winner = winnerId ? (this.players.get(winnerId)?.isComputer ? 'computer' : 'human') : null;
+    const p = winnerId ? this.players.get(winnerId) : null;
+    const winner = winnerId ? (p?.isComputer ? 'computer' : p?.model ? 'ai' : 'human') : null;
     this.events.onGameSummary?.({ ...this.summaryStart, endedAt: new Date().toISOString(), endedEarly: !winner, winner });
     this.summaryStart = null;
   }
 
+  // 眼下这个阶段的时限，不含揭晓动画等顺延；没有时限的阶段为 null
+  get limitMs(): number | null {
+    const phase = this.game?.phase;
+    if (!phase || !isTimed(phase)) return null;
+    const { ms } = PHASE_TIMEOUTS[phase];
+    return !this.relaxed ? ms : ms === ACTION_TIMEOUT_MS ? AI_ACTION_TIMEOUT_MS : AI_WINDOW_TIMEOUT_MS;
+  }
+
   private startTimer(ms: number): void {
     this.clearTimer();
+    this.decisionId += 1;
     this.deadlineAt = Date.now() + ms;
     this.timer = setTimeout(() => this.onTimeout(), ms);
   }
@@ -623,6 +668,7 @@ export class Room {
 
   // 给此刻要作决定、还没排上的电脑各排一次出手。已排上的不重排：同一窗口里别人放弃不推迟它
   private scheduleComputers(extraMs: number): void {
+    this.settledAt = Date.now() + extraMs;
     const g = this.game!;
     const phase = g.phase;
     if (!isTimed(phase)) return;
@@ -640,9 +686,13 @@ export class Room {
     }
   }
 
-  // 座位上还有没被淘汰的真人（只观战的不算）；没有时只剩旁观，电脑 1 秒一步
+  // 座位上还有没被淘汰的真人或 AI 玩家（只观战的不算）；没有时只剩旁观，电脑 1 秒一步
   private humanAlive(): boolean {
-    return [...this.players.values()].some((p) => !p.isComputer && this.game!.players.find((gp) => gp.id === p.id)?.alive);
+    return this.anyoneAlive((p) => !p.isComputer);
+  }
+
+  private anyoneAlive(who: (p: RoomPlayer) => boolean): boolean {
+    return [...this.players.values()].some((p) => who(p) && this.game!.players.find((gp) => gp.id === p.id)?.alive);
   }
 
   // 对质翻牌前的犹豫（#58）：翻牌前在自己的暗牌之间游移几次，最后落在要翻的那张上，停一下再翻；翻牌时刻不变。
@@ -811,6 +861,11 @@ export class Room {
   // 本局到此为止推给全房间的事件，进房（刷新、重连、中途观战）时补发一次，记录才不从半截开始。开局只单独推 gameStarted，不在其中
   get history(): GameEvent[] {
     return this.game ? this.gameEvents.filter((e) => e.type !== 'started') : [];
+  }
+
+  // 本局通过校验的表态，seen 是当时已有几条公开事件：AI 玩家拿到的经过按它把表态插回原处
+  get reactions(): readonly Heard[] {
+    return this.game ? this.heard : [];
   }
 
   // 权威剩余时间（毫秒）供客户端渲染倒计时；无计时窗口时为 null。
@@ -1009,10 +1064,10 @@ export class Room {
   }
 
   // 控制台看的完整状态（含暗牌、牌堆、电脑性格），只读；不带重连凭证和连接 id。
-  // 分档供部署检查：busy 有真人在打（断线在宽限期内的仍算），waiting 大厅或赛后有真人在场，idle 只剩电脑在打或没人
+  // 分档供部署检查：busy 有真人或 AI 玩家在打（断线在宽限期内的仍算），waiting 大厅或赛后有真人在场，idle 只剩电脑在打或没人
   consoleSnapshot() {
-    const humanPresent = [...this.players.values()].some((p) => !p.isComputer && this.isPresent(p));
-    const tier: Tier = this.humansStillPlaying() ? 'busy' : humanPresent && (!this.game || this.game.phase === 'gameOver') ? 'waiting' : 'idle';
+    const humanPresent = this.hasPresentPlayer();
+    const tier: Tier = this.game && this.game.phase !== 'gameOver' && this.humanAlive() ? 'busy' : humanPresent && (!this.game || this.game.phase === 'gameOver') ? 'waiting' : 'idle';
     return {
       code: this.code,
       solo: this.solo,
@@ -1028,6 +1083,7 @@ export class Room {
         connected: p.connected,
         present: this.isPresent(p),
         ...(p.toyOpenId && { bilibili: true }),
+        ...(p.model && { model: p.model }),
         ...(p.strength && { strength: p.strength }),
         ...(this.temperaments.has(p.id) && { temperament: this.temperaments.get(p.id) }),
       })),
@@ -1075,9 +1131,10 @@ export function pickQuickJoinRoom(rooms: Iterable<Room>, skip: ReadonlySet<strin
   let bestHumans = 0;
   for (const room of rooms) {
     if (!room.open || room.game || skip.has(room.code)) continue;
-    // 只观战的人不算在等人凑桌
-    const humans = [...room.players.values()].filter((p) => !p.isComputer && !p.watching);
-    if (humans.length >= MAX_PLAYERS || !humans.some((p) => p.connected) || humans.length <= bestHumans) continue;
+    // 只观战的人不算在等人凑桌；AI 玩家占座位，但不算在等人的真人
+    const taken = [...room.players.values()].filter((p) => !p.isComputer && !p.watching);
+    const humans = taken.filter((p) => !p.model);
+    if (taken.length >= MAX_PLAYERS || !humans.some((p) => p.connected) || humans.length <= bestHumans) continue;
     best = room;
     bestHumans = humans.length;
   }

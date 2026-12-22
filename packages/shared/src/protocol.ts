@@ -9,6 +9,9 @@ export const VERSION_MISMATCH = 'versionMismatch';
 // 两端都按同一份时长行事：服务器据此计时、限流，客户端据此写规则说明、排动画、设冷却。改这里两端一起生效
 export const ACTION_TIMEOUT_MS = 60_000;
 export const WINDOW_TIMEOUT_MS = 20_000;
+// 牌局里坐着 AI 玩家（CONTEXT.md）时全桌改用这两个时限：大模型要先收到局面、想完、再调一次工具
+export const AI_ACTION_TIMEOUT_MS = 120_000;
+export const AI_WINDOW_TIMEOUT_MS = 60_000;
 export const DISCONNECT_GRACE_MS = 90_000;
 // 对质揭晓后的这么久里开始的计时都顺延到它之后，留给客户端播完翻牌、换牌或落回座位的动画：有人在别人的动画播完前出招，
 // 下一段也不从动画中途算起（client/src/motion.ts 的测试守着这个上限）
@@ -20,6 +23,9 @@ export const COUP_GHOST_MS = 1_400;
 export const COUP_SEAL_MS = 2_000;
 // 一个房间最多几位只观战的人（CONTEXT.md），不占座位
 export const MAX_WATCHERS = 10;
+// AI 玩家自报的模型名：服务器不核实，只管长度和控制字符
+export const MAX_MODEL_NAME_LENGTH = 24;
+export const isValidModelName = (name: string): boolean => name.trim().length > 0 && name.trim().length <= MAX_MODEL_NAME_LENGTH && !/[\u0000-\u001f\u007f]/.test(name);
 // 服务器按玩家拦截更密的表态
 export const REACTION_MIN_INTERVAL_MS = 1_500;
 
@@ -175,6 +181,8 @@ export interface LobbyPlayer {
   isComputer: boolean;
   strength?: Strength; // 只有电脑玩家有
   watching?: true; // 只观战（CONTEXT.md）：不占座位
+  model?: string; // AI 玩家（CONTEXT.md）自报的模型名，只有 AI 玩家有
+  wins?: number; // 房间胜场（CONTEXT.md）：有 AI 玩家入座的牌局里赢过几局，没赢过时不带
 }
 
 const SIMPLE_SERVER_ERROR_CODES = [
@@ -229,7 +237,8 @@ export type ServerMessage =
   // gameNumber：房间里第几局（尚未开局为 0），重连时据此判断离线期间是否已换了一局
   | { type: 'gameStarted'; turnOrder: string[]; gameNumber: number }
   // spectators：牌局开始后才进来、在观战的人，按加入先后；没有人观战时不带
-  | { type: 'publicState'; state: PublicState; remainingMs: number | null; deadlineAt: number | null; hostId: string; spectators?: { id: string; name: string }[] }
+  // limitMs：有 AI 玩家的牌局里这个阶段的时限，倒计时的细线按它缩短；别的牌局不带，客户端按平时的时限算
+  | { type: 'publicState'; state: PublicState; limitMs?: number; remainingMs: number | null; deadlineAt: number | null; hostId: string; spectators?: { id: string; name: string }[] }
   // tutorialStep：教程停在剧本第几步（TUTORIAL_STEPS 的下标，讲解文字由客户端按它取），教程外为 null
   | { type: 'privateState'; hand: Card[]; tutorialStep: number | null }
   | { type: 'events'; events: GameEvent[] }
@@ -246,6 +255,6 @@ export type ServerMessage =
 
 // fixtures/message-flows.json 的形状：每条流程按步骤记每位玩家（a、b、c）的连接收到的消息。
 // server/src/message-flows.test.ts 按它录制、client/src/session.test.ts 按它重放，流程名或形状一变两边都过不了类型检查
-export type MessageFlows = Record<'duel' | 'turns' | 'trio' | 'seats' | 'bystander' | 'stab' | 'coup' | 'watch' | 'tutorial', { step: string; to: Record<string, ServerMessage[]> }[]>;
+export type MessageFlows = Record<'duel' | 'turns' | 'trio' | 'seats' | 'bystander' | 'stab' | 'coup' | 'watch' | 'ai' | 'tutorial', { step: string; to: Record<string, ServerMessage[]> }[]>;
 
 export type { ActionType, GameEvent, PublicState, PrivateState, Role, Card };

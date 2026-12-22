@@ -259,6 +259,19 @@ export function ComputerBadge({ strength, locale }: { strength: Strength; locale
   );
 }
 
+// AI 玩家的徽标：一大一小两颗四角星，和电脑玩家的机器人分开。悬浮看它自报的模型名
+export function AiBadge({ model, locale }: { model: string; locale: Locale }) {
+  const label = translate(locale, 'aiPlayer', { model });
+  return (
+    <span className="ai-badge" role="img" aria-label={label} title={label}>
+      <Glyph size={16} className="inline-icon">
+        <path className="f" d="M10 3.5 Q11 12 18.5 13 Q11 14 10 22 Q9 14 1.5 13 Q9 12 10 3.5 Z" />
+        <path className="f" d="M19 1.5 Q19.4 5 22.5 5.5 Q19.4 6 19 9.5 Q18.6 6 15.5 5.5 Q18.6 5 19 1.5 Z" />
+      </Glyph>{' '}
+    </span>
+  );
+}
+
 // 离线：三道信号弧被一道斜线划断；可访问名称随语言
 export function OfflineBadge({ locale }: { locale: Locale }) {
   const label = translate(locale, 'offline');

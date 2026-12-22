@@ -7,15 +7,19 @@
 ### 参与方
 
 **玩家 Player**
-房间里占一个座位的参与者：昵称 + 临时 ID。分为真人玩家和电脑玩家，牌局规则对二者完全相同。
+房间里占一个座位的参与者：昵称 + 临时 ID。分为真人玩家、电脑玩家和 AI 玩家，牌局规则对三者完全相同。
 _Avoid_: 用户、账号
 
 **真人玩家 Human Player**
-由一个人通过自己的连接操作的玩家。只在需要与电脑玩家区分时才这样说。
+由一个人通过自己的连接操作的玩家。只在需要与电脑玩家、AI 玩家区分时才这样说。
 
 **电脑玩家 Computer Player**
 由服务器替它作决定的玩家，用来补位。房主在大厅阶段添加或移除，单人模式里按选定人数坐满；它只知道一位真人玩家坐在同一座位上能看到的信息；在名单和座位上明确标为电脑。它也会在自己座位上发表态，表态只看公开信息，不影响它的任何决定。
 _Avoid_: 机器人、AI、bot、NPC
+
+**AI 玩家 AI Player**
+由外部的大模型通过服务器的 `/mcp` 地址操作的玩家（ADR 0022）：模型由玩家自己的客户端运行，服务器不调用任何模型。凭房间码进任何多人房间，不需要房主先允许，房主在大厅阶段可以把它移出；满座时电脑玩家让座，牌局进行中进来的先观战。它只看得到真人坐在同一座位上能看到的信息，只能发预设表态；名单和座位上标出它是 AI，写着它自报的**模型名**（最长 24 个字符，服务器不核实）。它不能当房主，也不算在场：没有真人在场时，房间照空房处理。单人模式和教程没有 AI 玩家。它没有一直连着的连接：上次调用结束后 120 秒没有新的调用就标为离线，之后和真人一样走宽限期。牌局里坐着 AI 玩家时，全桌的时限都放宽：行动和交换 120 秒，其余 60 秒；开局时定，局内不变。
+_Avoid_: 机器人、bot、agent；用「AI」指电脑玩家
 
 **强度 Strength**
 电脑玩家的档位：普通或进阶。房主添加的电脑玩家默认普通，大厅阶段可以逐个改；单人模式开局前为全桌一次选定。两档按同一套规则作决定，进阶电脑行动决策上的倾向和取舍由自对弈调参得来，只求赢，不求像人；两档电脑的表态相同。强度对所有玩家公开，名单和座位上进阶电脑的标记换了颜色；牌局规则对它和其他玩家完全相同。
@@ -68,10 +72,10 @@ _Avoid_: 匹配房、大厅（大厅阶段另有所指）
 _Avoid_: 用「大厅」指代房间本身，或指创建/加入房间之前的入口
 
 **房主 Host**
-拥有开局权的玩家：大厅阶段可「开始游戏」，可改房间的可见度（见公开房间），可把别的真人玩家移出房间（被移出的人回到入口，可以再进来），牌局结束后或真人玩家都已出局时可「再来一局」。房主离开房间时由最早加入的在场玩家继承，牌局进行中亦然。大厅阶段、牌局结束后或真人玩家都已出局时房主离线，开局权立即交给下一位在线玩家，原房主重连后作为普通玩家留下。房间无人时，下一位加入者成为房主。房主只能是真人玩家。
+拥有开局权的玩家：大厅阶段可「开始游戏」，可改房间的可见度（见公开房间），可把别的真人玩家和 AI 玩家移出房间（被移出的真人回到入口，可以再进来），牌局结束后或真人玩家都已出局时可「再来一局」。房主离开房间时由最早加入的在场玩家继承，牌局进行中亦然。大厅阶段、牌局结束后或真人玩家都已出局时房主离线，开局权立即交给下一位在线玩家，原房主重连后作为普通玩家留下。房间无人时，下一位加入者成为房主。房主只能是真人玩家。
 
 **再来一局 Rematch**
-牌局结束后，或座位上的真人玩家都已出局（断线但在宽限期内的仍算存活；只观战的人不在座位上）、只剩电脑玩家在打时，由房主发起：房间带着在场玩家回到大厅阶段，等待房主再次开局；单人模式没有大厅阶段，按同样的人数和强度直接开下一局。房主离线时，该权利立即交给下一位在线玩家。
+牌局结束后，或座位上的真人玩家都已出局（断线但在宽限期内的仍算存活；只观战的人不在座位上）、只剩电脑玩家和 AI 玩家在打时，由房主发起，还有 AI 玩家在打时先确认一次：房间带着在场玩家回到大厅阶段，等待房主再次开局；单人模式没有大厅阶段，按同样的人数和强度直接开下一局。房主离线时，该权利立即交给下一位在线玩家。
 
 **观战 Spectate**
 牌局进行中（或已结束、房主还没再来一局时）经加入链接或房间码进房的真人玩家先观战：看得到牌桌、记录和对质，不在这局牌局里，没有座位、手牌和要作的决定，也不能表态；控制区的等待行开头一个眼睛（悬浮看「下一局入座」），后面照常是在等谁、还剩几秒。再来一局回到大厅阶段时和其他人一起留在名单上，下一局入座；座位不够时最后加入的电脑玩家让座，所以真人没坐满就能进来观战。下一局不想入座的，回到大厅阶段后可以改成只观战。观战的人离开房间或断线过了宽限期直接移除，不算弃权。有人进来观战时，房里其他人看到一条提示条。单人模式和教程的房间不对外，谁也进不来。
@@ -83,6 +87,10 @@ _Avoid_: 观众、旁观
 
 **上局获胜者 Previous Winner**
 房间里最近一局牌局的获胜者，在大厅阶段以皇冠标出。下一局结束时换成新的获胜者；离开房间即不再是上局获胜者。中途结束的牌局不算一局，没有获胜者，皇冠清空。
+
+**房间胜场 Room Wins**
+一位玩家在这个房间里赢过几局有 AI 玩家入座的牌局，大厅阶段写在名单上他的名字后面。胜者是哪种玩家都记；没有 AI 玩家的牌局不记，中途结束的牌局也不记。离开房间就清零，不做跨房间的排行榜。
+_Avoid_: 战绩（战绩图另有所指）、积分
 
 ### 连接
 
@@ -127,7 +135,7 @@ _Avoid_: 后台、管理面板
 _Avoid_: 公告、广播、系统消息
 
 **牌局摘要 Game Summary**
-一局牌局开局后留下的一条概况：起止时间、真人和电脑各几位（电脑的强度）、获胜者是真人还是电脑。中途结束的牌局也留一条，标为中途结束、没有获胜者。不记昵称。
+一局牌局开局后留下的一条概况：起止时间、真人、电脑和 AI 玩家各几位（电脑的强度、AI 玩家自报的模型名）、获胜者是哪种玩家。中途结束的牌局也留一条，标为中途结束、没有获胜者。不记昵称。
 
 **访问 Visit**
 一次打开首页、建房、进房（经加入链接、房间码或快速加入）或开局，记下发生在哪个小时、来自哪个地区（国内到市，国外到国家）、来自网站版还是 Toy 版、电脑还是手机（手机上另分出微信、QQ 等 App 的内置浏览器）。不记 IP、昵称和房间码；同一天里能认出是不是同一个访客，隔天认不出。保留 90 天。
@@ -278,7 +286,7 @@ _Avoid_: 开发者名单（「名单」专指 Roster）
 _Avoid_: 邀请码、房间号
 
 **名单 Roster**
-大厅阶段房间里的玩家列表，标题写已入座的人数；每个人在自己那一行选入座或只观战，房主在这里添加、移除电脑玩家，改它们的强度，改房间的可见度，也在这里把别的真人玩家移出房间。
+大厅阶段房间里的玩家列表，标题写已入座的人数；每个人在自己那一行选入座或只观战，房主在这里添加、移除电脑玩家，改它们的强度，改房间的可见度，也在这里把别的真人玩家和 AI 玩家移出房间。AI 玩家的名字下写着模型名；有房间胜场的写在名字后面。
 
 **牌桌 Table**
 牌局中对手座位围成的区域，叙述落在桌心；自己的座位在牌桌下方。
@@ -292,7 +300,7 @@ _Avoid_: 用「牌桌」指房间
 _Avoid_: 手牌区
 
 **铭牌 Nameplate**
-贴在座位下沿、常驻占位的一条，有人表态时亮起，显示他的表态。
+贴在座位下沿、常驻占位的一条，有人表态时亮起，显示他的表态；AI 玩家没说话时写着它的模型名。
 _Avoid_: 名牌、气泡（气泡是悬浮看名字、看功能说明时弹出的提示）
 
 **叙述 Narration**
@@ -369,18 +377,18 @@ _Avoid_: 雨爱模式
 | 房间码 | `.roomcode` | quick-join |
 | 加入链接 | `.invite` | — |
 | 房间二维码 | `.qr-tile`（打开它的按钮在 `.roomcode` 里） | — |
-| 名单 | `.playerlist`（可见度开关和添加电脑的按钮在 `.roster-head`，房主管别人座位的按钮在 `.roster-controls`） | computer、announce、speech、reply、showdown-hesitation、quick-join、watch-only |
+| 名单 | `.playerlist`（可见度开关和添加电脑的按钮在 `.roster-head`，房主管别人座位的按钮在 `.roster-controls`） | computer、announce、speech、reply、showdown-hesitation、quick-join、watch-only、ai-player |
 | 发牌展示 | `.showcase`（点 `.showcase-overlay` 关闭） | 默认，以及其余开局的场景；dialog、tutorial、card-light |
 | 牌桌 | `.table` | table、decision-clock |
-| 座位 | `.seat`（`.seat.self`、`.seat.opponent`；获胜者 `.seat.winner`；按玩家找用 `[data-seat="<玩家 ID>"]`） | table、motion、coup、reaction、decision-clock、spectate-rematch、tutorial |
+| 座位 | `.seat`（`.seat.self`、`.seat.opponent`；获胜者 `.seat.winner`；按玩家找用 `[data-seat="<玩家 ID>"]`） | table、motion、coup、reaction、decision-clock、spectate-rematch、tutorial、ai-player |
 | 牌列 | `.seat .cards-row` | decision-clock、motion、after-game |
-| 铭牌 | `.nameplate`（亮起时 `.nameplate.speaking`） | reaction、announce、speech、reply、after-game、table |
+| 铭牌 | `.nameplate`（亮起时 `.nameplate.speaking`） | reaction、announce、speech、reply、after-game、table、ai-player |
 | 叙述 | `.narration` | table、decision-clock |
 | 提示条 | `.notice` | table、spectate |
 | 掉线提示 | `.offline-notice`（进 top layer 的宿主是 `.top-layer`） | offline |
 | 运营者通知 | `.operator-notice`（宿主同样是 `.top-layer`） | operator-notice |
 | 战绩图 | `.poster-panel`（预览 `.poster-frame`，按钮 `.poster-actions`，保存结果 `.poster-status`） | poster |
-| 控制区 | `.controls`（行动与目标按钮在 `.actions`；按钮的快捷键是 `aria-keyshortcuts`，行动气泡里的键帽是 `.action-tip-key`） | block-switch、decision-clock、table、motion、coup、spectate-rematch、tutorial、keyboard、spectate、watch-only |
+| 控制区 | `.controls`（行动与目标按钮在 `.actions`；按钮的快捷键是 `aria-keyshortcuts`，行动气泡里的键帽是 `.action-tip-key`） | block-switch、decision-clock、table、motion、coup、spectate-rematch、tutorial、keyboard、spectate、watch-only、ai-player |
 | 讲解 | `.lesson`（文字 `.lesson-text`；控制区里包在 `.lesson-region` 中，舞台开着时收起） | tutorial、tutorial-offline |
 | 决策倒计时 | `[role="timer"]`（规则中心和设置里的在 `.panel-heading`） | decision-clock、table、tutorial、panel-clock |
 | 对质舞台 | `.stage-overlay:has(.stage-spot)` | showdown-hesitation、dialog、tutorial、card-light |

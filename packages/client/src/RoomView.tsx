@@ -12,7 +12,8 @@ import type { LatestReaction, ReactionBubble, SeatMotion, TransientNoticeState }
 import { placeSeats, type PlacedSeat, type SeatSide } from './seating.ts';
 import { localizeCoinCount, localizeNotice, translate, translateParts, type Locale } from './localization.ts';
 import { DecisionBar, DecisionTimer, remainingOf, type Clock } from './clock.tsx';
-import { AddComputerIcon, CardIcon, CoinIcon, ComputerBadge, CrownIcon, EyeIcon, Glyph, OfflineBadge, QrCodeIcon, RoleIcon, RoseIcon } from './icons.tsx';
+import { AddComputerIcon, AiBadge, CardIcon, CoinIcon, ComputerBadge, CrownIcon, EyeIcon, Glyph, OfflineBadge, QrCodeIcon, RoleIcon, RoseIcon } from './icons.tsx';
+import { Confirmation } from './panels.tsx';
 import { ReactionTray } from './ReactionTray.tsx';
 import { PosterDialog } from './poster.tsx';
 import { ACTION_KEYS, BLOCK_KEYS, CANCEL_KEY, CHALLENGE_KEY, PASS_KEY, REMATCH_KEY, shortcutOf, targetKey } from './shortcuts.ts';
@@ -251,12 +252,15 @@ export function RoomView(props: RoomViewProps) {
                   </span>
                 )}
                 {p.strength && <ComputerBadge strength={p.strength} locale={props.locale} />}
+                {p.model && <AiBadge model={p.model} locale={props.locale} />}
                 {/* 自己那一行的开关已经写着，眼睛只标别人 */}
                 {p.watching && p.id !== me && (
                   <span className="spectating" role="img" aria-label={translate(props.locale, 'watchOnly')} title={translate(props.locale, 'watchOnly')}><EyeIcon /></span>
                 )}
                 {p.name}
                 {!p.connected && <> <OfflineBadge locale={props.locale} /></>}
+                {p.wins && <span className="roster-wins"> {translate(props.locale, 'roomWins', { count: p.wins })}</span>}
+                {p.model && <span className="roster-model">{p.model}</span>}
               </span>
               {/* 自己：入座或只观战（CONTEXT.md） */}
               {p.id === me && !leaving && (
@@ -336,6 +340,7 @@ export function RoomView(props: RoomViewProps) {
       lesson={props.lesson}
       lessonInStage={props.lessonInStage}
       computers={new Map(props.players.flatMap((p) => (p.strength ? [[p.id, p.strength] as const] : [])))}
+      models={new Map(props.players.flatMap((p) => (p.model ? [[p.id, p.model] as const] : [])))}
       notice={props.notice}
       reactions={props.reactions}
       latestReaction={props.latestReaction}
@@ -841,6 +846,8 @@ function GameBoard(props: {
   lessonInStage: boolean;
   // 牌局中按大厅名单认出电脑玩家：电脑只在大厅阶段增减
   computers: ReadonlyMap<string, Strength>;
+  // 同样认出 AI 玩家：自报的模型名写在名字前的徽标和没人说话时的铭牌上
+  models: ReadonlyMap<string, string>;
   notice: TransientNoticeState | null;
   reactions: Record<string, ReactionBubble>;
   latestReaction: LatestReaction | null;
@@ -872,8 +879,15 @@ function GameBoard(props: {
   const canPostGameReveal = !tutorial && state.phase === 'gameOver' && !!me && state.winnerId === me;
   // 战绩图：和赛后揭晓一样只给获胜者，教程没有
   const [posterOpen, setPosterOpen] = useState(false);
-  // 牌局结束后，或真人玩家都已出局（只剩电脑在打）时，房主可以再来一局；旁观的其他真人照常旁观，不提示等房主
-  const rematchOpen = state.phase === 'gameOver' || !state.players.some((p) => p.alive && !props.computers.has(p.id));
+  // 牌局结束后，或真人玩家都已出局（只剩电脑和 AI 玩家在打）时，房主可以再来一局；旁观的其他真人照常旁观，不提示等房主
+  const rematchOpen = state.phase === 'gameOver' || !state.players.some((p) => p.alive && !props.computers.has(p.id) && !props.models.has(p.id));
+  // 还有 AI 玩家在打时，再来一局先确认一次
+  const [confirmRematch, setConfirmRematch] = useState(false);
+  const rematch = () => {
+    setConfirmRematch(false);
+    props.onIntent({ type: 'rematch' });
+  };
+  const aiPlaying = state.phase !== 'gameOver' && state.players.some((p) => p.alive && props.models.has(p.id));
   // 对质时等待提示由对质舞台给出，控制区不再重复
   // 叙述、记录、等待行、表态用的牌局状态：中文里自己的昵称换成「你」
   const told = selfAsYou(state, me, props.locale);
@@ -967,6 +981,7 @@ function GameBoard(props: {
             <Segments segments={describe(bubble.reaction)} />
           </span>
         )}
+        {!bubble && props.models.has(playerId) && <span className="nameplate-model">{props.models.get(playerId)}</span>}
       </div>
     );
   };
@@ -997,6 +1012,7 @@ function GameBoard(props: {
         <div className="seat-head">
           <SeatName name={p.name} winnerLabel={isWinner ? translate(props.locale, 'winnerMarker') : undefined}>
             {props.computers.has(p.id) && <ComputerBadge strength={props.computers.get(p.id)!} locale={props.locale} />}
+            {props.models.has(p.id) && <AiBadge model={props.models.get(p.id)!} locale={props.locale} />}
             {p.name}
             {p.id === me && <span className="visually-hidden">{translate(props.locale, 'selfMarker')}</span>}
             {isTargeted && <span className="visually-hidden">{translate(props.locale, 'targetedMarker')}</span>}
@@ -1255,7 +1271,7 @@ function GameBoard(props: {
               tutorial ? (
                 <button className="primary" onClick={props.onLeave}>{translate(props.locale, 'backToMenu')}</button>
               ) : (
-                <button className="primary" aria-keyshortcuts={key(REMATCH_KEY)} onClick={() => props.onIntent({ type: 'rematch' })}>
+                <button className="primary" aria-keyshortcuts={key(REMATCH_KEY)} onClick={() => (aiPlaying ? setConfirmRematch(true) : rematch())}>
                   {translate(props.locale, 'rematch')}
                 </button>
               )
@@ -1315,7 +1331,7 @@ function GameBoard(props: {
       {seats.self && renderSeat(seats.self)}
 
       <div className="controls" ref={controlsRef} data-suspended={props.suspended || undefined} data-collapsed={collapsed || undefined}>
-      {showBar && <DecisionBar key={props.clock?.snapshot?.deadlineAt} clock={props.clock} totalMs={state.phase === 'choosingAction' || state.phase === 'choosingExchange' ? ACTION_TIMEOUT_MS : WINDOW_TIMEOUT_MS} mine={decisionMine} />}
+      {showBar && <DecisionBar key={props.clock?.snapshot?.deadlineAt} clock={props.clock} totalMs={props.clock?.snapshot?.limitMs ?? (state.phase === 'choosingAction' || state.phase === 'choosingExchange' ? ACTION_TIMEOUT_MS : WINDOW_TIMEOUT_MS)} mine={decisionMine} />}
       {/* 舞台开着时讲解在舞台里，这里收起（高度 0fr ↔ 1fr） */}
       {props.lesson && (
         <div className={`collapse lesson-region${props.lessonInStage ? '' : ' open'}`} {...{ inert: props.lessonInStage ? '' : undefined }}>
@@ -1324,6 +1340,18 @@ function GameBoard(props: {
       )}
       {holding ? frozenBody.current : body}
       </div>
+
+        {confirmRematch && aiPlaying && (
+          <Confirmation
+            locale={props.locale}
+            label={translate(props.locale, 'rematch')}
+            text={translate(props.locale, 'rematchConfirmation')}
+            action={translate(props.locale, 'confirmRematch')}
+            suspended={props.suspended}
+            onConfirm={rematch}
+            onClose={() => setConfirmRematch(false)}
+          />
+        )}
 
         {posterOpen && canPostGameReveal && (
           <PosterDialog state={state} computers={props.computers} solo={props.solo} locale={props.locale} onClose={() => setPosterOpen(false)} />
