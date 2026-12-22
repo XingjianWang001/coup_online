@@ -67,7 +67,7 @@ export default async function (ui) {
   await ui.evaluate(`document.querySelector('.playerlist li:nth-child(2) .roster-controls button').click()`);
   if ((await adaLeft).reason !== 'kicked') throw new Error('Ada 收到的离开原因不是被移出');
   await sleep(300);
-  const names = await ui.evaluate(`[...document.querySelectorAll('.playerlist li')].map((li) => li.textContent.trim())`);
+  const names = await ui.evaluate(`[...document.querySelectorAll('.playerlist li')].map((li) => li.querySelector('span').textContent.trim())`);
   if (JSON.stringify(names) !== JSON.stringify(['Me', 'Bea'])) throw new Error(`移出 Ada 后名单是 ${names}`);
 
   // 离线时被移出：Cy 断线后房主移出他，他的页面重连时带着旧身份进房，收到被移出，不再坐回来
@@ -83,7 +83,7 @@ export default async function (ui) {
   cy.intent({ type: 'joinRoom', roomCode: y, name: 'Cy', playerId: cySeat.playerId, secret: cySeat.secret });
   if ((await cyLeft).reason !== 'kicked') throw new Error('离线被移出的 Cy 重连时没收到被移出');
   await sleep(300);
-  const after = await ui.evaluate(`[...document.querySelectorAll('.playerlist li')].map((li) => li.textContent.trim())`);
+  const after = await ui.evaluate(`[...document.querySelectorAll('.playerlist li')].map((li) => li.querySelector('span').textContent.trim())`);
   if (JSON.stringify(after) !== JSON.stringify(['Me', 'Bea'])) throw new Error(`Cy 重连后名单是 ${after}`);
 
   // 可见度：Y 是快速加入开的，默认公开；房主改成私密

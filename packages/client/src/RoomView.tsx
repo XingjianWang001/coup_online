@@ -149,6 +149,7 @@ interface RoomViewProps {
   lesson: Lesson | null;
   lessonInStage: boolean;
   hostId: string;
+  hostName: string;
   me: string | undefined;
   players: LobbyPlayer[];
   open: boolean;
@@ -186,6 +187,7 @@ export function RoomView(props: RoomViewProps) {
   const isLocal = ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
   // 单人模式没有大厅阶段：开局前那一刻（joined 和开局的消息之间）什么都不画，不闪出房间码
   const roster = useRosterMotion(props.players, props.hostId);
+  const seated = props.players.filter((p) => !p.watching).length;
   // 大厅换成牌桌时牌桌淡入、微微上浮（发牌展示同时打开，遮罩也在淡入），不再一帧换掉；重连直接进牌局、关闭档不播
   const hadTable = useRef(!!publicState);
   useLayoutEffect(() => {
@@ -211,7 +213,7 @@ export function RoomView(props: RoomViewProps) {
         )}
         {/* 可见度和添加按钮钉在标题行右侧：人数变了它们也不挪位置 */}
         <div className="roster-head">
-          <h3>{translate(props.locale, 'playersCount', { count: props.players.length, maximum: MAX_PLAYERS })}</h3>
+          <h3>{translate(props.locale, 'playersCount', { count: seated, maximum: MAX_PLAYERS })}</h3>
           {me === props.hostId && (
             <>
               <span className="segmented" role="group" aria-label={translate(props.locale, 'roomVisibility')}>
@@ -232,7 +234,7 @@ export function RoomView(props: RoomViewProps) {
                 aria-label={translate(props.locale, 'addComputer')}
                 title={translate(props.locale, 'addComputer')}
                 onClick={() => send(props.socket, { type: 'addComputer' })}
-                disabled={props.players.length >= MAX_PLAYERS || props.suspended}
+                disabled={seated >= MAX_PLAYERS || props.suspended}
               >
                 <AddComputerIcon />
               </button>
@@ -249,9 +251,29 @@ export function RoomView(props: RoomViewProps) {
                   </span>
                 )}
                 {p.strength && <ComputerBadge strength={p.strength} locale={props.locale} />}
+                {/* 自己那一行的开关已经写着，眼睛只标别人 */}
+                {p.watching && p.id !== me && (
+                  <span className="spectating" role="img" aria-label={translate(props.locale, 'watchOnly')} title={translate(props.locale, 'watchOnly')}><EyeIcon /></span>
+                )}
                 {p.name}
                 {!p.connected && <> <OfflineBadge locale={props.locale} /></>}
               </span>
+              {/* 自己：入座或只观战（CONTEXT.md） */}
+              {p.id === me && !leaving && (
+                <span className="segmented" role="group" aria-label={translate(props.locale, 'seatChoice')}>
+                  {[false, true].map((watching) => (
+                    <button
+                      key={String(watching)}
+                      className={!!p.watching === watching ? 'selected' : ''}
+                      aria-pressed={!!p.watching === watching}
+                      disabled={props.suspended}
+                      onClick={() => !!p.watching !== watching && send(props.socket, { type: 'setWatching', watching })}
+                    >
+                      {translate(props.locale, watching ? 'watchOnly' : 'takeSeat')}
+                    </button>
+                  ))}
+                </span>
+              )}
               {/* 房主管别人的座位：电脑改强度、移除；真人移出房间 */}
               {me === rowHost && p.id !== me && (
                 <span className="roster-controls">
@@ -289,12 +311,12 @@ export function RoomView(props: RoomViewProps) {
         </ul>
         {me === props.hostId ? (
           // 两段文字叠在同一格里，按钮取较宽的那段，人数变化时宽度不跳
-          <button className="primary start-game" onClick={props.onStart} disabled={props.players.length < 2 || props.suspended}>
-            <span aria-hidden={props.players.length < 2}>{translate(props.locale, 'startGame')}</span>
-            <span aria-hidden={props.players.length >= 2}>{translate(props.locale, 'notEnoughPlayers')}</span>
+          <button className="primary start-game" onClick={props.onStart} disabled={seated < 2 || props.suspended}>
+            <span aria-hidden={seated < 2}>{translate(props.locale, 'startGame')}</span>
+            <span aria-hidden={seated >= 2}>{translate(props.locale, 'notEnoughPlayers')}</span>
           </button>
         ) : (
-          <div className="waiting">{translate(props.locale, 'waitingForStart', { name: props.players.find((p) => p.id === props.hostId)?.name ?? '？' })}</div>
+          <div className="waiting">{translate(props.locale, 'waitingForStart', { name: props.hostName })}</div>
         )}
       </div>
     );
@@ -309,6 +331,8 @@ export function RoomView(props: RoomViewProps) {
       hand={props.hand}
       me={me}
       hostId={props.hostId}
+      hostName={props.hostName}
+      watchOnly={!!props.players.find((p) => p.id === me)?.watching}
       lesson={props.lesson}
       lessonInStage={props.lessonInStage}
       computers={new Map(props.players.flatMap((p) => (p.strength ? [[p.id, p.strength] as const] : [])))}
@@ -810,6 +834,9 @@ function GameBoard(props: {
   hand: Card[];
   me: string | undefined;
   hostId: string;
+  hostName: string;
+  // 只观战（CONTEXT.md）：下一局也不入座
+  watchOnly: boolean;
   lesson: Lesson | null;
   lessonInStage: boolean;
   // 牌局中按大厅名单认出电脑玩家：电脑只在大厅阶段增减
@@ -1154,7 +1181,7 @@ function GameBoard(props: {
       {translate(props.locale, 'passBlock')}
     </button>
   );
-  const spectatingText = translate(props.locale, 'spectating');
+  const spectatingText = translate(props.locale, props.watchOnly ? 'watchingOnly' : 'spectating');
   const body = (
       <div className="controls-body" id="controls-body" key={controlKey} {...{ inert: armed && !lit && !props.suspended ? undefined : '' }}>
         {controlMode === 'action' && (
@@ -1218,7 +1245,7 @@ function GameBoard(props: {
         )}
 
         {state.phase === 'gameOver' && me !== props.hostId && (
-          <div className="waiting">{translate(props.locale, 'waitingForRematch', { name: nameOf(state, props.hostId) })}</div>
+          <div className="waiting">{translate(props.locale, 'waitingForRematch', { name: props.hostName })}</div>
         )}
 
         {/* 再来一局和分享战绩是同一行的两个按钮，中间留缝。教程没有再来一局：走完只回入口菜单 */}

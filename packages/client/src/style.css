@@ -1823,8 +1823,8 @@ input:focus-visible {
   font-size: 14px;
   overflow-wrap: anywhere;
 }
-/* 观战：等待行开头一个眼睛 */
-.waiting .spectating {
+/* 观战：等待行开头一个眼睛；名单里标出只观战的人 */
+.spectating {
   display: inline-flex;
   vertical-align: -3px;
   margin-inline-end: var(--sp-1);

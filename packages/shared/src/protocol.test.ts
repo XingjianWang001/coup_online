@@ -64,6 +64,8 @@ describe('client intent protocol', () => {
     expect(parseClientIntent({ type: 'setRoomOpen', open: true })).toEqual({ type: 'setRoomOpen', open: true });
     expect(parseClientIntent({ type: 'setRoomOpen', open: 'yes' })).toBeNull();
     expect(parseClientIntent({ type: 'setRoomOpen' })).toBeNull();
+    expect(parseClientIntent({ type: 'setWatching', watching: true })).toEqual({ type: 'setWatching', watching: true });
+    expect(parseClientIntent({ type: 'setWatching', watching: 'yes' })).toBeNull();
   });
 
   it.each([

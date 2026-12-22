@@ -3,7 +3,7 @@ import { assert, afterEach, describe, expect, it, vi } from 'vitest';
 import { pickQuickJoinRoom, Room, type RoomOptions } from './room.ts';
 import { challenge, chooseAction, forfeit, type GameEvent, type GameState, type Role } from '@coup/engine';
 import type { GameRepository } from './repository.ts';
-import { COUP_GHOST_MS, COUP_SEAL_MS, type Reaction } from '@coup/shared';
+import { COUP_GHOST_MS, COUP_SEAL_MS, MAX_WATCHERS, type Reaction } from '@coup/shared';
 
 function makeRoom(options?: RoomOptions) {
   const repo = { save: vi.fn(), delete: vi.fn() } as unknown as GameRepository;
@@ -611,6 +611,61 @@ describe('Room 观战', () => {
     const [first] = ['A', 'B', 'C', 'D', 'E', 'F'].map((name, i) => room.addPlayer(name, `s${i}`));
     room.startGame(first.id, 's0');
     expect(() => room.addPlayer('G', 's6')).toThrow('roomFull');
+  });
+});
+
+describe('Room 只观战', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('房主只观战：不发牌、照样开局；座位上没有真人时随时可以再来一局，回到大厅仍只观战', () => {
+    vi.useFakeTimers();
+    const { room } = makeRoom({ startingPlayerRandom: () => 0 });
+    const alice = room.addPlayer('Alice', 'sock1');
+    room.addComputer(alice.id, 'sock1');
+    room.setWatching(alice.id, 'sock1', true);
+    expect(() => room.startGame(alice.id, 'sock1')).toThrow('minimumPlayers');
+    room.addComputer(alice.id, 'sock1');
+    room.startGame(alice.id, 'sock1');
+    expect(room.game!.players.every((p) => p.id !== alice.id)).toBe(true);
+    expect(room.getPrivateState(alice.id)).toBeNull();
+    expect(room.spectators).toEqual([{ id: alice.id, name: 'Alice' }]);
+    expect(() => room.setWatching(alice.id, 'sock1', false)).toThrow('illegalIntent');
+    room.rematch(alice.id, 'sock1');
+    expect(room.playerList.find((p) => p.id === alice.id)?.watching).toBe(true);
+  });
+
+  it('只观战的人不占座位；回来入座时电脑让座，座位上都是真人就回不来', () => {
+    const { room } = makeRoom();
+    const alice = room.addPlayer('Ada', 'sock1'); // 和电脑玩家重名：6 个电脑仍各有名字
+    room.setWatching(alice.id, 'sock1', true);
+    for (let i = 0; i < 6; i++) room.addComputer(alice.id, 'sock1');
+    expect(new Set(room.playerList.filter((p) => p.isComputer).map((p) => p.name)).size).toBe(6);
+    expect(() => room.addComputer(alice.id, 'sock1')).toThrow('roomFull');
+    const lastComputer = room.playerList.at(-1)!;
+    room.setWatching(alice.id, 'sock1', false);
+    expect(room.players.size).toBe(6);
+    expect(room.players.has(lastComputer.id)).toBe(false);
+
+    room.setWatching(alice.id, 'sock1', true);
+    for (let i = 0; i < 6; i++) room.addPlayer(`P${i}`, `s${i}`);
+    expect(() => room.setWatching(alice.id, 'sock1', false)).toThrow('roomFull');
+    expect(() => room.addPlayer('Late', 'late')).toThrow('roomFull');
+  });
+
+  it(`一个房间最多 ${MAX_WATCHERS} 位只观战`, () => {
+    const { room } = makeRoom();
+    for (let i = 0; i < MAX_WATCHERS; i++) room.setWatching(room.addPlayer(`W${i}`, `s${i}`).id, `s${i}`, true);
+    const late = room.addPlayer('Late', 'late');
+    expect(() => room.setWatching(late.id, 'late', true)).toThrow('roomFull');
+  });
+
+  it('快速加入不进只有观战者的房间', () => {
+    const { room } = makeRoom();
+    room.open = true;
+    const alice = room.addPlayer('Alice', 'sock1');
+    expect(pickQuickJoinRoom([room])).toBe(room);
+    room.setWatching(alice.id, 'sock1', true);
+    expect(pickQuickJoinRoom([room])).toBeUndefined();
   });
 });
 

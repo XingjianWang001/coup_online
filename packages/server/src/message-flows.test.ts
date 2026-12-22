@@ -18,6 +18,7 @@ interface Driver {
   leave(who: Who): void;
   start(who: Who): void;
   rematch(who: Who): void;
+  watch(who: Who): void; // 大厅阶段改成只观战
   tutorial(who: Who): void; // 开教程：建房、坐好 Ada 和 Alan、照剧本开局（同 index.ts 的 startTutorial）
   continueTutorial(who: Who): void; // 按「继续」，等电脑玩家照剧本出完招
   act(who: Who, intent: GameIntent): void;
@@ -86,6 +87,7 @@ function record(hands: Role[][], steps: [string, (t: Driver) => void][]): Step[]
     },
     start: (who) => void room.startGame(player(who).id, player(who).socketId),
     rematch: (who) => room.rematch(player(who).id, player(who).socketId),
+    watch: (who) => room.setWatching(player(who).id, player(who).socketId, true),
     act: (who, intent) => void room.dispatch(player(who).id, player(who).socketId, intent),
     card: (who, role) => room.getPrivateState(player(who).id)!.hand.find((c) => !role || c.role === role)!.id,
     id: (who) => player(who).id,
@@ -290,6 +292,17 @@ it('录下的消息序列与服务端当前的推送一致', async () => {
       ['b 第五次不质疑', (t) => t.act('b', { type: 'passChallenge' })],
       ['b 第六次收入', (t) => t.act('b', { type: 'chooseAction', action: 'income' })],
       ['a 再政变 b', (t) => t.act('a', { type: 'chooseAction', action: 'coup', targetId: t.id('b') })],
+    ]),
+    // 只观战（CONTEXT.md）：房主 a 在大厅阶段改成只观战，b、c 对打，c 弃权；再来一局回到大厅，a 仍只观战
+    watch: record([['duke', 'captain'], ['contessa', 'assassin']], [
+      ['a 建房', (t) => t.join('a')],
+      ['b 加入', (t) => t.join('b')],
+      ['c 加入', (t) => t.join('c')],
+      ['a 只观战', (t) => t.watch('a')],
+      ['a 开局', (t) => t.start('a')],
+      ['b 收入', (t) => t.act('b', { type: 'chooseAction', action: 'income' })],
+      ['c 离开', (t) => t.leave('c')],
+      ['a 再来一局', (t) => t.rematch('a')],
     ]),
     // 教程（ADR 0018）：a 开教程，照剧本走到 Ada 外援；a 断线重连，停在同一步
     tutorial: record([], [

@@ -18,13 +18,13 @@ import {
   resolveShowdownTimeout,
 } from '@coup/engine';
 import type { GameRepository } from './repository.ts';
-import { ACTION_TIMEOUT_MS, COUP_GHOST_MS, COUP_SEAL_MS, DISCONNECT_GRACE_MS, isValidNickname, REACTION_MIN_INTERVAL_MS, REVEAL_MS, TUTORIAL_LESSONS, TUTORIAL_STEPS, WINDOW_TIMEOUT_MS, type TutorialLesson, type TutorialMove, type TutorialStep, type LobbyPlayer, type Reaction, type Strength } from '@coup/shared';
+import { ACTION_TIMEOUT_MS, COUP_GHOST_MS, COUP_SEAL_MS, DISCONNECT_GRACE_MS, isValidNickname, MAX_WATCHERS, REACTION_MIN_INTERVAL_MS, REVEAL_MS, TUTORIAL_LESSONS, TUTORIAL_STEPS, WINDOW_TIMEOUT_MS, type TutorialLesson, type TutorialMove, type TutorialStep, type LobbyPlayer, type Reaction, type Strength } from '@coup/shared';
 import { ClientError } from './errors.ts';
 import { TUNINGS, applyIntent, decideForSeat, drawTemperament, moveForSeat, type ComputerIntent, type GameIntent, type Returned, type Temperament } from './computer.ts';
 import { AFTER_GAME_MS, afterGame, afterOwnClaim, afterResult, offTurn, onOwnTurn, probe, replyTo, speak, stagger, targeted, temper, type Heard, type Moment, type Said } from './speech.ts';
 
 const FOCUS_MIN_INTERVAL_MS = 50;
-// 电脑玩家的名字不分语言（ADR 0008：文字归客户端，名字不翻译）。6 个够用：加第 6 位时房里只有 5 个名字可能撞上
+// 电脑玩家的名字不分语言（ADR 0008：文字归客户端，名字不翻译）。先避开房里所有人的名字；加上观战的人都占满时只避开别的电脑，座位只有 6 个，总还剩一个
 const COMPUTER_NAMES = ['Ada', 'Alan', 'Grace', 'Hedy', 'Linus', 'Edsger'];
 // 教程里你的名字：startTutorial 不带昵称，取单人模式中文界面的默认名
 const TUTORIAL_HUMAN_NAME = '你';
@@ -100,6 +100,7 @@ export interface RoomPlayer {
   // 电脑玩家没有连接：connected 恒为 false，所以它不算在场、不能当房主、任何连接都冒充不了它
   isComputer: boolean;
   strength?: Strength; // 只有电脑玩家有
+  watching: boolean; // 只观战（CONTEXT.md）：不占座位、开局不发牌，跨局保持；只有真人玩家会是 true
   // 平台确认过的 B站 账号标识（ADR 0019）。只在内存里，不落盘、不进日志、不发给任何客户端；控制台只看有没有
   toyOpenId?: string;
 }
@@ -218,13 +219,19 @@ export class Room {
       isPreviousWinner: p.id === this.previousWinnerId,
       isComputer: p.isComputer,
       ...(p.strength && { strength: p.strength }),
+      ...(p.watching && { watching: true as const }),
     }));
+  }
+
+  // 占座位的玩家，按加入先后：只观战的不算。牌局中进来观战的人也算，下一局他要入座
+  private get seated(): RoomPlayer[] {
+    return [...this.players.values()].filter((p) => !p.watching);
   }
 
   // 新加的电脑玩家一律普通，强度由房主之后逐个改
   addComputer(playerId: string, socketId: string): void {
     this.requireLobbyHost(playerId, socketId);
-    if (this.players.size >= MAX_PLAYERS) {
+    if (this.seated.length >= MAX_PLAYERS) {
       throw new ClientError({ code: 'roomFull', params: { maximum: MAX_PLAYERS } });
     }
     this.seatComputer('standard');
@@ -232,9 +239,9 @@ export class Room {
   }
 
   private seatComputer(strength: Strength): void {
-    const taken = new Set([...this.players.values()].map((p) => p.name));
-    const name = COMPUTER_NAMES.find((n) => !taken.has(n))!;
-    const p: RoomPlayer = { id: genId(), secret: genSecret(), name, socketId: '', connected: false, isComputer: true, strength };
+    const free = (taken: RoomPlayer[]) => COMPUTER_NAMES.find((n) => !taken.some((p) => p.name === n));
+    const name = free([...this.players.values()]) ?? free(this.seated.filter((p) => p.isComputer))!;
+    const p: RoomPlayer = { id: genId(), secret: genSecret(), name, socketId: '', connected: false, isComputer: true, strength, watching: false };
     this.players.set(p.id, p);
   }
 
@@ -276,6 +283,26 @@ export class Room {
     this.requireLobbyHost(playerId, socketId);
     this.open = open;
     this.events.onBroadcast(this, []);
+  }
+
+  // 大厅阶段真人给自己改：只观战就让出座位，回来入座时和新加入的人一样，满座由最后加入的电脑玩家让座
+  setWatching(playerId: string, socketId: string, watching: boolean): void {
+    this.requireCurrentConnection(playerId, socketId);
+    if (this.game || this.solo) throw new ClientError({ code: 'illegalIntent' });
+    const p = this.players.get(playerId)!;
+    if (p.watching === watching) return;
+    if (!watching) this.makeRoomForHuman();
+    else if (this.players.size - this.seated.length >= MAX_WATCHERS) throw new ClientError({ code: 'roomFull', params: { maximum: MAX_WATCHERS } });
+    p.watching = watching;
+    this.events.onBroadcast(this, []);
+  }
+
+  // 大厅阶段给一位真人腾出座位：满座时最后加入的电脑玩家让座，没有电脑可让就是满员
+  private makeRoomForHuman(): void {
+    if (this.seated.length < MAX_PLAYERS) return;
+    const yielding = this.seated.filter((p) => p.isComputer).pop();
+    if (!yielding) throw new ClientError({ code: 'roomFull', params: { maximum: MAX_PLAYERS } });
+    this.removePlayer(yielding.id);
   }
 
   setComputerStrength(playerId: string, socketId: string, computerId: string, strength: Strength): void {
@@ -325,17 +352,13 @@ export class Room {
     // 所以 room.players 不一定都在 game.players 里：按 isSpectator 区分。
     // 满座时最后加入的电脑玩家给真人让座。牌局中电脑还在打，等回到大厅阶段再让，这期间真人没坐满就能进来观战
     if (this.game) {
-      if ([...this.players.values()].filter((p) => !p.isComputer).length >= MAX_PLAYERS) {
+      if (this.seated.filter((p) => !p.isComputer).length >= MAX_PLAYERS) {
         throw new ClientError({ code: 'roomFull', params: { maximum: MAX_PLAYERS } });
       }
     } else {
-      const yielding = [...this.players.values()].filter((p) => p.isComputer).pop();
-      if (this.players.size >= MAX_PLAYERS && yielding) this.removePlayer(yielding.id);
-      if (this.players.size >= MAX_PLAYERS) {
-        throw new ClientError({ code: 'roomFull', params: { maximum: MAX_PLAYERS } });
-      }
+      this.makeRoomForHuman();
     }
-    const p: RoomPlayer = { id: genId(), secret: genSecret(), name, socketId, connected: true, isComputer: false };
+    const p: RoomPlayer = { id: genId(), secret: genSecret(), name, socketId, connected: true, isComputer: false, watching: false };
     this.players.set(p.id, p);
     // 房主已离开或离线（含最后一人离开后空房被重新加入）：由在线的玩家接任。
     this.handOffOfflineHost();
@@ -343,7 +366,7 @@ export class Room {
     return p;
   }
 
-  // 观战：在房间里、不在这局牌局里（牌局开始后才进来的真人）。再来一局回到大厅阶段后就是普通玩家
+  // 观战：在房间里、不在这局牌局里。牌局开始后才进来的真人，再来一局回到大厅阶段后就是普通玩家；只观战的人每局都是
   isSpectator(id: string): boolean {
     return !!this.game && !this.game.players.some((p) => p.id === id);
   }
@@ -454,8 +477,8 @@ export class Room {
       if (!p.isComputer && !this.isPresent(p)) this.removePlayer(p.id);
     }
     // 观战的人入座：座位不够时，最后加入的电脑玩家让座（同 addPlayer）。观战的人加入时真人没坐满，所以总让得出来
-    const computers = [...this.players.values()].filter((p) => p.isComputer);
-    while (this.players.size > MAX_PLAYERS && computers.length) this.removePlayer(computers.pop()!.id);
+    const computers = this.seated.filter((p) => p.isComputer);
+    while (this.seated.length > MAX_PLAYERS && computers.length) this.removePlayer(computers.pop()!.id);
   }
 
   startGame(playerId: string, socketId: string): GameEvent[] {
@@ -463,10 +486,10 @@ export class Room {
     if (playerId !== this.hostId) throw new ClientError({ code: 'hostOnly' });
     // 只有大厅阶段能开局：牌局中或结束后要走 rematch()，它会清掉已弃权的座位。
     if (this.game) throw new ClientError({ code: 'gameAlreadyStarted' });
-    if (this.players.size < 2) {
+    const entries = this.seated;
+    if (entries.length < 2) {
       throw new ClientError({ code: 'minimumPlayers', params: { minimum: 2 } });
     }
-    const entries = [...this.players.values()];
     const tutorial = this.tutorialStep !== null;
     // 教程照剧本发牌、定牌堆顺序，你先手
     const hands = tutorial ? TUTORIAL_LESSONS[this.tutorialLesson].hands : this.options.hands;
@@ -617,7 +640,7 @@ export class Room {
     }
   }
 
-  // 房里还有没被淘汰的真人；没有时只剩旁观，电脑 1 秒一步
+  // 座位上还有没被淘汰的真人（只观战的不算）；没有时只剩旁观，电脑 1 秒一步
   private humanAlive(): boolean {
     return [...this.players.values()].some((p) => !p.isComputer && this.game!.players.find((gp) => gp.id === p.id)?.alive);
   }
@@ -1052,7 +1075,8 @@ export function pickQuickJoinRoom(rooms: Iterable<Room>, skip: ReadonlySet<strin
   let bestHumans = 0;
   for (const room of rooms) {
     if (!room.open || room.game || skip.has(room.code)) continue;
-    const humans = [...room.players.values()].filter((p) => !p.isComputer);
+    // 只观战的人不算在等人凑桌
+    const humans = [...room.players.values()].filter((p) => !p.isComputer && !p.watching);
     if (humans.length >= MAX_PLAYERS || !humans.some((p) => p.connected) || humans.length <= bestHumans) continue;
     best = room;
     bestHumans = humans.length;
