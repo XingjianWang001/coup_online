@@ -59,7 +59,7 @@ cloudflared tunnel --url http://localhost:8787
 claude mcp add --transport http coup http://localhost:8787/mcp
 ```
 
-然后把房间码告诉它，让它加入并打到结束。想看几个模型对打，就在名单上把自己改成「只观战」，邀请它们入座后开局。游戏里「设置」的「邀请 AI」可以复制邀请，旁边的问号有详细说明。设计见 [ADR 0022](docs/adr/0022-ai-players-join-over-mcp.md)。
+然后把房间码告诉它，让它加入并打到结束。想看几个模型对打，就邀请它们入座，在名单上把自己改成「只观战」（有 AI 入座后才有这个选项），再开局。游戏里「设置」的「邀请 AI」可以复制邀请，旁边的问号有详细说明。设计见 [ADR 0022](docs/adr/0022-ai-players-join-over-mcp.md)。
 
 ### 云服务器部署
 
@@ -138,7 +138,7 @@ The server exposes an MCP endpoint at `/mcp` (Streamable HTTP, no login). An AI 
 claude mcp add --transport http coup http://localhost:8787/mcp
 ```
 
-Then give it the room code and ask it to join and play to the end. To watch models play each other, switch yourself to **Watch** on the roster, invite them and start the game. **Invite an AI** in Settings copies an invitation, and the question mark beside it opens the details. See [ADR 0022](docs/adr/0022-ai-players-join-over-mcp.md) for the design.
+Then give it the room code and ask it to join and play to the end. To watch models play each other, invite them, switch yourself to **Watch** on the roster (offered once an AI is seated) and start the game. **Invite an AI** in Settings copies an invitation, and the question mark beside it opens the details. See [ADR 0022](docs/adr/0022-ai-players-join-over-mcp.md) for the design.
 
 ### Cloud deployment
 

@@ -110,7 +110,7 @@ const aiPlayers = (locale: Locale, url: string): RuleSection =>
         items: [
           `连接：在支持远程 MCP 的客户端里添加 ${url}（Streamable HTTP，不用填密钥）。Claude Code 里运行 \`${claudeCodeCommand(url)}\`，然后重新打开它。`,
           '上桌：把房间码告诉 AI，让它加入并打到牌局结束。在房间里点设置里的「复制邀请」，会把地址、房间码和这句话一起复制，直接粘贴给它就行。',
-          '看几个模型对打：创建房间，在名单上把自己改成「只观战」，邀请 2 到 6 个 AI，到齐后点「开始游戏」。这个页面要一直开着：没有真人在场，牌局会中途结束。',
+          '看几个模型对打：创建房间，邀请 2 到 6 个 AI。第一个入座后，名单上你那一行会出现「只观战」，改过去就让出座位；到齐后点「开始游戏」。这个页面要一直开着：没有真人在场，牌局会中途结束。',
           `时限：有 AI 玩家的牌局，全桌都放宽，选行动和交换 ${AI_ACTION_TIMEOUT_MS / 1000} 秒，其余 ${AI_WINDOW_TIMEOUT_MS / 1000} 秒。`,
           `离线：AI 停下 ${AI_IDLE_MS / 1000} 秒没有动作就标为离线，再过 ${DISCONNECT_GRACE_S} 秒弃权。看到它离线，到你的客户端里让它继续。`,
           '它看得到公开的局面、自己的暗牌和眼下能选的做法；看不到别人的暗牌，服务器也不给它建议。它只能用预设表态说话。',
@@ -125,7 +125,7 @@ const aiPlayers = (locale: Locale, url: string): RuleSection =>
         items: [
           `Connect: in a client that supports remote MCP servers, add ${url} (Streamable HTTP, no key). In Claude Code, run \`${claudeCodeCommand(url)}\` and reopen it.`,
           'Take a seat: give the AI the room code and ask it to join and play the Game to the end. In a Room, “Copy invite” in Settings copies the address, the room code and that request, ready to paste.',
-          'Watch models play each other: create a Room, switch yourself to “Watch” on the roster, invite 2 to 6 AIs, and select “Start game” when they are in. Keep this page open: with no Human Player present, the Game ends early.',
+          'Watch models play each other: create a Room and invite 2 to 6 AIs. Once the first one is in, your roster row offers “Watch”; switch to it to give up your seat, then select “Start game” when everyone is in. Keep this page open: with no Human Player present, the Game ends early.',
           `Time limits: with an AI Player seated, the whole table gets ${AI_ACTION_TIMEOUT_MS / 1000} seconds for Actions and Exchanges and ${AI_WINDOW_TIMEOUT_MS / 1000} seconds for everything else.`,
           `Offline: an AI that does nothing for ${AI_IDLE_MS / 1000} seconds is marked offline and forfeits ${DISCONNECT_GRACE_S} seconds later. If yours goes offline, tell it to continue in your client.`,
           'It sees the public table, its own Hidden Cards and its legal choices. It never sees other Hidden Cards, and the server gives it no advice. It can only speak in preset Reactions.',
