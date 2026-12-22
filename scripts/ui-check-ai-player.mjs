@@ -1,4 +1,4 @@
-// ui-check 场景：AI 玩家（#210、ADR 0022）。真人 Me（页面）建房、只观战；两个 AI 用官方 MCP 客户端从 /mcp 入座，另有一个电脑。
+// ui-check 场景：AI 玩家（#210、ADR 0022）。真人 Me（页面）建房；两个 AI 用官方 MCP 客户端从 /mcp 入座，Me 改成只观战，另有一个电脑。
 // 断言：名单和座位标出 AI 和模型名；时限是放宽的 120 秒；AI 在打时再来一局先确认，确认后回到大厅、没有胜场；
 // 第二局打到底，名单上获胜者有胜场（先加入的那位 AI 一直收入、攒够就政变，不质疑不阻挡）。
 // 用法：pnpm ui-check scripts/ui-check-ai-player.mjs [截图目录]；中文加 LOCALE=zh-CN，手机宽度加 MOBILE=1 W=393 H=780
@@ -27,7 +27,6 @@ export default async function aiPlayerScenario(ui) {
   await ui.click('Create room|创建房间');
   await ui.waitFor('.roomcode');
   const roomCode = await ui.evaluate(`document.querySelector('.roomcode b').textContent.trim()`);
-  await ui.click('^(Watch|只观战)$', '.playerlist');
 
   // 一位 AI 玩家：入座后一直等局面、出招。playing 为 false 时想着不出手
   let playing = false;
@@ -56,6 +55,7 @@ export default async function aiPlayerScenario(ui) {
   void aiPlayer('Rival', 'another-vendor-model-9');
   await until(`document.querySelectorAll('.playerlist .ai-badge').length === 2`, '名单上应有两位 AI 玩家');
   assert(/claude-opus-5-5/.test(await text('.playerlist')), '名单上没写模型名');
+  await ui.click('^(Watch|只观战)$', '.playerlist');
   await ui.evaluate(`document.querySelector('.roster-head button.icon-button').click()`);
   await until(`document.querySelectorAll('.playerlist .computer-badge').length === 1`, '电脑没进名单');
   await sleep(500);

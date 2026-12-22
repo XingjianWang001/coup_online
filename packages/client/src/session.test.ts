@@ -132,13 +132,13 @@ describe('房间会话', () => {
   });
 
   it('只观战的房主：开局后看到牌桌、没有手牌和发牌展示，在座的人也不当他是刚进来的；再来一局仍只观战', () => {
-    const s = run(received('watch', 'a', 'c 离开'));
-    expect(s.publicState?.players.map((p) => p.id)).toEqual(['b', 'c']);
+    const s = run(received('watch', 'a', 'b 离开'));
+    expect(s.publicState?.players.map((p) => p.id)).toEqual(['b', 'Opus']);
     expect(s).toMatchObject({ hand: [], showcase: null, spectators: [{ id: 'a' }] });
     const notices = (x: Session) => [...(x.notice ? [x.notice] : []), ...x.noticeQueue].map((n) => n.descriptor.key);
-    expect(notices(run(received('watch', 'b', 'c 离开')))).not.toContain('spectatorJoined');
+    expect(notices(run(received('watch', 'b', 'b 收入')))).not.toContain('spectatorJoined');
     const lobby = run(received('watch', 'a', 'a 再来一局'));
-    expect(lobby.players.map((p) => [p.id, !!p.watching])).toEqual([['a', true], ['b', false]]);
+    expect(lobby.players.map((p) => [p.id, !!p.watching])).toEqual([['a', true], ['Opus', false]]);
   });
 
   it('中途进房补发的记录和一路在场的人一样，补发的事件不弹提示、不播动效', () => {
