@@ -1964,7 +1964,7 @@ button.reaction-toggle {
 
 .reaction-tabs {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 2px;
   padding: 3px;
   background: var(--canvas);
@@ -2013,20 +2013,18 @@ button.reaction-toggle {
 
 .reaction-grid > p {
   grid-column: 1 / -1;
-  flex-basis: 100%;
   margin: 0;
   color: var(--text-2);
   font-size: 14px;
 }
 
-/* 短语共 7 句，等宽网格的末行总会剩空格：改成可伸展的折行，每行都撑到右边缘（桌面 4+3，手机 2+2+2+1） */
+/* 短语共 8 句：桌面 4×2，手机 2×4（下面的窄屏规则），每行都排满 */
 .reaction-grid--phrase {
-  display: flex;
-  flex-wrap: wrap;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
-.reaction-grid--phrase > button {
-  flex: 1 1 22%;
+.reaction-grid--callout {
+  grid-template-columns: repeat(auto-fit, minmax(124px, 1fr));
 }
 
 .reaction-name {
@@ -2235,7 +2233,7 @@ button.reaction-toggle {
   font-size: 14px;
 }
 
-/* 去规则中心看说明的问号紧跟名字（快捷键、邀请 AI），不另起边框；开关和按钮仍在行尾 */
+/* 看说明的问号紧跟名字（快捷键去规则中心，邀请 AI 弹气泡），不另起边框；开关和按钮仍在行尾 */
 .settings-help {
   display: grid;
   place-items: center;
@@ -2457,6 +2455,44 @@ label.settings-row,
 
 .settings-row > :last-child {
   margin-inline-start: auto;
+}
+
+/* 问号的说明气泡：和 .card-ability 同一种，横贯这一行，盖在上面几行设置上 */
+.invite-ai {
+  position: relative;
+}
+
+.settings-tip {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 4px);
+  left: 0;
+  z-index: 10;
+  translate: 0 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: oklch(0.12 0.01 155);
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.45;
+  box-shadow: 0 6px 16px rgb(0 0 0 / 0.4);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 150ms ease, translate 150ms ease;
+}
+
+.settings-help.open + .settings-tip,
+.settings-help:focus-visible + .settings-tip {
+  opacity: 1;
+  translate: 0 0;
+}
+
+@media (hover: hover) {
+  .settings-help:hover + .settings-tip {
+    opacity: 1;
+    translate: 0 0;
+  }
 }
 
 /* 二选一：和简要/详细切换同一套分段样式，底下是隐藏的单选框 */
@@ -2746,12 +2782,6 @@ label.settings-row,
   color: var(--text-2);
   font-size: 15px;
   line-height: 1.65;
-  overflow-wrap: anywhere; /* 「AI 玩家」一节里的网址和命令很长 */
-}
-
-.rule-section code {
-  color: var(--text);
-  font-size: 0.92em;
 }
 
 .rule-section ul {
@@ -3080,7 +3110,8 @@ body:has(.stage-overlay[open]) .seat.winner .seat-crown { visibility: hidden; }
 
 /* ---------- 动效关闭：保留透明度/颜色反馈，去掉位移与翻转 ---------- */
 :where(:root[data-motion='off']) .card-tip,
-:where(:root[data-motion='off']) .action-tip { translate: none; }
+:where(:root[data-motion='off']) .action-tip,
+:where(:root[data-motion='off']) .settings-tip { translate: none; }
 
 :where(:root[data-motion='off']) .cards-row .card,
 :where(:root[data-motion='off']) .card-back,
@@ -3976,9 +4007,6 @@ button.stage-slot[aria-disabled='true'] { cursor: default; }
   .reaction-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .reaction-grid--phrase > button {
-    flex-basis: 40%;
-  }
   .reaction-grid--verbalClaim {
     grid-template-columns: 1fr;
   }
@@ -3987,6 +4015,10 @@ button.stage-slot[aria-disabled='true'] { cursor: default; }
   }
   .reaction-verbal-label {
     grid-column: 1 / -1;
+  }
+  /* 四个标签按文字长短分宽度，英文的 Verbal claim 不折行 */
+  .reaction-tabs {
+    grid-template-columns: repeat(4, auto);
   }
   .reaction-tabs button {
     padding-inline: 4px;

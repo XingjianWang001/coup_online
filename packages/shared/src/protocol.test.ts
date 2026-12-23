@@ -34,6 +34,10 @@ describe('client intent protocol', () => {
       type: 'react',
       reaction: { kind: 'phrase', phrase: 'sure' },
     });
+    expect(parseClientIntent({ type: 'react', reaction: { kind: 'callout', callout: 'bluff', targetId: 'p2', text: '自写文字' } })).toEqual({
+      type: 'react',
+      reaction: { kind: 'callout', callout: 'bluff', targetId: 'p2' },
+    });
     expect(parseClientIntent({ type: 'focusShowdownCard', slot: null })).toEqual({ type: 'focusShowdownCard', slot: null });
     expect(parseClientIntent({ type: 'resolveExchange', keepIds: ['a', 'b'] })).toEqual({ type: 'resolveExchange', keepIds: ['a', 'b'] });
     expect(parseClientIntent({ type: 'startSolo', name: '你', seats: 6, strength: 'strong', extra: 1 })).toEqual({ type: 'startSolo', name: '你', seats: 6, strength: 'strong' });
@@ -100,6 +104,8 @@ describe('client intent protocol', () => {
     { type: 'react', reaction: { kind: 'announcement', action: 'nap' } },
     { type: 'react', reaction: { kind: 'verbalClaim', has: true, role: 'king' } },
     { type: 'react', reaction: { kind: 'verbalClaim', has: 'yes', role: 'duke' } },
+    { type: 'react', reaction: { kind: 'callout', callout: 'truce', targetId: 'p2' } },
+    { type: 'react', reaction: { kind: 'callout', callout: 'stop' } },
   ])('rejects malformed intent %j', (raw) => {
     expect(parseClientIntent(raw)).toBeNull();
   });

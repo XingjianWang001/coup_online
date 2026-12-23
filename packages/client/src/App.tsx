@@ -699,7 +699,6 @@ export function App() {
           onShortcutsChange={changeShortcuts}
           onShowShortcuts={() => { setRulesSection('keyboard'); setShowRules(true); }}
           roomCode={joined && !solo ? joined : null}
-          onShowAiPlayers={() => { setRulesSection('ai-players'); setShowRules(true); }}
           notice={musicNoticeRegion}
           clock={clocks.panel ? clock : null}
           onClose={closeSettings}

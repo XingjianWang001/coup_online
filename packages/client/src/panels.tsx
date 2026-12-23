@@ -24,9 +24,8 @@ interface SettingsProps {
   shortcuts?: boolean;
   onShortcutsChange: (on: boolean) => void;
   onShowShortcuts: () => void;
-  // 邀请 AI：眼下多人房间的房间码，不在多人房间里为 null。说明同样在规则中心
+  // 邀请 AI：眼下多人房间的房间码，不在多人房间里为 null
   roomCode: string | null;
-  onShowAiPlayers: () => void;
   // 加载提示：面板是模态浮层，页面里的提示条被它盖住，开着时放进浮层里
   notice?: ReactNode;
   // 决策倒计时：面板盖住了控制区，眼下在等自己作决定时放进标题行（session.ts 的 clockPlaces）
@@ -284,12 +283,22 @@ function SettingsOptions(props: SettingsProps) {
           </div>
         </div>
       )}
-      {!TOY && <InviteAi {...props} />}
+      {!TOY && <InviteAi locale={props.locale} roomCode={props.roomCode} />}
     </>
   );
 }
 
-function InviteAi({ locale, roomCode, onShowAiPlayers }: Pick<SettingsProps, 'locale' | 'roomCode' | 'onShowAiPlayers'>) {
+// 问号的说明是气泡（同自己暗牌的那种）：悬浮或键盘聚焦时弹出；触屏点一下弹出，再点或点别处收起
+function InviteAi({ locale, roomCode }: Pick<SettingsProps, 'locale' | 'roomCode'>) {
+  const [open, setOpen] = useState(false);
+  const tipId = useId();
+  const helpRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: PointerEvent) => !helpRef.current?.contains(event.target as Node) && setOpen(false);
+    document.addEventListener('pointerdown', close);
+    return () => document.removeEventListener('pointerdown', close);
+  }, [open]);
   const [result, setResult] = useState<'copied' | 'copyFailed' | null>(null);
   const copy = async () => {
     setResult((await copyToClipboard(aiInvite(locale, mcpUrl(), roomCode))) ? 'copied' : 'copyFailed');
@@ -299,9 +308,21 @@ function InviteAi({ locale, roomCode, onShowAiPlayers }: Pick<SettingsProps, 'lo
     <div className="settings-group">
       <div className="settings-row invite-ai">
         <span>{translate(locale, 'inviteAi')}</span>
-        <button type="button" className="settings-help" aria-label={translate(locale, 'inviteAiHelp')} title={translate(locale, 'inviteAiHelp')} onClick={onShowAiPlayers}>
+        <button
+          ref={helpRef}
+          type="button"
+          className={`settings-help${open ? ' open' : ''}`}
+          aria-label={translate(locale, 'inviteAiHelp')}
+          aria-describedby={tipId}
+          onClick={() => setOpen(!open)}
+          onPointerLeave={(event) => event.pointerType === 'mouse' && setOpen(false)}
+          onBlur={() => setOpen(false)}
+        >
           <HelpIcon />
         </button>
+        <div id={tipId} role="tooltip" className="settings-tip">
+          {translate(locale, 'inviteAiTip')}
+        </div>
         <button type="button" onClick={copy}>{translate(locale, result ?? 'copyInvite')}</button>
       </div>
     </div>
@@ -407,7 +428,7 @@ export function RulesPanel({
           ))}
         </div>
         <div className="rules-body">
-          {rulesFor(locale, level, TOY ? undefined : mcpUrl()).map((section) => (
+          {rulesFor(locale, level).map((section) => (
             <Fragment key={section.id}>
               {section.roleReferenceBefore && (
                 <section className="rule-section role-reference" aria-labelledby="rule-roles">
@@ -462,7 +483,7 @@ function RuleSectionBody({ section, locale }: { section: RuleSection; locale: Lo
         <ul className={section.roleIcons ? 'role-items' : undefined}>
           {section.items.map((item) => {
             const role = section.roleIcons ? ROLES.find((r) => item.startsWith(roleName(locale, r))) : undefined;
-            return role ? <li key={item}><span className={`role--${role}`}><RoleIcon role={role} /></span><span>{item}</span></li> : <li key={item}>{item.split('`').map((part, i) => (i % 2 ? <code key={i}>{part}</code> : part))}</li>;
+            return role ? <li key={item}><span className={`role--${role}`}><RoleIcon role={role} /></span><span>{item}</span></li> : <li key={item}>{item}</li>;
           })}
         </ul>
       )}

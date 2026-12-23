@@ -3,7 +3,7 @@ import type { TutorialLesson } from './tutorial.ts';
 
 // 协议版本：客户端连接时带上，和服务器不一样就连不上，页面提示更新，不进一局会出错的牌局（ADR 0019）。
 // 改了消息或意图的形状、旧客户端会因此出错时加一。服务器即时部署，Toy 版的更新要等审核，两边会错开一阵
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 export const VERSION_MISMATCH = 'versionMismatch';
 
 // 两端都按同一份时长行事：服务器据此计时、限流，客户端据此写规则说明、排动画、设冷却。改这里两端一起生效
@@ -32,8 +32,11 @@ export const isValidModelName = (name: string): boolean => name.trim().length > 
 export const REACTION_MIN_INTERVAL_MS = 1_500;
 
 // 表态：协议里只传短语的 key、行动、角色和目标玩家 ID，文字由各端按自己的语言渲染（ADR 0008）
-export const PHRASES = ['doubt', 'sure', 'dare', 'honest', 'mercy', 'close', 'respect'] as const;
+export const PHRASES = ['doubt', 'sure', 'dare', 'honest', 'mercy', 'close', 'respect', 'gotcha'] as const;
 export type Phrase = (typeof PHRASES)[number];
+// 点名（CONTEXT.md）：先对付谁、谁在诈唬
+export const CALLOUTS = ['stop', 'bluff'] as const;
+export type Callout = (typeof CALLOUTS)[number];
 
 // 电脑玩家的强度：新加的一律普通，房主在大厅阶段逐个改；所有人都看得到
 export const STRENGTHS = ['standard', 'strong'] as const;
@@ -42,7 +45,8 @@ export type Strength = (typeof STRENGTHS)[number];
 export type Reaction =
   | { kind: 'phrase'; phrase: Phrase }
   | { kind: 'announcement'; action: ActionType; targetId?: string }
-  | { kind: 'verbalClaim'; has: boolean; role: Role };
+  | { kind: 'verbalClaim'; has: boolean; role: Role }
+  | { kind: 'callout'; callout: Callout; targetId: string };
 
 // 客户端 → 服务器 的意图
 export type ClientIntent =
@@ -91,6 +95,7 @@ const isOptionalString = (value: unknown): value is string | undefined => value 
 const isAction = (value: unknown): value is ActionType => typeof value === 'string' && Object.hasOwn(ACTION_CLAIM, value);
 const isRole = (value: unknown): value is Role => (ROLE_ORDER as readonly unknown[]).includes(value);
 const isPhrase = (value: unknown): value is Phrase => (PHRASES as readonly unknown[]).includes(value);
+const isCallout = (value: unknown): value is Callout => (CALLOUTS as readonly unknown[]).includes(value);
 const isStrength = (value: unknown): value is Strength => (STRENGTHS as readonly unknown[]).includes(value);
 
 // 表态来自客户端：只认预设内容，按已知字段重新组装，多余字段（比如自写文字）不会被转发出去
@@ -105,6 +110,7 @@ export function parseReaction(raw: unknown): Reaction | null {
   if (r.kind === 'verbalClaim' && typeof r.has === 'boolean' && isRole(r.role)) {
     return { kind: 'verbalClaim', has: r.has, role: r.role };
   }
+  if (r.kind === 'callout' && isCallout(r.callout) && isString(r.targetId)) return { kind: 'callout', callout: r.callout, targetId: r.targetId };
   return null;
 }
 

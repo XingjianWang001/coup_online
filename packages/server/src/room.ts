@@ -32,7 +32,7 @@ const TUTORIAL_HUMAN_NAME = '你';
 const TUTORIAL_MOVE_MS = 1_000;
 
 // 每个进行中的阶段都要有时限和超时后的处理，否则在线却不操作的玩家能让牌局永远卡住（#24）。
-// 用 Record 而不是 switch：新增阶段时漏写这里会编译报错。
+// 用 Record 而不是 switch：新增阶段时漏写这里会编译报错。改了超时的做法，mcp.ts 的 timeoutMove 也要改（mcp.test.ts 对着查）。
 type TimedPhase = Exclude<Phase, 'gameOver'>;
 const PHASE_TIMEOUTS: Record<TimedPhase, { ms: number; resolve: (g: GameState) => GameEvent[] }> = {
   choosingAction: { ms: ACTION_TIMEOUT_MS, resolve: autoAction },
@@ -677,6 +677,11 @@ export class Room {
     if (!isTimed(phase)) return;
     const humanAlive = this.humanAlive();
     const [min, max] = COMPUTER_DELAY_MS[phase];
+    // AI 玩家没得选时替它出：等得和电脑最快时一样久，桌上的人看得清发生了什么
+    for (const p of this.players.values()) {
+      if (!p.model || this.computerTimers.has(p.id) || !this.forcedIntent(p.id)) continue;
+      this.computerTimers.set(p.id, setTimeout(() => this.playForced(p.id), (this.options.computerDelayMs?.(phase) ?? min) + extraMs));
+    }
     const inquiry = phase === 'awaitingChallenge' || phase === 'awaitingBlock';
     // 声称冲着谁来只看公开信息：行动的声称冲着它的目标，阻挡的声称冲着被拦的行动者
     const aimedAt = g.challengeSubject === 'block' ? g.pending!.actorId : g.pending?.targetId;
@@ -686,6 +691,33 @@ export class Room {
       const delay = this.options.computerDelayMs?.(phase) ?? (humanAlive ? min + this.computerRandom() ** skew * (max - min) : COMPUTER_SPECTATED_MS);
       this.computerTimers.set(p.id, setTimeout(() => this.computerMove(p.id), delay + extraMs));
       if (phase === 'showdown' && humanAlive) this.hesitate(p.id, delay + extraMs);
+    }
+  }
+
+  // 眼下轮到这位玩家作决定、却只有一种做法，而且全桌都看得出来：只剩一张暗牌时翻牌或失去影响力，金币到了上限只剩一个对手时政变。
+  // 手里两张同样的牌也只有一种做法，但别人不知道，马上替它出就泄露了手牌，所以不算
+  forcedIntent(id: string): GameIntent | null {
+    const g = this.game;
+    const p = g?.players.find((x) => x.id === id);
+    if (!g || !p?.alive) return null;
+    if (g.phase === 'choosingAction' && g.currentPlayerId === id && p.coins >= FORCED_COUP_COINS) {
+      const targets = g.players.filter((x) => x.alive && x.id !== id);
+      return targets.length === 1 ? { type: 'chooseAction', action: 'coup', targetId: targets[0].id } : null;
+    }
+    if (p.hand.length !== 1) return null;
+    if (g.phase === 'showdown' && g.showdown!.claimantId === id) return { type: 'revealShowdownCard', cardId: p.hand[0].id };
+    if (g.phase === 'choosingLoss' && g.lossToResolve!.playerId === id) return { type: 'resolveLoss', cardId: p.hand[0].id };
+    return null;
+  }
+
+  private playForced(id: string): void {
+    this.computerTimers.delete(id);
+    const intent = this.forcedIntent(id);
+    if (!intent) return;
+    try {
+      this.events.onBroadcast(this, this.playIntent(id, intent));
+    } catch (e) {
+      console.error('forced move error', e);
     }
   }
 
@@ -1012,7 +1044,7 @@ export class Room {
   }
 
   // 真人表态：校验后经 onReaction 发给整个房间（含发送者），也返回 { playerId, reaction }；不进牌局状态。
-  // 形状和预设内容已由 parseClientIntent 检查；行动预告的目标不对报错；客户端点下去时还合法、到服务器时已过时的（目标刚被淘汰、自己刚被淘汰、牌局刚结束）静默丢弃，
+  // 形状和预设内容已由 parseClientIntent 检查；行动预告和点名的目标不对报错；客户端点下去时还合法、到服务器时已过时的（目标刚被淘汰、自己刚被淘汰、牌局刚结束）静默丢弃，
   // 不给一条不改变牌局的表态弹错误
   react(playerId: string, socketId: string, reaction: Reaction): { playerId: string; reaction: Reaction } | null {
     this.requireCurrentConnection(playerId, socketId);
@@ -1028,13 +1060,13 @@ export class Room {
     if (!g) throw new ClientError({ code: 'gameNotStarted' });
     // 观战的人没有座位，表态没处显示，静默丢弃
     if (this.isSpectator(playerId)) return null;
-    if (reaction.kind === 'announcement') {
+    if (reaction.kind === 'announcement' || reaction.kind === 'callout') {
       const target = g.players.find((p) => p.id === reaction.targetId);
-      const shapeOk = needsTarget(reaction.action) ? !!target && target.id !== playerId : reaction.targetId === undefined;
+      const shapeOk = reaction.kind === 'callout' || needsTarget(reaction.action) ? !!target && target.id !== playerId : reaction.targetId === undefined;
       if (!shapeOk) throw new ClientError({ code: 'illegalIntent' });
       if (target && !target.alive) return null;
     }
-    // 被淘汰的人和结束的牌局没有下一步行动可预告、也没有角色可声称
+    // 被淘汰的人和结束的牌局没有下一步行动可预告、没有角色可声称，也不再给牌局出主意
     const phrasesOnly = g.phase === 'gameOver' || !g.players.find((p) => p.id === playerId)?.alive;
     if (phrasesOnly && reaction.kind !== 'phrase') return null;
     // 比冷却还密的直接丢弃，挡住刷屏；不回错误，与对质悬停一致

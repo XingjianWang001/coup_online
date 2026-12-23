@@ -334,7 +334,7 @@ export function CardIcon() {
   );
 }
 
-// 圈中问号：设置里一项旁边的说明入口，打开规则中心对应的一节。下面的点同二维码，是零长线段
+// 圈中问号：设置里一项旁边的说明入口。下面的点同二维码，是零长线段
 export function HelpIcon() {
   return (
     <Glyph size={22}>

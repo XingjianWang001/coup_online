@@ -1516,7 +1516,7 @@ describe('Room 表态', () => {
     expect(() => room.react(alice.id, 'sock1', { kind: 'phrase', phrase: 'sure' })).toThrow('gameNotStarted');
   });
 
-  it('行动预告：针对性行动只能指向对手，非针对性行动不带目标；目标已被淘汰时静默丢弃', () => {
+  it('行动预告和点名：针对性行动和点名只能指向对手，非针对性行动不带目标；目标已被淘汰时静默丢弃', () => {
     const { room, alice, bob, carol } = playingRoom();
     room.apply((g) => forfeit(g, carol.id));
     expect(room.react(bob.id, 'sock2', { kind: 'announcement', action: 'assassinate', targetId: alice.id })).toEqual({
@@ -1529,11 +1529,14 @@ describe('Room 表态', () => {
     });
     // 客户端选目标时 Carol 还在，到服务器时已被淘汰：不报错，只是不转发
     expect(room.react(alice.id, 'sock1', { kind: 'announcement', action: 'coup', targetId: carol.id })).toBeNull();
+    expect(room.react(alice.id, 'sock1', { kind: 'callout', callout: 'stop', targetId: carol.id })).toBeNull();
     for (const bad of [
       { kind: 'announcement', action: 'steal' },
       { kind: 'announcement', action: 'steal', targetId: bob.id },
       { kind: 'announcement', action: 'coup', targetId: 'nobody' },
       { kind: 'announcement', action: 'income', targetId: alice.id },
+      { kind: 'callout', callout: 'bluff', targetId: bob.id },
+      { kind: 'callout', callout: 'bluff', targetId: 'nobody' },
     ] satisfies Reaction[]) {
       expect(() => room.react(bob.id, 'sock2', bad), JSON.stringify(bad)).toThrow('illegalIntent');
     }
@@ -1546,6 +1549,7 @@ describe('Room 表态', () => {
     room.apply((g) => forfeit(g, carol.id));
     expect(room.react(carol.id, 'sock3', claim)).toBeNull();
     expect(room.react(carol.id, 'sock3', income)).toBeNull();
+    expect(room.react(carol.id, 'sock3', { kind: 'callout', callout: 'stop', targetId: alice.id })).toBeNull();
     expect(room.react(carol.id, 'sock3', { kind: 'phrase', phrase: 'mercy' })).not.toBeNull();
 
     room.apply((g) => forfeit(g, alice.id));

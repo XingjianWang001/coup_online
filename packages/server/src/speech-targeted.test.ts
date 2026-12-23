@@ -55,7 +55,7 @@ type Table = ReturnType<typeof table>;
 
 // 候选写成可读的标签：短语用它的键，「我有 X」写作 claim:X，预告写作「行动>目标」，沉默是 silence
 const label = (r: Reaction | null) =>
-  r === null ? 'silence' : r.kind === 'phrase' ? r.phrase : r.kind === 'verbalClaim' ? `claim:${r.role}` : `${r.action}>${r.targetId}`;
+  r === null ? 'silence' : r.kind === 'phrase' ? r.phrase : r.kind === 'verbalClaim' ? `claim:${r.role}` : `${r.kind === 'callout' ? r.callout : r.action}>${r.targetId}`;
 const labels = (options: Options) => options.map(([r]) => label(r)).sort();
 const weight = (options: Options, l: string) => options.find(([r]) => label(r) === l)?.[1];
 const silenceShare = (options: Options) => weight(options, 'silence')! / options.reduce((sum, [, w]) => sum + w, 0);
