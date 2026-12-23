@@ -59,6 +59,13 @@ it('牌局摘要切到「全部」时算上 90 天以前的牌局，访问不变
   expect(all.funnel.home).toBe(2);
 });
 
+it('选了更短的范围：之前的牌局和访问都不算', () => {
+  const day = summarizeStats(games, visits, '2026-11-24');
+  expect(day.daily).toEqual([{ day: '2026-11-24', started: 2, finished: 1, visitors: 1 }]);
+  expect(day.funnel).toEqual({ home: 1, createRoom: 0, joinLink: 0, joinCode: 1, joinQuick: 1, startGame: 0, tutorial: 1 });
+  expect(day.regions).toEqual([['深圳市', 1]]);
+});
+
 it('AI 玩家：按自报的模型名数打完的局里坐过几个座位、赢过几局', () => {
   const ai = (ais: string[], winnerModel?: string) => ({ ...game('2026-11-24T02:00:00.000Z', 0, [], null), ais, ...(winnerModel && { winner: 'ai' as const, winnerModel }) });
   const { winRate, models } = summarizeStats([ai(['a', 'b'], 'b'), ai(['a', 'a', 'b'], 'a'), ai(['a', 'b'], 'b'), ai(['c'])], [], null);

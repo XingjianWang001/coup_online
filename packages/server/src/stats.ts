@@ -1,7 +1,7 @@
 import { readdir } from 'node:fs/promises';
 import { dataPath, readRecords } from './data-file.ts';
 import type { GameSummary } from './room.ts';
-import { beijingDay, oldestVisitDay, VISITS_FILE, type VisitRecord } from './visits.ts';
+import { beijingDay, VISITS_FILE, type VisitRecord } from './visits.ts';
 
 type Summary = Pick<GameSummary, 'startedAt' | 'humans' | 'winner'> & Partial<Pick<GameSummary, 'ais' | 'winnerModel'>> & { computers: unknown[] }; // 只看电脑几位
 
@@ -9,9 +9,9 @@ type Summary = Pick<GameSummary, 'startedAt' | 'humans' | 'winner'> & Partial<Pi
 const sourceOf = ({ edition, device }: VisitRecord) =>
   !device ? 'unknown' : edition === 'toy' ? (device === 'desktop' ? 'desktopToy' : 'mobileToy') : ({ desktop: 'desktopWeb', mobile: 'mobileWeb', inapp: 'mobileInApp' } as const)[device];
 
-// 控制台统计。日期都按北京时间；gamesSince 为 null 时算上所有牌局摘要。访问文件本身只留 90 天，不再筛。
+// 控制台统计。日期都按北京时间；since 为 null 时不限日期：算上所有牌局摘要，访问文件本身只留 90 天。
 // 胜率按局：打完的局里真人、电脑、AI 玩家各赢几局，三者相加就是打完的局数。地区按独立访客计，同一访客隔天再来算两次
-export function summarizeStats(games: Summary[], visits: VisitRecord[], gamesSince: string | null) {
+export function summarizeStats(games: Summary[], visits: VisitRecord[], since: string | null) {
   const daily = new Map<string, { day: string; started: number; finished: number; visitors: Set<string> }>();
   const dayOf = (day: string) => daily.get(day) ?? daily.set(day, { day, started: 0, finished: 0, visitors: new Set() }).get(day)!;
   const humans: Record<number, number> = {};
@@ -22,7 +22,7 @@ export function summarizeStats(games: Summary[], visits: VisitRecord[], gamesSin
   const winRate = { finished: 0, human: 0, computer: 0, ai: 0 };
   for (const g of games) {
     const day = beijingDay(new Date(g.startedAt));
-    if (gamesSince && day < gamesSince) continue;
+    if (since && day < since) continue;
     const d = dayOf(day);
     d.started += 1;
     humans[g.humans] = (humans[g.humans] ?? 0) + 1;
@@ -42,6 +42,7 @@ export function summarizeStats(games: Summary[], visits: VisitRecord[], gamesSin
   const regions = new Map<string, Set<string>>();
   for (const v of visits) {
     const day = v.at.slice(0, 10);
+    if (since && day < since) continue;
     dayOf(day).visitors.add(v.visitor);
     const step = v.event === 'joinRoom' ? { link: 'joinLink', code: 'joinCode', quick: 'joinQuick' }[v.via] : v.event;
     if (step in funnel) {
@@ -63,9 +64,10 @@ export function summarizeStats(games: Summary[], visits: VisitRecord[], gamesSin
 }
 
 // ponytail: 每次请求都整读 games.jsonl 和 90 个访问文件；朋友圈规模的流量下几 MB 以内，不缓存
-export async function readStats(all: boolean, now = new Date()) {
+// days 是含今天在内的最近几天，null 为不限
+export async function readStats(days: number | null, now = new Date()) {
   const names = (await readdir(dataPath('')).catch(() => [] as string[])).filter((name) => VISITS_FILE.test(name));
   const visits = (await Promise.all(names.map((name) => readRecords(name)))).flat() as VisitRecord[];
-  const since = oldestVisitDay(now);
-  return { since: all ? null : since, ...summarizeStats((await readRecords('games.jsonl')) as Summary[], visits, all ? null : since) };
+  const since = days && beijingDay(new Date(now.getTime() - (days - 1) * 86_400_000));
+  return { since: since || null, ...summarizeStats((await readRecords('games.jsonl')) as Summary[], visits, since || null) };
 }

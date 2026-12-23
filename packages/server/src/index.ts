@@ -209,7 +209,9 @@ const consoleServer = createServer((req, res) => {
       json({ sent: notice.room === undefined ? io.of('/').sockets.size : (io.sockets.adapter.rooms.get(notice.room)?.size ?? 0) });
     });
   } else if (req.method === 'GET' && path === '/api/stats') {
-    readStats(new URLSearchParams(query).get('games') === 'all').then(json, (error) => {
+    const params = new URLSearchParams(query);
+    const days = Number(params.get('days'));
+    readStats(params.get('games') === 'all' ? null : Number.isInteger(days) && days >= 1 && days <= 90 ? days : 90).then(json, (error) => {
       console.error('console stats error', error);
       res.writeHead(500);
       res.end();
