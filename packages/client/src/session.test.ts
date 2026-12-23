@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { MessageFlows, ServerMessage } from '@coup/shared';
+import { AI_ACTION_TIMEOUT_MS, AI_WINDOW_TIMEOUT_MS, type MessageFlows, type ServerMessage } from '@coup/shared';
 import recorded from '@coup/shared/fixtures/message-flows.json';
 import { clockPlaces, closeShowdown, dropMotion, initialSession, lossCause, lossFromCoup, openStages, reduceSession, sessionReducer, type Session, type SessionAction } from './session.ts';
 
@@ -90,6 +90,11 @@ describe('房间会话', () => {
     expect(reduceSession(initialSession, msg, 42).countdown).toEqual({ remainingMs, deadlineAt, receivedAt: 42 });
   });
 
+  it('有 AI 玩家的牌局带来放宽的时限，每个阶段各用各的', () => {
+    expect(run(received('ai', 'a', 'a 开局'))).toMatchObject({ countdown: { limitMs: AI_ACTION_TIMEOUT_MS }, players: [{ id: 'a' }, { id: 'Opus', model: 'test-model' }] });
+    expect(run(received('ai', 'a', 'a 征税')).countdown?.limitMs).toBe(AI_WINDOW_TIMEOUT_MS);
+  });
+
   it('开局后收到手牌即发牌展示；刷新重连只收到手牌时不展示', () => {
     const dealt = run(received('duel', 'b', 'b 开局'));
     expect(dealt.hand).toHaveLength(2);
@@ -127,13 +132,13 @@ describe('房间会话', () => {
   });
 
   it('只观战的房主：开局后看到牌桌、没有手牌和发牌展示，在座的人也不当他是刚进来的；再来一局仍只观战', () => {
-    const s = run(received('watch', 'a', 'c 离开'));
-    expect(s.publicState?.players.map((p) => p.id)).toEqual(['b', 'c']);
+    const s = run(received('watch', 'a', 'b 离开'));
+    expect(s.publicState?.players.map((p) => p.id)).toEqual(['b', 'Opus']);
     expect(s).toMatchObject({ hand: [], showcase: null, spectators: [{ id: 'a' }] });
     const notices = (x: Session) => [...(x.notice ? [x.notice] : []), ...x.noticeQueue].map((n) => n.descriptor.key);
-    expect(notices(run(received('watch', 'b', 'c 离开')))).not.toContain('spectatorJoined');
+    expect(notices(run(received('watch', 'b', 'b 收入')))).not.toContain('spectatorJoined');
     const lobby = run(received('watch', 'a', 'a 再来一局'));
-    expect(lobby.players.map((p) => [p.id, !!p.watching])).toEqual([['a', true], ['b', false]]);
+    expect(lobby.players.map((p) => [p.id, !!p.watching])).toEqual([['a', true], ['Opus', false]]);
   });
 
   it('中途进房补发的记录和一路在场的人一样，补发的事件不弹提示、不播动效', () => {

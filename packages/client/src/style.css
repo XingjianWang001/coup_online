@@ -885,6 +885,24 @@ input:focus-visible {
   color: var(--gold-pale);
 }
 
+/* AI 玩家：名字前两颗星，模型名在名单里另起一行小字，在座位上写在没人说话时的铭牌里 */
+.ai-badge {
+  color: var(--text-2);
+}
+
+.roster-model {
+  display: block;
+  color: var(--text-3);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.roster-wins {
+  color: var(--gold-pale);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
 /* 名单标题行：添加电脑玩家的图标按钮钉在右侧 */
 .roster-head {
   display: flex;
@@ -1256,6 +1274,16 @@ input:focus-visible {
 
 @keyframes speak-out {
   to { opacity: 0; }
+}
+
+/* AI 玩家没说话时，铭牌写它自报的模型名；模型名里的连字符会让一行断得很短，所以哪里放不下就在哪里断 */
+.nameplate-model {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--lines);
+  overflow: hidden;
+  color: var(--text-3);
+  word-break: break-all;
 }
 
 /* 超长昵称只截昵称本身，动作不被吃掉 */

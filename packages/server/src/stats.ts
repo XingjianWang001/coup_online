@@ -10,13 +10,13 @@ const sourceOf = ({ edition, device }: VisitRecord) =>
   !device ? 'unknown' : edition === 'toy' ? (device === 'desktop' ? 'desktopToy' : 'mobileToy') : ({ desktop: 'desktopWeb', mobile: 'mobileWeb', inapp: 'mobileInApp' } as const)[device];
 
 // 控制台统计。日期都按北京时间；gamesSince 为 null 时算上所有牌局摘要。访问文件本身只留 90 天，不再筛。
-// 胜率按局：打完的局里真人、电脑各赢几局，两者相加就是打完的局数。地区按独立访客计，同一访客隔天再来算两次
+// 胜率按局：打完的局里真人、电脑、AI 玩家各赢几局，三者相加就是打完的局数。地区按独立访客计，同一访客隔天再来算两次
 export function summarizeStats(games: Summary[], visits: VisitRecord[], gamesSince: string | null) {
   const daily = new Map<string, { day: string; started: number; finished: number; visitors: Set<string> }>();
   const dayOf = (day: string) => daily.get(day) ?? daily.set(day, { day, started: 0, finished: 0, visitors: new Set() }).get(day)!;
   const humans: Record<number, number> = {};
   const computers: Record<number, number> = {};
-  const winRate = { finished: 0, human: 0, computer: 0 };
+  const winRate = { finished: 0, human: 0, computer: 0, ai: 0 };
   for (const g of games) {
     const day = beijingDay(new Date(g.startedAt));
     if (gamesSince && day < gamesSince) continue;

@@ -14,7 +14,7 @@ import type { Clock } from './clock.tsx';
 import { DealShowcase } from './DealShowcase.tsx';
 import { Wallpaper } from './icons.tsx';
 import { EntryForm, EntryHand, EntryMenu, FilingFooter, loadSoloChoice, normalizeRoomCode, saveSoloChoice, SoloForm, type EntryView, type Filing, type SoloChoice } from './Entry.tsx';
-import { CreditsPanel, LeaveConfirmation, RulesPanel, SettingsPanel, TutorialIntro, TutorialRuleTip } from './panels.tsx';
+import { Confirmation, CreditsPanel, RulesPanel, SettingsPanel, TutorialIntro, TutorialRuleTip } from './panels.tsx';
 import { TUTORIAL_RULE_TIPS } from './rules.ts';
 import { RoomView, TransientMessage, type Lesson } from './RoomView.tsx';
 import { followToySafeArea, randomNickname, SERVER, TITLE, TOY, toyIdentityToken, toyNickname } from './edition.ts';
@@ -707,7 +707,14 @@ export function App() {
       {showCredits && <CreditsPanel locale={locale} onClose={closeCredits} />}
 
       {confirmLeave && (
-        <LeaveConfirmation locale={locale} solo={solo} onConfirm={leaveRoom} onClose={closeLeaveConfirmation} />
+        <Confirmation
+          locale={locale}
+          label={translate(locale, solo ? 'leaveGame' : 'leaveRoom')}
+          text={translate(locale, solo ? 'leaveGameConfirmation' : 'leaveConfirmation')}
+          action={translate(locale, solo ? 'confirmLeaveGame' : 'confirmLeave')}
+          onConfirm={leaveRoom}
+          onClose={closeLeaveConfirmation}
+        />
       )}
 
       {showcase && (

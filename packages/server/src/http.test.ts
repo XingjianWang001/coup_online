@@ -4,6 +4,7 @@ import { connect, createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PROTOCOL_VERSION, VERSION_MISMATCH } from '@coup/shared';
 
@@ -207,5 +208,51 @@ describe('访问', () => {
     await expect.poll(events).toContain('tutorial');
     expect(events()).not.toContain('createRoom');
     expect(events()).not.toContain('startGame');
+  });
+});
+
+// AI 玩家的入口（ADR 0022）：官方客户端从真的端口连进来。牌局里的规矩在 mcp.test.ts
+describe('/mcp', () => {
+  // 真人开一个房间，留着连接
+  const openRoom = () =>
+    new Promise<{ ws: WebSocket; roomCode: string }>((resolve, reject) => {
+      const ws = new WebSocket(`ws://127.0.0.1:${port}/socket.io/?EIO=4&transport=websocket`);
+      ws.onerror = () => reject(new Error('websocket error'));
+      ws.onmessage = ({ data }) => {
+        const packet = String(data);
+        if (packet.startsWith('0')) ws.send('40');
+        else if (packet.startsWith('40')) ws.send(`42${JSON.stringify(['intent', { type: 'createRoom', name: 'Host' }])}`);
+        else if (packet.startsWith('42["joined"')) resolve({ ws, roomCode: (JSON.parse(packet.slice(2)) as [string, { roomCode: string }])[1].roomCode });
+      };
+    });
+
+  it.each([
+    ['新协议', { mode: { pin: '2026-07-28' } }],
+    ['旧协议', { mode: 'legacy' }],
+  ] as const)('%s的客户端：列出工具、入座、等待、离开，规则错误作为结果返回', async (_, versionNegotiation) => {
+    const { ws, roomCode } = await openRoom();
+    const client = new Client({ name: 'test', version: '1' }, { versionNegotiation });
+    await client.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`)));
+    const call = async (name: string, args: Record<string, unknown>) => {
+      const { content, isError } = await client.callTool({ name, arguments: args });
+      const { text } = (content as { text: string }[])[0];
+      return isError ? { error: text } : (JSON.parse(text) as Record<string, unknown>);
+    };
+    expect((await client.listTools()).tools.map((t) => t.name)).toEqual(['join_room', 'wait', 'act', 'react', 'leave_room']);
+    expect(await call('join_room', { room_code: 'FFFFFF', name: 'A', model: 'm' })).toEqual({ error: expect.stringContaining('No room has this code') });
+    const { ticket, players } = await call('join_room', { room_code: roomCode.toLowerCase(), name: 'A', model: 'test-model' });
+    expect(players).toEqual([{ name: 'Host', kind: 'human' }, { name: 'A', kind: 'ai', you: true }]);
+    expect(await call('act', { ticket, decision: 1, move: 'income' })).toEqual({ error: expect.stringContaining('no longer open') });
+    expect(await call('leave_room', { ticket })).toMatchObject({ status: 'left' });
+    expect(await call('wait', { ticket })).toEqual({ error: expect.stringContaining('Unknown ticket') });
+    await client.close();
+    ws.close();
+  });
+
+  it('太大的请求不收，服务器照常', async () => {
+    const body = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: { pad: 'x'.repeat(17 * 1024) } });
+    const res = await fetch(`http://127.0.0.1:${port}/mcp`, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' }, body });
+    expect(res.status).toBe(413);
+    expect(await rawGet('/healthz')).toBe('HTTP/1.1 200 OK');
   });
 });

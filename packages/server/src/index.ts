@@ -16,6 +16,7 @@ import { verifyToyToken } from './toy-identity.ts';
 import { appendRecord } from './data-file.ts';
 import { deviceOf, pruneVisits, recordVisit, type Visit } from './visits.ts';
 import { readStats } from './stats.ts';
+import { AiSeats, serveMcp } from './mcp.ts';
 
 const PORT = Number(process.env.PORT ?? 8787);
 // 控制台单开一个端口、默认只听本机：能连上就是运营者，不做认证（ADR 0015）。容器里改听 0.0.0.0，由 compose 只映射到宿主的 127.0.0.1
@@ -45,6 +46,8 @@ const roomOptions: RoomOptions = {
 
 const repo = new InMemoryGameRepository();
 const rooms = new Map<string, Room>();
+const aiSeats = new AiSeats(rooms);
+const mcp = serveMcp(aiSeats);
 
 // socket 传 socket.handshake，HTTP 请求传 { headers, address: remoteAddress }
 function clientAddress({ headers, address }: { headers: IncomingMessage['headers']; address?: string }): string {
@@ -109,6 +112,8 @@ async function serveHttp(req: IncomingMessage, res: ServerResponse): Promise<voi
     res.end('ok');
     return;
   }
+  // AI 玩家的入口（ADR 0022）。不记访问：来源往往是云厂商的地址
+  if (url.pathname === '/mcp') return mcp(req, res, clientAddress(from));
   let path: string;
   try {
     path = decodeURIComponent(url.pathname);
@@ -283,8 +288,14 @@ io.on('connection', (socket) => {
 function newRoom(socket: Socket): Room {
   if (socket.data.roomCode) throw new ClientError({ code: 'illegalIntent' });
   return new Room(genCode(), '', repo, {
-    onBroadcast: (r, events) => publish(io, r, events),
-    onEmpty: (r) => rooms.delete(r.code),
+    onBroadcast: (r, events) => {
+      publish(io, r, events);
+      aiSeats.roomChanged(r);
+    },
+    onEmpty: (r) => {
+      rooms.delete(r.code);
+      aiSeats.roomChanged(r);
+    },
     // 发给整个房间（含发送者）：自己的座位也要亮起，且只在服务器接受后才亮
     onReaction: (r, reaction) => io.to(r.code).emit('reaction', reaction),
     onShowdownFocus: (r, focus) => io.to(r.code).emit('showdownFocus', focus),

@@ -46,7 +46,7 @@ it('最近 90 天：每日开局、打完、独立访客，漏斗（另记开教
     },
     humans: { 1: 2, 2: 1 },
     computers: { 0: 1, 1: 1, 2: 1 },
-    winRate: { finished: 2, human: 1, computer: 1 },
+    winRate: { finished: 2, human: 1, computer: 1, ai: 0 },
     regions: [['深圳市', 2], ['杭州市', 1]],
   });
 });
@@ -54,6 +54,6 @@ it('最近 90 天：每日开局、打完、独立访客，漏斗（另记开教
 it('牌局摘要切到「全部」时算上 90 天以前的牌局，访问不变', () => {
   const all = summarizeStats(games, visits, null);
   expect(all.daily.at(-1)).toEqual({ day: '2026-08-01', started: 1, finished: 1, visitors: 0 });
-  expect(all.winRate).toEqual({ finished: 3, human: 2, computer: 1 });
+  expect(all.winRate).toEqual({ finished: 3, human: 2, computer: 1, ai: 0 });
   expect(all.funnel.home).toBe(2);
 });

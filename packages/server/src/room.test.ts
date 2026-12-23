@@ -621,7 +621,7 @@ describe('Room 只观战', () => {
     vi.useFakeTimers();
     const { room } = makeRoom({ startingPlayerRandom: () => 0 });
     const alice = room.addPlayer('Alice', 'sock1');
-    room.addComputer(alice.id, 'sock1');
+    room.seatAi('Opus', 'm', 'mcp:1');
     room.setWatching(alice.id, 'sock1', true);
     expect(() => room.startGame(alice.id, 'sock1')).toThrow('minimumPlayers');
     room.addComputer(alice.id, 'sock1');
@@ -634,10 +634,22 @@ describe('Room 只观战', () => {
     expect(room.playerList.find((p) => p.id === alice.id)?.watching).toBe(true);
   });
 
-  it('只观战的人不占座位；回来入座时电脑让座，座位上都是真人就回不来', () => {
+  it('房间里有 AI 玩家时才能改成只观战', () => {
+    const { room } = makeRoom();
+    const alice = room.addPlayer('Alice', 'sock1');
+    room.addComputer(alice.id, 'sock1');
+    expect(() => room.setWatching(alice.id, 'sock1', true)).toThrow('illegalIntent');
+    room.seatAi('Opus', 'm', 'mcp:1');
+    room.setWatching(alice.id, 'sock1', true);
+    expect(room.playerList[0].watching).toBe(true);
+  });
+
+  it('只观战的人不占座位，AI 玩家走了也不变；回来入座时电脑让座，座位上都是真人就回不来', () => {
     const { room } = makeRoom();
     const alice = room.addPlayer('Ada', 'sock1'); // 和电脑玩家重名：6 个电脑仍各有名字
+    const ai = room.seatAi('Opus', 'm', 'mcp:1');
     room.setWatching(alice.id, 'sock1', true);
+    room.leavePlayer(ai.id, 'mcp:1');
     for (let i = 0; i < 6; i++) room.addComputer(alice.id, 'sock1');
     expect(new Set(room.playerList.filter((p) => p.isComputer).map((p) => p.name)).size).toBe(6);
     expect(() => room.addComputer(alice.id, 'sock1')).toThrow('roomFull');
@@ -646,14 +658,16 @@ describe('Room 只观战', () => {
     expect(room.players.size).toBe(6);
     expect(room.players.has(lastComputer.id)).toBe(false);
 
+    room.seatAi('Opus', 'm', 'mcp:2');
     room.setWatching(alice.id, 'sock1', true);
-    for (let i = 0; i < 6; i++) room.addPlayer(`P${i}`, `s${i}`);
+    for (let i = 0; i < 5; i++) room.addPlayer(`P${i}`, `s${i}`);
     expect(() => room.setWatching(alice.id, 'sock1', false)).toThrow('roomFull');
     expect(() => room.addPlayer('Late', 'late')).toThrow('roomFull');
   });
 
   it(`一个房间最多 ${MAX_WATCHERS} 位只观战`, () => {
     const { room } = makeRoom();
+    room.seatAi('Opus', 'm', 'mcp:1');
     for (let i = 0; i < MAX_WATCHERS; i++) room.setWatching(room.addPlayer(`W${i}`, `s${i}`).id, `s${i}`, true);
     const late = room.addPlayer('Late', 'late');
     expect(() => room.setWatching(late.id, 'late', true)).toThrow('roomFull');
@@ -663,6 +677,7 @@ describe('Room 只观战', () => {
     const { room } = makeRoom();
     room.open = true;
     const alice = room.addPlayer('Alice', 'sock1');
+    room.seatAi('Opus', 'm', 'mcp:1');
     expect(pickQuickJoinRoom([room])).toBe(room);
     room.setWatching(alice.id, 'sock1', true);
     expect(pickQuickJoinRoom([room])).toBeUndefined();

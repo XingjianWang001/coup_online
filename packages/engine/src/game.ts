@@ -631,3 +631,26 @@ export function privateState(state: GameState, playerId: string): PrivateState {
   const p = getPlayer(state, playerId);
   return { playerId, hand: p.hand };
 }
+
+/** 眼下在等我作决定：选行动、质疑、阻挡、对质翻牌、选失去的影响力或交换选牌。出局、已放弃或牌局结束时不等我。 */
+export function awaitingMe(state: PublicState, me: string): boolean {
+  const p = state.pending;
+  if (!state.players.find((x) => x.id === me)?.alive) return false;
+  const passed = state.passed.includes(me);
+  switch (state.phase) {
+    case 'choosingAction':
+      return state.currentPlayerId === me;
+    case 'awaitingChallenge':
+      return (state.challengeSubject === 'block' ? p?.blockById : p?.actorId) !== me && !passed;
+    case 'awaitingBlock':
+      return (p?.action === 'foreignAid' ? p.actorId !== me : p?.targetId === me) && !passed;
+    case 'showdown':
+      return state.showdown?.claimantId === me;
+    case 'choosingLoss':
+      return state.lossPlayerId === me;
+    case 'choosingExchange':
+      return p?.actorId === me;
+    default:
+      return false;
+  }
+}

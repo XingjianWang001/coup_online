@@ -8,6 +8,7 @@ export interface CountdownSnapshot {
   remainingMs: number | null;
   deadlineAt: number | null;
   receivedAt: number;
+  limitMs?: number; // 有 AI 玩家的牌局里这个阶段的时限，别的牌局不带
 }
 
 // 发牌展示：开局所发的牌。对质里换的牌在对质舞台上展示。
@@ -210,7 +211,7 @@ export function reduceSession(s: Session, msg: ServerMessage, now: number): Sess
         showdown: showdownFor(s, msg.state),
         // 默认行动等情况换了回合：收起没提交的目标选择，免得下回合还停在旧的选择上
         selectedAction: msg.state.phase === 'choosingAction' && msg.state.currentPlayerId === s.publicState?.currentPlayerId ? s.selectedAction : null,
-        countdown: { remainingMs: msg.remainingMs, deadlineAt: msg.deadlineAt, receivedAt: now },
+        countdown: { remainingMs: msg.remainingMs, deadlineAt: msg.deadlineAt, receivedAt: now, ...(msg.limitMs && { limitMs: msg.limitMs }) },
       };
     }
     case 'privateState': {
