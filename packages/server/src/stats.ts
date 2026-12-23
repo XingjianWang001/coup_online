@@ -3,7 +3,7 @@ import { dataPath, readRecords } from './data-file.ts';
 import type { GameSummary } from './room.ts';
 import { beijingDay, oldestVisitDay, VISITS_FILE, type VisitRecord } from './visits.ts';
 
-type Summary = Pick<GameSummary, 'startedAt' | 'humans' | 'winner'> & { computers: unknown[] }; // 只看电脑几位
+type Summary = Pick<GameSummary, 'startedAt' | 'humans' | 'winner'> & Partial<Pick<GameSummary, 'ais' | 'winnerModel'>> & { computers: unknown[] }; // 只看电脑几位
 
 // 电脑上只分网站版和 Toy 版；手机上的 Toy 版不论在 B站 App 还是浏览器里打开都算手机 Toy
 const sourceOf = ({ edition, device }: VisitRecord) =>
@@ -16,6 +16,9 @@ export function summarizeStats(games: Summary[], visits: VisitRecord[], gamesSin
   const dayOf = (day: string) => daily.get(day) ?? daily.set(day, { day, started: 0, finished: 0, visitors: new Set() }).get(day)!;
   const humans: Record<number, number> = {};
   const computers: Record<number, number> = {};
+  // 自报的模型名 → 打完的局里坐过几个座位、赢过几局。一局里同一个模型可以坐几个座位
+  const models = new Map<string, { seats: number; wins: number }>();
+  const model = (name: string) => models.get(name) ?? models.set(name, { seats: 0, wins: 0 }).get(name)!;
   const winRate = { finished: 0, human: 0, computer: 0, ai: 0 };
   for (const g of games) {
     const day = beijingDay(new Date(g.startedAt));
@@ -28,6 +31,8 @@ export function summarizeStats(games: Summary[], visits: VisitRecord[], gamesSin
     d.finished += 1;
     winRate.finished += 1;
     winRate[g.winner] += 1;
+    for (const name of g.ais ?? []) model(name).seats += 1;
+    if (g.winnerModel) model(g.winnerModel).wins += 1;
   }
   // 开教程不在漏斗上，和漏斗各步一样按访问次数另记一行
   const emptyFunnel = () => ({ home: 0, createRoom: 0, joinLink: 0, joinCode: 0, joinQuick: 0, startGame: 0, tutorial: 0 });
@@ -52,6 +57,7 @@ export function summarizeStats(games: Summary[], visits: VisitRecord[], gamesSin
     humans,
     computers,
     winRate,
+    models: [...models].map(([name, m]) => ({ name, ...m })).sort((a, b) => b.wins - a.wins || b.seats - a.seats),
     regions: [...regions].map(([region, visitors]) => [region, visitors.size] as const).sort((a, b) => b[1] - a[1]),
   };
 }

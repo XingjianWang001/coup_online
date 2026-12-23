@@ -23,6 +23,8 @@ export const COUP_GHOST_MS = 1_400;
 export const COUP_SEAL_MS = 2_000;
 // 一个房间最多几位只观战的人（CONTEXT.md），不占座位
 export const MAX_WATCHERS = 10;
+// AI 玩家上次调用结束后这么久没有新的调用就标为离线，之后走和真人一样的宽限期。和行动时限一样长：正常思考不会被当成掉线
+export const AI_IDLE_MS = 120_000;
 // AI 玩家自报的模型名：服务器不核实，只管长度和控制字符
 export const MAX_MODEL_NAME_LENGTH = 24;
 export const isValidModelName = (name: string): boolean => name.trim().length > 0 && name.trim().length <= MAX_MODEL_NAME_LENGTH && !/[\u0000-\u001f\u007f]/.test(name);

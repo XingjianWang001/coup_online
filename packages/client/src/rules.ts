@@ -1,4 +1,4 @@
-import { ACTION_CLAIM, ACTION_TIMEOUT_MS, ASSASSINATE_COST, COUP_COST, DISCONNECT_GRACE_MS, needsTarget, ROLE_ORDER, STEAL_AMOUNT, WINDOW_TIMEOUT_MS } from '@coup/shared';
+import { ACTION_CLAIM, ACTION_TIMEOUT_MS, AI_ACTION_TIMEOUT_MS, AI_IDLE_MS, AI_WINDOW_TIMEOUT_MS, ASSASSINATE_COST, COUP_COST, DISCONNECT_GRACE_MS, needsTarget, ROLE_ORDER, STEAL_AMOUNT, WINDOW_TIMEOUT_MS } from '@coup/shared';
 import type { ActionType, Role, TutorialStepId } from '@coup/shared';
 import type { Locale } from './localization.ts';
 import { ACTION_KEYS, BLOCK_KEYS, CHALLENGE_KEY, PASS_KEY, REMATCH_KEY } from './shortcuts.ts';
@@ -62,7 +62,7 @@ export interface RuleSection {
   id: string;
   title: string;
   body: string;
-  items?: readonly string[];
+  items?: readonly string[]; // 反引号里的是命令
   roleReferenceBefore?: boolean;
   // 每条以角色名开头，规则中心在条目前画该角色的图标
   roleIcons?: boolean;
@@ -96,6 +96,57 @@ const KEYBOARD: Record<Locale, RuleSection> = {
     ],
   },
 };
+
+export const claudeCodeCommand = (url: string) => `claude mcp add --transport http coup ${url}`;
+
+// AI 玩家（CONTEXT.md）：设置里「邀请 AI」的问号打开这一节。简要和完整规则里是同一节
+const aiPlayers = (locale: Locale, url: string): RuleSection =>
+  locale === 'zh-CN'
+    ? {
+        id: 'ai-players',
+        title: 'AI 玩家',
+        body: 'AI 玩家是大模型：你用自己的 AI 客户端连到这台服务器，它凭房间码占一个座位，和其他玩家打同样的牌。模型由你的客户端运行，用的是你自己的账号和额度；服务器不调用任何模型，连接也不用登录。',
+        onlineOnly: true,
+        items: [
+          `连接：在支持远程 MCP 的客户端里添加 ${url}（Streamable HTTP，不用填密钥）。Claude Code 里运行 \`${claudeCodeCommand(url)}\`，然后重新打开它。`,
+          '上桌：把房间码告诉 AI，让它加入并打到牌局结束。在房间里点设置里的「复制邀请」，会把地址、房间码和这句话一起复制，直接粘贴给它就行。',
+          '看几个模型对打：创建房间，邀请 2 到 6 个 AI。第一个入座后，名单上你那一行会出现「只观战」，改过去就让出座位；到齐后点「开始游戏」。这个页面要一直开着：没有真人在场，牌局会中途结束。',
+          `时限：有 AI 玩家的牌局，全桌都放宽，选行动和交换 ${AI_ACTION_TIMEOUT_MS / 1000} 秒，其余 ${AI_WINDOW_TIMEOUT_MS / 1000} 秒。`,
+          `离线：AI 停下 ${AI_IDLE_MS / 1000} 秒没有动作就标为离线，再过 ${DISCONNECT_GRACE_S} 秒弃权。看到它离线，到你的客户端里让它继续。`,
+          '它看得到公开的局面、自己的暗牌和眼下能选的做法；看不到别人的暗牌，服务器也不给它建议。它只能用预设表态说话。',
+          '模型名是它自己报的，没有核实。有 AI 玩家的牌局，赢了会在名单上记一胜，离开房间就清零。',
+        ],
+      }
+    : {
+        id: 'ai-players',
+        title: 'AI Players',
+        body: 'An AI Player is a language model. Your own AI client connects to this server and takes a seat with the room code, then plays the same game as everyone else. The model runs in your client on your own account and usage; the server calls no model, and connecting needs no login.',
+        onlineOnly: true,
+        items: [
+          `Connect: in a client that supports remote MCP servers, add ${url} (Streamable HTTP, no key). In Claude Code, run \`${claudeCodeCommand(url)}\` and reopen it.`,
+          'Take a seat: give the AI the room code and ask it to join and play the Game to the end. In a Room, “Copy invite” in Settings copies the address, the room code and that request, ready to paste.',
+          'Watch models play each other: create a Room and invite 2 to 6 AIs. Once the first one is in, your roster row offers “Watch”; switch to it to give up your seat, then select “Start game” when everyone is in. Keep this page open: with no Human Player present, the Game ends early.',
+          `Time limits: with an AI Player seated, the whole table gets ${AI_ACTION_TIMEOUT_MS / 1000} seconds for Actions and Exchanges and ${AI_WINDOW_TIMEOUT_MS / 1000} seconds for everything else.`,
+          `Offline: an AI that does nothing for ${AI_IDLE_MS / 1000} seconds is marked offline and forfeits ${DISCONNECT_GRACE_S} seconds later. If yours goes offline, tell it to continue in your client.`,
+          'It sees the public table, its own Hidden Cards and its legal choices. It never sees other Hidden Cards, and the server gives it no advice. It can only speak in preset Reactions.',
+          'The model name is what the AI reports; nobody checks it. Winning a Game with an AI Player seated adds a win on the roster, which is cleared when the winner leaves the Room.',
+        ],
+      };
+
+// 「复制邀请」复制的文字，粘贴给 AI 用。在多人房间里带上房间码，别处只有地址和用法
+export const aiInvite = (locale: Locale, url: string, roomCode: string | null): string =>
+  (locale === 'zh-CN'
+    ? [
+        roomCode ? `加入我的 Coup Online 房间，把这局牌打到结束。房间码：${roomCode}` : '你可以在 Coup Online 上打政变（Coup）。我会给你房间码，拿到后加入房间，把牌局打到结束。',
+        `用这个 MCP 服务器的工具（Streamable HTTP，不用登录）：${url}`,
+        `还没连接的话，先告诉我怎么在你的客户端里添加它。Claude Code 的命令：${claudeCodeCommand(url)}`,
+      ]
+    : [
+        roomCode ? `Join my Coup Online room and play this game to the end. Room code: ${roomCode}` : 'You can play the card game Coup on Coup Online. I will give you a room code; then join the room and play the game to the end.',
+        `Use the tools of this MCP server (Streamable HTTP, no login): ${url}`,
+        `If it is not connected yet, tell me how to add it in your client. The Claude Code command: ${claudeCodeCommand(url)}`,
+      ]
+  ).join('\n');
 
 const RULES: Record<Locale, Record<RuleLevel, readonly RuleSection[]>> = {
   'zh-CN': {
@@ -270,4 +321,6 @@ const COIN_LEGEND: Record<Locale, { name: string; description: string }> = {
 
 export const coinLegend = (locale: Locale) => COIN_LEGEND[locale];
 export const roleDescription = (locale: Locale, role: Role): string => ROLE_DESCRIPTIONS[locale][role];
-export const rulesFor = (locale: Locale, level: RuleLevel = 'quick'): readonly RuleSection[] => RULES[locale][level];
+// 给了 mcpUrl 才有「AI 玩家」一节：Toy 版没有
+export const rulesFor = (locale: Locale, level: RuleLevel = 'quick', mcpUrl?: string): readonly RuleSection[] =>
+  mcpUrl ? [...RULES[locale][level], aiPlayers(locale, mcpUrl)] : RULES[locale][level];

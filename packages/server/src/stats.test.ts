@@ -47,6 +47,7 @@ it('最近 90 天：每日开局、打完、独立访客，漏斗（另记开教
     humans: { 1: 2, 2: 1 },
     computers: { 0: 1, 1: 1, 2: 1 },
     winRate: { finished: 2, human: 1, computer: 1, ai: 0 },
+    models: [],
     regions: [['深圳市', 2], ['杭州市', 1]],
   });
 });
@@ -56,4 +57,11 @@ it('牌局摘要切到「全部」时算上 90 天以前的牌局，访问不变
   expect(all.daily.at(-1)).toEqual({ day: '2026-08-01', started: 1, finished: 1, visitors: 0 });
   expect(all.winRate).toEqual({ finished: 3, human: 2, computer: 1, ai: 0 });
   expect(all.funnel.home).toBe(2);
+});
+
+it('AI 玩家：按自报的模型名数打完的局里坐过几个座位、赢过几局', () => {
+  const ai = (ais: string[], winnerModel?: string) => ({ ...game('2026-11-24T02:00:00.000Z', 0, [], null), ais, ...(winnerModel && { winner: 'ai' as const, winnerModel }) });
+  const { winRate, models } = summarizeStats([ai(['a', 'b'], 'b'), ai(['a', 'a', 'b'], 'a'), ai(['a', 'b'], 'b'), ai(['c'])], [], null);
+  expect(winRate).toEqual({ finished: 3, human: 0, computer: 0, ai: 3 });
+  expect(models).toEqual([{ name: 'b', seats: 3, wins: 2 }, { name: 'a', seats: 4, wins: 1 }]);
 });

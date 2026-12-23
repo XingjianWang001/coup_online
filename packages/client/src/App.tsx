@@ -698,6 +698,8 @@ export function App() {
           shortcuts={hasKeyboard() ? shortcuts : undefined}
           onShortcutsChange={changeShortcuts}
           onShowShortcuts={() => { setRulesSection('keyboard'); setShowRules(true); }}
+          roomCode={joined && !solo ? joined : null}
+          onShowAiPlayers={() => { setRulesSection('ai-players'); setShowRules(true); }}
           notice={musicNoticeRegion}
           clock={clocks.panel ? clock : null}
           onClose={closeSettings}
@@ -706,6 +708,7 @@ export function App() {
 
       {showCredits && <CreditsPanel locale={locale} onClose={closeCredits} />}
 
+      {/* 单人模式只有牌局可离开，说「离开牌局」（CONTEXT.md「离开房间」） */}
       {confirmLeave && (
         <Confirmation
           locale={locale}

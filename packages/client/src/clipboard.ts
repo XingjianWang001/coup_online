@@ -1,19 +1,23 @@
 function execCommandCopy(text: string): boolean {
   const ta = document.createElement('textarea');
+  const focused = document.activeElement as HTMLElement | null;
+  // 在模态对话框里复制时，对话框外面的东西选不中：临时文本框得放进同一个对话框
+  const parent = focused?.closest('dialog') ?? document.body;
   let appended = false;
   try {
     ta.value = text;
     ta.setAttribute('readonly', '');
     ta.style.position = 'fixed';
     ta.style.left = '-9999px';
-    document.body.appendChild(ta);
+    parent.appendChild(ta);
     appended = true;
     ta.select();
     return document.execCommand('copy');
   } catch {
     return false;
   } finally {
-    if (appended) document.body.removeChild(ta);
+    if (appended) parent.removeChild(ta);
+    focused?.focus();
   }
 }
 

@@ -70,7 +70,7 @@
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const ROLE = { duke: '公爵', assassin: '刺客', captain: '队长', ambassador: '大使', contessa: '女伯爵' };
 const PHASE = { lobby: '大厅', choosingAction: '选择行动', awaitingChallenge: '等待质疑', showdown: '对质', awaitingBlock: '等待阻挡', choosingLoss: '失去影响力', choosingExchange: '交换选牌', gameOver: '已结束' };
-const TIER = { busy: '有真人在打', waiting: '真人在大厅或赛后', idle: '没有真人在打' };
+const TIER = { busy: '有真人或 AI 在打', waiting: '真人在大厅或赛后', idle: '没有真人或 AI 在打' };
 const STRENGTH = { standard: '普通', strong: '强' };
 const SOURCE = { desktopWeb: '电脑 · 网页', desktopToy: '电脑 · Toy', mobileWeb: '手机 · 网页', mobileToy: '手机 · Toy', mobileInApp: '手机 · 微信/QQ 等内置浏览器', unknown: '未记设备（旧记录）' };
 const roles = (cards) => cards?.length ? cards.map((c) => ROLE[c.role] ?? c.role).join('、') : '—';
@@ -79,13 +79,13 @@ const pct = (a, b) => (b ? `${((a / b) * 100).toFixed(1)}%` : '—');
 const open = new Set(); // 轮询重画时保留展开的房间
 function roomHtml(room) {
   const nameOf = (id) => room.players.find((p) => p.id === id)?.name ?? id;
-  const roster = room.players.map((p) => `${esc(p.name)}${p.isComputer ? '（电脑）' : p.present ? '' : '（离线）'}`).join('、');
+  const roster = room.players.map((p) => `${esc(p.name)}${p.isComputer ? '（电脑）' : `${p.model ? '（AI）' : ''}${p.present ? '' : '（离线）'}`}`).join('、');
   const seats = new Map((room.game?.players ?? []).map((p) => [p.id, p]));
   const rows = room.players.map((p) => {
     const s = seats.get(p.id);
     const t = p.temperament;
     return `<tr><td>${esc(p.name)}${p.id === room.hostId ? '（房主）' : ''}</td>
-      <td>${p.isComputer ? `电脑 · ${STRENGTH[p.strength] ?? esc(p.strength)}` : p.bilibili ? '真人 · B站' : '真人'}</td>
+      <td>${p.isComputer ? `电脑 · ${STRENGTH[p.strength] ?? esc(p.strength)}` : p.model ? `AI · ${esc(p.model)}` : p.bilibili ? '真人 · B站' : '真人'}</td>
       <td>${p.isComputer ? '—' : p.connected ? '在线' : p.present ? '断线宽限中' : '离线'}</td>
       <td>${t ? `诈唬 ${t.bluff.toFixed(2)} · 多疑 ${t.suspicion.toFixed(2)} · 进攻 ${t.aggression.toFixed(2)}` : '—'}</td>
       <td class="n">${s ? s.coins : '—'}</td><td>${s ? roles(s.hand) : '—'}</td><td>${s ? roles(s.revealed) : '—'}</td>
@@ -177,12 +177,14 @@ async function loadStats(all) {
         <div><h3>漏斗（访问次数）</h3>${table(['步骤', '次数', ''], steps.map(([l, n]) => barRow(l, n, Math.max(...steps.map((x) => x[1])))))}</div>
         <div><h3>胜率（只算打完的 ${w.finished} 局）</h3>${table(['', '获胜局数', '占打完的局'], [
           `<tr><td>真人</td><td class="n">${w.human}</td><td class="n">${pct(w.human, w.finished)}</td></tr>`,
-          `<tr><td>电脑</td><td class="n">${w.computer}</td><td class="n">${pct(w.computer, w.finished)}</td></tr>`])}</div>
+          `<tr><td>电脑</td><td class="n">${w.computer}</td><td class="n">${pct(w.computer, w.finished)}</td></tr>`,
+          `<tr><td>AI</td><td class="n">${w.ai}</td><td class="n">${pct(w.ai, w.finished)}</td></tr>`])}</div>
         <div><h3>每局真人数</h3>${dist(s.humans, '真人')}</div>
         <div><h3>每局电脑数</h3>${dist(s.computers, '电脑')}</div>
         <div><h3>地区（独立访客，按天计）</h3>${s.regions.length ? table(['地区', '访客', ''], s.regions.map(([r, n]) => barRow(r, n, regionMax))) : '<p class="muted">还没有访问。</p>'}</div>
       </div>
-      <div class="wide"><h3>来源（访问次数）</h3>${sources.length ? table(['来源', '打开首页', '建房', '加入链接', '房间码', '快速加入', '开局', '开教程'], sources.map(([label, c]) => `<tr><td>${label}</td>${keys.map((k) => `<td class="n">${c[k]}</td>`).join('')}</tr>`)) : '<p class="muted">还没有访问。</p>'}</div>`;
+      <div class="wide"><h3>来源（访问次数）</h3>${sources.length ? table(['来源', '打开首页', '建房', '加入链接', '房间码', '快速加入', '开局', '开教程'], sources.map(([label, c]) => `<tr><td>${label}</td>${keys.map((k) => `<td class="n">${c[k]}</td>`).join('')}</tr>`)) : '<p class="muted">还没有访问。</p>'}</div>
+      ${s.models.length ? `<div class="wide"><h3>AI 玩家（打完的局，模型名为自报）</h3>${table(['模型', '座位数', '获胜局数', '胜率'], s.models.map((m) => `<tr><td>${esc(m.name)}</td><td class="n">${m.seats}</td><td class="n">${m.wins}</td><td class="n">${pct(m.wins, m.seats)}</td></tr>`))}</div>` : ''}`;
   } catch (error) {
     el.innerHTML = `<p class="muted">统计读取失败：${esc(error.message)}</p>`;
   }

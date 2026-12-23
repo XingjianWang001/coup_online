@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { actionName, roleDescription, roleName, roleShortName, ROLES, rulesFor, TUTORIAL_RULE_TIPS, type RuleLevel } from './rules.ts';
+import { actionName, aiInvite, roleDescription, roleName, roleShortName, ROLES, rulesFor, TUTORIAL_RULE_TIPS, type RuleLevel } from './rules.ts';
 
 describe('official terminology', () => {
   it('uses the official role names in both locales', () => {
@@ -47,6 +47,18 @@ describe('bilingual rules center', () => {
   it('keeps matching rule identifiers in both locales', () => {
     for (const level of ['quick', 'full'] as const) {
       expect(sectionIds('zh-CN', level)).toEqual(sectionIds('en', level));
+    }
+  });
+
+  it('给了地址才有「AI 玩家」一节，两种语言、两档详细程度都写着地址', () => {
+    const url = 'https://coup.example/mcp';
+    for (const locale of ['zh-CN', 'en'] as const) {
+      for (const level of ['quick', 'full'] as const) {
+        expect(rulesFor(locale, level, url).at(-1)).toMatchObject({ id: 'ai-players', items: expect.arrayContaining([expect.stringContaining(`claude mcp add --transport http coup ${url}`)]) });
+        expect(sectionIds(locale, level)).not.toContain('ai-players');
+      }
+      expect(aiInvite(locale, url, 'ABC123')).toContain('ABC123');
+      expect(aiInvite(locale, url, null)).toContain(url);
     }
   });
 

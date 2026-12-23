@@ -1,12 +1,13 @@
 import { Fragment, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { actionName, coinLegend, roleDescription, roleName, ROLES, rulesFor, type RuleLevel, type RuleSection, type RuleTip } from './rules.ts';
+import { actionName, aiInvite, coinLegend, roleDescription, roleName, ROLES, rulesFor, type RuleLevel, type RuleSection, type RuleTip } from './rules.ts';
 import { useModalDialog } from './dialog.ts';
 import { CARD_STYLES, type CardStyle } from './cardStyle.ts';
 import { MOTION_LEVELS, type MotionLevel } from './motion.ts';
 import { LANGUAGE_OPTIONS, translate, type Locale } from './localization.ts';
 import { CoinIcon, HelpIcon, RoleIcon, SpeakerIcon } from './icons.tsx';
 import { MUSIC_PIECES, PIECE_NAMES, slideVolume, type MusicSettings } from './music.ts';
-import { SERVER, TOY, toySpace } from './edition.ts';
+import { copyToClipboard } from './clipboard.ts';
+import { mcpUrl, SERVER, TOY, toySpace } from './edition.ts';
 import { DecisionTimer, type Clock } from './clock.tsx';
 import type { TutorialLesson } from '@coup/shared';
 
@@ -23,6 +24,9 @@ interface SettingsProps {
   shortcuts?: boolean;
   onShortcutsChange: (on: boolean) => void;
   onShowShortcuts: () => void;
+  // 邀请 AI：眼下多人房间的房间码，不在多人房间里为 null。说明同样在规则中心
+  roomCode: string | null;
+  onShowAiPlayers: () => void;
   // 加载提示：面板是模态浮层，页面里的提示条被它盖住，开着时放进浮层里
   notice?: ReactNode;
   // 决策倒计时：面板盖住了控制区，眼下在等自己作决定时放进标题行（session.ts 的 clockPlaces）
@@ -273,18 +277,37 @@ function SettingsOptions(props: SettingsProps) {
           {/* 问号紧跟名字，开关仍在行尾和别的开关对齐。label 里不许有第二个可交互元素，所以这一行的 label 只包名字，用 htmlFor 连开关 */}
           <div className="settings-row shortcut-option">
             <label htmlFor={shortcutsId}>{translate(props.locale, 'shortcuts')}</label>
-            <button type="button" aria-label={translate(props.locale, 'shortcutsInRules')} title={translate(props.locale, 'shortcutsInRules')} onClick={props.onShowShortcuts}>
+            <button type="button" aria-label={translate(props.locale, 'shortcutsInRules')} title={translate(props.locale, 'shortcutsInRules')} className="settings-help" onClick={props.onShowShortcuts}>
               <HelpIcon />
             </button>
             <input id={shortcutsId} type="checkbox" role="switch" className="settings-switch" checked={props.shortcuts} onChange={(event) => props.onShortcutsChange(event.currentTarget.checked)} />
           </div>
         </div>
       )}
+      {!TOY && <InviteAi {...props} />}
     </>
   );
 }
 
-// 单人模式只有牌局可离开，说「离开牌局」（CONTEXT.md「离开房间」）
+function InviteAi({ locale, roomCode, onShowAiPlayers }: Pick<SettingsProps, 'locale' | 'roomCode' | 'onShowAiPlayers'>) {
+  const [result, setResult] = useState<'copied' | 'copyFailed' | null>(null);
+  const copy = async () => {
+    setResult((await copyToClipboard(aiInvite(locale, mcpUrl(), roomCode))) ? 'copied' : 'copyFailed');
+    setTimeout(() => setResult(null), 2000);
+  };
+  return (
+    <div className="settings-group">
+      <div className="settings-row invite-ai">
+        <span>{translate(locale, 'inviteAi')}</span>
+        <button type="button" className="settings-help" aria-label={translate(locale, 'inviteAiHelp')} title={translate(locale, 'inviteAiHelp')} onClick={onShowAiPlayers}>
+          <HelpIcon />
+        </button>
+        <button type="button" onClick={copy}>{translate(locale, result ?? 'copyInvite')}</button>
+      </div>
+    </div>
+  );
+}
+
 // 做之前先问一句：离开房间，或 AI 玩家还在打时再来一局。焦点先落在「取消」上
 export function Confirmation(props: { locale: Locale; label: string; text: string; action: string; suspended?: boolean; onConfirm: () => void; onClose: () => void }) {
   const cancelButtonRef = useRef<HTMLButtonElement>(null);
@@ -384,7 +407,7 @@ export function RulesPanel({
           ))}
         </div>
         <div className="rules-body">
-          {rulesFor(locale, level).map((section) => (
+          {rulesFor(locale, level, TOY ? undefined : mcpUrl()).map((section) => (
             <Fragment key={section.id}>
               {section.roleReferenceBefore && (
                 <section className="rule-section role-reference" aria-labelledby="rule-roles">
@@ -439,7 +462,7 @@ function RuleSectionBody({ section, locale }: { section: RuleSection; locale: Lo
         <ul className={section.roleIcons ? 'role-items' : undefined}>
           {section.items.map((item) => {
             const role = section.roleIcons ? ROLES.find((r) => item.startsWith(roleName(locale, r))) : undefined;
-            return role ? <li key={item}><span className={`role--${role}`}><RoleIcon role={role} /></span><span>{item}</span></li> : <li key={item}>{item}</li>;
+            return role ? <li key={item}><span className={`role--${role}`}><RoleIcon role={role} /></span><span>{item}</span></li> : <li key={item}>{item.split('`').map((part, i) => (i % 2 ? <code key={i}>{part}</code> : part))}</li>;
           })}
         </ul>
       )}

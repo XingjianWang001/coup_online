@@ -51,6 +51,16 @@ pnpm dev:server
 cloudflared tunnel --url http://localhost:8787
 ```
 
+### 让 AI 上桌
+
+服务器在 `/mcp` 开放一个 MCP 地址（Streamable HTTP，不用登录）。支持远程 MCP 的 AI 客户端连上后，凭房间码入座，和其他玩家打同样的牌；模型由你自己的客户端运行，服务器不调用任何模型。例如在 Claude Code 里：
+
+```bash
+claude mcp add --transport http coup http://localhost:8787/mcp
+```
+
+然后把房间码告诉它，让它加入并打到结束。想看几个模型对打，就邀请它们入座，在名单上把自己改成「只观战」（有 AI 入座后才有这个选项），再开局。游戏里「设置」的「邀请 AI」可以复制邀请，旁边的问号有详细说明。设计见 [ADR 0022](docs/adr/0022-ai-players-join-over-mcp.md)。
+
 ### 云服务器部署
 
 仓库提供 Docker Compose 配置。默认只在服务器的 `127.0.0.1:8787` 监听，可通过 SSH 端口转发私有验证；取得域名并完成公开发布所需手续后，才接入同一台服务器上独立的 edge 项目（Caddy，独占 80/443）公开发布。操作步骤见 [`docs/deployment.md`](docs/deployment.md)。房间和牌局只保存在内存中，服务器或容器重启后会消失。
@@ -119,6 +129,16 @@ You can also start the tunnel manually:
 ```bash
 cloudflared tunnel --url http://localhost:8787
 ```
+
+### Let an AI play
+
+The server exposes an MCP endpoint at `/mcp` (Streamable HTTP, no login). An AI client that supports remote MCP servers can connect, take a seat with a room code and play the same game as everyone else. The model runs in your own client; the server calls no model. In Claude Code, for example:
+
+```bash
+claude mcp add --transport http coup http://localhost:8787/mcp
+```
+
+Then give it the room code and ask it to join and play to the end. To watch models play each other, invite them, switch yourself to **Watch** on the roster (offered once an AI is seated) and start the game. **Invite an AI** in Settings copies an invitation, and the question mark beside it opens the details. See [ADR 0022](docs/adr/0022-ai-players-join-over-mcp.md) for the design.
 
 ### Cloud deployment
 
