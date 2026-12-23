@@ -190,13 +190,14 @@ export default async function motionTransitionsScenario(ui) {
       else {
         clearInterval(feed);
         const steps = xs.slice(1).map((p, i) => Math.hypot(p[0] - xs[i][0], p[1] - xs[i][1]));
-        done({ max: +Math.max(...steps).toFixed(4), moved: +Math.max(...xs.map((p) => Math.hypot(p[0] - xs[0][0], p[1] - xs[0][1]))).toFixed(4), transform: card.style.transform || 'none' });
+        // 量渲染出来的倾斜，不读代码自己写的行内值：动画结束后留着的 fill 会盖过行内样式，写了也看不到
+        done({ max: +Math.max(...steps).toFixed(4), moved: +Math.max(...xs.map((p) => Math.hypot(p[0] - xs[0][0], p[1] - xs[0][1]))).toFixed(4), transform: getComputedStyle(card).transform });
       }
     };
     setTimeout(() => requestAnimationFrame(read), 300);
   })`);
   await ui.shot('entry-card');
   console.log(`入口大牌：光点每帧最大跳动 ${tilt.max}（牌宽的比例），总共移动 ${tilt.moved}；牌的倾斜 ${tilt.transform}`);
-  if (plays) assert(tilt.moved > 0.02 && tilt.max < 0.02 && /rotateX/.test(tilt.transform), '倾斜时光应平滑地追着读数走、大牌应微倾');
+  if (plays) assert(tilt.moved > 0.02 && tilt.max < 0.02 && /^matrix3d/.test(tilt.transform), '倾斜时光应平滑地追着读数走、大牌应微倾');
   if (!BEFORE && LEVEL === 'off') assert(tilt.moved === 0 && tilt.transform === 'none', '关闭档不读倾斜');
 }

@@ -99,7 +99,7 @@ Git 和 Docker 构建均忽略这个目录。一键私有部署通过 SSH 单独
 
 使用一键部署时，在 `.deploy-private.local.json` 中加入 `"Domain": "实际域名"`（例如 `"coup.davidxjwang.com"`），再运行部署命令。同一个应用可以用多个域名访问，域名之间用逗号分隔，例如 `"coup.davidxjwang.com,coup.surwhy.com"`；这些域名共用同一批房间。脚本每次发布都会在新版本目录写入 `TRUST_PROXY=1`，叠加 `compose.edge.yaml` 启动应用，使应用加入 edge 的 `edge-coup` 网络（别名 `coup-app`），最后从本机逐个检查 `https://域名/healthz`。任一域名失败时，脚本报错并指出该域名；全部成功后直接退出，不再开 SSH 隧道。如果服务器上还没有 `edge-coup` 网络，脚本会在替换容器之前停下，并提示先部署 edge。
 
-新增域名时，依次完成以下步骤：配置 A 记录，在 edge 仓库的 `sites/coup.caddy` 中加入该域名并发布 edge，把域名加入这里的 `Domain`，最后部署 coup。删去 `Domain` 后再次部署，应用会退出 `edge-coup` 网络，恢复私有部署行为：edge 上 coup 的域名返回 502，同一台服务器上的其他站点不受影响。`.\deploy.cmd -AccessOnly` 仍可打开 SSH 隧道排查问题。首页底部的 ICP 与公安备案号按访问域名取自 `packages/client/src/App.tsx` 的 `FILINGS`；未登记的域名（含 localhost 和 SSH 隧道）不显示页脚。新增或更换域名、更换备案主体时，需要同步修改 `FILINGS`，并且要先合入 `dev` 再部署。
+新增域名时，依次完成以下步骤：配置 A 记录，在 edge 仓库的 `sites/coup.caddy` 中加入该域名并发布 edge，把域名加入这里的 `Domain`，最后部署 coup。删去 `Domain` 后再次部署，应用会退出 `edge-coup` 网络，恢复私有部署行为：edge 上 coup 的域名返回 502，同一台服务器上的其他站点不受影响。`.\deploy.cmd -AccessOnly` 仍可打开 SSH 隧道排查问题。
 
 `-Revision` 只能回到拆分之后的提交，因为拆分之前的版本没有 `compose.edge.yaml`。如果要回到拆分之前，必须使用那个提交自带的部署脚本，步骤见 edge 仓库的回滚 Runbook。
 
