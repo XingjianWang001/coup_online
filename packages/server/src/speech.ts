@@ -456,7 +456,7 @@ const BACKING: readonly Line[] = ['honest', 'dare', 'claim'];
 const AFTER_RESULT: readonly Row<Result>[] = [
   { when: (s) => s.challenge === 'lost' && !s.out, say: { respect: FIRST, silence: QUIET } },
   { when: (s) => s.challenge === 'lost' && s.out, say: { respect: FIRST } },
-  { when: (s) => s.challenge === 'won', say: { doubt: FIRST, silence: QUIET } },
+  { when: (s) => s.challenge === 'won', say: { gotcha: FIRST, silence: QUIET } },
   { when: (s) => s.claim === 'proven' && s.backed, say: { honest: FIRST, dare: SECOND } },
   { when: (s) => s.claim === 'proven' && !s.backed, say: { honest: FIRST, silence: QUIET } },
   { when: (s) => s.claim === 'caught' && s.backed, say: { respect: FIRST }, exclude: BACKING },

@@ -7,7 +7,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { toNodeHandler } from '@modelcontextprotocol/node';
 import { createMcpHandler, McpServer, type CallToolResult } from '@modelcontextprotocol/server';
 import {
-  ACTION_CLAIM, AI_IDLE_MS, AI_WINDOW_TIMEOUT_MS, ASSASSINATE_COST, awaitingMe, BLOCK_ROLES, COUP_COST, FORCED_COUP_COINS, MAX_MODEL_NAME_LENGTH, MAX_NICKNAME_CHARACTERS, needsTarget, parseReaction, PHRASES, ROLE_ORDER,
+  ACTION_CLAIM, AI_IDLE_MS, AI_WINDOW_TIMEOUT_MS, ASSASSINATE_COST, awaitingMe, BLOCK_ROLES, CALLOUTS, COUP_COST, FORCED_COUP_COINS, MAX_MODEL_NAME_LENGTH, MAX_NICKNAME_CHARACTERS, needsTarget, parseReaction, PHRASES, ROLE_ORDER,
   type ActionType, type Card, type PublicState, type Role,
 } from '@coup/shared';
 import * as z from 'zod';
@@ -36,12 +36,13 @@ const moveSchema = z.object({
 });
 type Move = z.infer<typeof moveSchema>;
 const reactionSchema = z.object({
-  kind: z.enum(['phrase', 'announcement', 'verbalClaim']),
+  kind: z.enum(['phrase', 'announcement', 'verbalClaim', 'callout']),
   phrase: z.enum(PHRASES).optional().describe('For kind "phrase"'),
   action: z.enum(ACTIONS).optional().describe('For kind "announcement": the action you say you will take'),
-  target: z.string().optional().describe('For an announcement of coup, assassinate or steal: a player id such as "P2"'),
+  target: z.string().optional().describe('For a callout, or an announcement of coup, assassinate or steal: a player id such as "P2"'),
   has: z.boolean().optional().describe('For kind "verbalClaim": whether you say you have the role'),
   role: z.enum(ROLES).optional().describe('For kind "verbalClaim"'),
+  callout: z.enum(CALLOUTS).optional().describe('For kind "callout": "stop" says "let\'s stop <target> first", "bluff" says "<target> is bluffing"'),
 });
 
 // 说给 AI 听的错误，原样作为工具结果返回
@@ -222,7 +223,7 @@ export class AiSeats {
       const state = room.getPublicState();
       const targetId = target === undefined ? undefined : state?.players.find((p) => seatOf(state, p.id) === target)?.id;
       const reaction = target !== undefined && !targetId ? null : parseReaction({ ...rest, targetId });
-      if (!reaction) throw new ToolError('Incomplete reaction: a phrase needs "phrase", an announcement needs "action" (and "target" if the action has one), a verbalClaim needs "has" and "role".');
+      if (!reaction) throw new ToolError('Incomplete reaction: a phrase needs "phrase", an announcement needs "action" (and "target" if the action has one), a verbalClaim needs "has" and "role", a callout needs "callout" and "target".');
       const shown = room.react(playerId, socketId, reaction);
       return { status: shown ? ('shown' as const) : ('dropped' as const), next: shown ? NEXT.shown : 'Not shown: too soon after your last one, you have no seat, or only phrases are allowed now.' };
     });

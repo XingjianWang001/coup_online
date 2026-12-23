@@ -1044,7 +1044,7 @@ export class Room {
   }
 
   // 真人表态：校验后经 onReaction 发给整个房间（含发送者），也返回 { playerId, reaction }；不进牌局状态。
-  // 形状和预设内容已由 parseClientIntent 检查；行动预告的目标不对报错；客户端点下去时还合法、到服务器时已过时的（目标刚被淘汰、自己刚被淘汰、牌局刚结束）静默丢弃，
+  // 形状和预设内容已由 parseClientIntent 检查；行动预告和点名的目标不对报错；客户端点下去时还合法、到服务器时已过时的（目标刚被淘汰、自己刚被淘汰、牌局刚结束）静默丢弃，
   // 不给一条不改变牌局的表态弹错误
   react(playerId: string, socketId: string, reaction: Reaction): { playerId: string; reaction: Reaction } | null {
     this.requireCurrentConnection(playerId, socketId);
@@ -1060,13 +1060,13 @@ export class Room {
     if (!g) throw new ClientError({ code: 'gameNotStarted' });
     // 观战的人没有座位，表态没处显示，静默丢弃
     if (this.isSpectator(playerId)) return null;
-    if (reaction.kind === 'announcement') {
+    if (reaction.kind === 'announcement' || reaction.kind === 'callout') {
       const target = g.players.find((p) => p.id === reaction.targetId);
-      const shapeOk = needsTarget(reaction.action) ? !!target && target.id !== playerId : reaction.targetId === undefined;
+      const shapeOk = reaction.kind === 'callout' || needsTarget(reaction.action) ? !!target && target.id !== playerId : reaction.targetId === undefined;
       if (!shapeOk) throw new ClientError({ code: 'illegalIntent' });
       if (target && !target.alive) return null;
     }
-    // 被淘汰的人和结束的牌局没有下一步行动可预告、也没有角色可声称
+    // 被淘汰的人和结束的牌局没有下一步行动可预告、没有角色可声称，也不再给牌局出主意
     const phrasesOnly = g.phase === 'gameOver' || !g.players.find((p) => p.id === playerId)?.alive;
     if (phrasesOnly && reaction.kind !== 'phrase') return null;
     // 比冷却还密的直接丢弃，挡住刷屏；不回错误，与对质悬停一致

@@ -1,4 +1,4 @@
-import { awaitingMe, type ActionType, type GameEvent, type Phrase, type PublicState, type Reaction, type Role, type TutorialStepId } from '@coup/shared';
+import { awaitingMe, type ActionType, type Callout, type GameEvent, type Phrase, type PublicState, type Reaction, type Role, type TutorialStepId } from '@coup/shared';
 import { lessonText, translate, translateParts, type Locale, type MessageKey } from './localization.ts';
 import { ACTIONS, actionName, roleName } from './rules.ts';
 
@@ -209,8 +209,9 @@ export function groupLog(entries: LogEntry[], state: PublicState, locale: Locale
 
 const PHRASE_MESSAGES: Record<Phrase, MessageKey> = {
   doubt: 'phraseDoubt', sure: 'phraseSure', dare: 'phraseDare', honest: 'phraseHonest',
-  mercy: 'phraseMercy', close: 'phraseClose', respect: 'phraseRespect',
+  mercy: 'phraseMercy', close: 'phraseClose', respect: 'phraseRespect', gotcha: 'phraseGotcha',
 };
+const CALLOUT_MESSAGES: Record<Callout, MessageKey> = { stop: 'calloutStop', bluff: 'calloutBluff' };
 const ANNOUNCEMENT_MESSAGES: Record<ActionType, MessageKey> = {
   income: 'announcementTake', foreignAid: 'announcementTake', tax: 'announcementPlain', exchange: 'announcementPlain',
   coup: 'announcementTargeted', assassinate: 'announcementTargeted', steal: 'announcementSteal',
@@ -230,5 +231,7 @@ export function describeReaction(locale: Locale, reaction: Reaction, nameOf: (id
         action: { text: actionName(locale, reaction.action), role: ACTIONS.find((a) => a.type === reaction.action)?.claim },
         target: { text: reaction.targetId ? nameOf(reaction.targetId) : '', target: true },
       });
+    case 'callout':
+      return translateParts<Segment>(locale, CALLOUT_MESSAGES[reaction.callout], { target: { text: nameOf(reaction.targetId), target: true } });
   }
 }

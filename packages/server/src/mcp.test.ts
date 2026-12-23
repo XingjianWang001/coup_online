@@ -167,7 +167,12 @@ describe('AI 玩家的牌局', () => {
     await vi.advanceTimersByTimeAsync(WAIT_MS);
     // 自己说的不重复告诉自己
     expect(await latest).toMatchObject({ status: 'waiting', events: [{ type: 'reaction', player: 'P1', kind: 'announcement', action: 'steal', target: 'P2' }] });
+    await seats.react(a, { kind: 'callout', callout: 'bluff', target: 'P2' });
+    const told = seats.wait(b);
+    await vi.advanceTimersByTimeAsync(WAIT_MS);
+    expect(await told).toMatchObject({ events: [{ type: 'reaction', player: 'P1', kind: 'callout', callout: 'bluff', target: 'P2' }] });
     await expect(seats.react(b, { kind: 'verbalClaim', role: 'duke' })).rejects.toThrow('Incomplete reaction');
+    await expect(seats.react(b, { kind: 'callout', callout: 'stop' })).rejects.toThrow('Incomplete reaction');
   });
 
   it('列出的选择引擎都收：随机选着打完一批牌局，胜者记房间胜场和摘要，再来一局后接着打', async () => {

@@ -1964,7 +1964,7 @@ button.reaction-toggle {
 
 .reaction-tabs {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 2px;
   padding: 3px;
   background: var(--canvas);
@@ -2013,20 +2013,18 @@ button.reaction-toggle {
 
 .reaction-grid > p {
   grid-column: 1 / -1;
-  flex-basis: 100%;
   margin: 0;
   color: var(--text-2);
   font-size: 14px;
 }
 
-/* 短语共 7 句，等宽网格的末行总会剩空格：改成可伸展的折行，每行都撑到右边缘（桌面 4+3，手机 2+2+2+1） */
+/* 短语共 8 句：桌面 4×2，手机 2×4（下面的窄屏规则），每行都排满 */
 .reaction-grid--phrase {
-  display: flex;
-  flex-wrap: wrap;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
-.reaction-grid--phrase > button {
-  flex: 1 1 22%;
+.reaction-grid--callout {
+  grid-template-columns: repeat(auto-fit, minmax(124px, 1fr));
 }
 
 .reaction-name {
@@ -4009,9 +4007,6 @@ button.stage-slot[aria-disabled='true'] { cursor: default; }
   .reaction-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .reaction-grid--phrase > button {
-    flex-basis: 40%;
-  }
   .reaction-grid--verbalClaim {
     grid-template-columns: 1fr;
   }
@@ -4020,6 +4015,10 @@ button.stage-slot[aria-disabled='true'] { cursor: default; }
   }
   .reaction-verbal-label {
     grid-column: 1 / -1;
+  }
+  /* 四个标签按文字长短分宽度，英文的 Verbal claim 不折行 */
+  .reaction-tabs {
+    grid-template-columns: repeat(4, auto);
   }
   .reaction-tabs button {
     padding-inline: 4px;

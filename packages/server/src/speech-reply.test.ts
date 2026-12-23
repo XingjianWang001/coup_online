@@ -70,7 +70,7 @@ type Table = ReturnType<typeof table>;
 const phrase = (p: Phrase): Reaction => ({ kind: 'phrase', phrase: p });
 const has = (role: Role, yes = true): Reaction => ({ kind: 'verbalClaim', has: yes, role });
 // 候选写成可读的标签：短语用它的键，「我有 X」写作 claim:X，沉默是 silence
-const label = (r: Reaction | null) => (r === null ? 'silence' : r.kind === 'phrase' ? r.phrase : r.kind === 'verbalClaim' ? `claim:${r.role}` : r.action);
+const label = (r: Reaction | null) => (r === null ? 'silence' : r.kind === 'phrase' ? r.phrase : r.kind === 'verbalClaim' ? `claim:${r.role}` : r.kind === 'callout' ? r.callout : r.action);
 const labels = (options: Options) => options.map(([r]) => label(r)).sort();
 const speakShare = (options: Options) => 1 - options.find(([r]) => r === null)![1] / options.reduce((sum, [, w]) => sum + w, 0);
 

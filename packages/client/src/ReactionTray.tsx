@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type TransitionEvent as ReactTransitionEvent } from 'react';
-import { PHRASES, REACTION_MIN_INTERVAL_MS, type ActionType, type PublicState, type Reaction } from '@coup/shared';
+import { CALLOUTS, PHRASES, REACTION_MIN_INTERVAL_MS, type ActionType, type Callout, type PublicState, type Reaction } from '@coup/shared';
 import { actionName, ACTIONS, roleName, ROLES } from './rules.ts';
 import { describeReaction, segmentsText } from './narration.ts';
 import { useSmoothHeight } from './motion.ts';
@@ -8,7 +8,9 @@ import { translate, type Locale, type MessageKey } from './localization.ts';
 // 比服务器的限流多留 0.5 秒给网络抖动，正常冷却后的表态不会被服务器误丢
 const REACTION_COOLDOWN_MS = REACTION_MIN_INTERVAL_MS + 500;
 
-// 表态面板：记录上方，收起时只有一行。三类表态在同一块按钮区里切换；需要目标的行动预告沿用控制区「选目标」的做法。
+const TABS = ['phrase', 'announcement', 'verbalClaim', 'callout'] as const;
+
+// 表态面板：记录上方，收起时只有一行。四类表态在同一块按钮区里切换；点名和需要目标的行动预告沿用控制区「选目标」的做法。
 // 发出后收起并冷却 REACTION_COOLDOWN_MS；自己的铭牌等服务器转发回来才亮，与别人看到的一致
 export function ReactionTray(props: {
   state: PublicState;
@@ -20,22 +22,22 @@ export function ReactionTray(props: {
 }) {
   type Tab = Reaction['kind'];
   const TAB_LABELS: Record<Tab, MessageKey> = {
-    phrase: 'reactionTabPhrase', announcement: 'reactionTabAnnouncement', verbalClaim: 'reactionTabVerbalClaim',
+    phrase: 'reactionTabPhrase', announcement: 'reactionTabAnnouncement', verbalClaim: 'reactionTabVerbalClaim', callout: 'reactionTabCallout',
   };
   const { state, locale } = props;
   const ended = state.phase === 'gameOver';
-  // 牌局结束或自己已出局：没有下一步可预告、也没有角色可声称，只剩短语
+  // 牌局结束或自己已出局：不再参与牌局，只剩短语
   const phrasesOnly = ended || !state.players.find((p) => p.id === props.me)?.alive;
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<Tab>('phrase');
-  const [pickingTargetFor, setPickingTargetFor] = useState<ActionType | null>(null);
+  const [pickingTargetFor, setPickingTargetFor] = useState<{ kind: 'announcement'; action: ActionType } | { kind: 'callout'; callout: Callout } | null>(null);
   const [coolingDown, setCoolingDown] = useState(false);
   const toggleRef = useRef<HTMLButtonElement>(null);
   const trayRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
   const activeTab: Tab = phrasesOnly ? 'phrase' : tab;
   // 选目标途中牌局结束或自己被淘汰：标签退回短语，选目标随之作废
-  const targeting = activeTab === 'announcement' ? pickingTargetFor : null;
+  const targeting = phrasesOnly ? null : pickingTargetFor;
   const targets = state.players.filter((p) => p.alive && p.id !== props.me);
   useSmoothHeight(gridRef, [activeTab, targeting, phrasesOnly, open, locale], { enabled: open, fade: true });
 
@@ -61,7 +63,7 @@ export function ReactionTray(props: {
     setPickingTargetFor(null);
   };
   const onTabKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
-    const enabled: Tab[] = phrasesOnly ? ['phrase'] : ['phrase', 'announcement', 'verbalClaim'];
+    const enabled: readonly Tab[] = phrasesOnly ? ['phrase'] : TABS;
     const i = enabled.indexOf(activeTab);
     const next = ({
       ArrowRight: enabled[(i + 1) % enabled.length],
@@ -82,6 +84,21 @@ export function ReactionTray(props: {
   };
 
   const buttons = () => {
+    if (targeting) {
+      return (
+        <>
+          <p id="reaction-target-heading">
+            {targeting.kind === 'announcement' ? translate(locale, 'reactionPickTarget', { action: actionName(locale, targeting.action) }) : translate(locale, 'reactionPickPlayer')}
+          </p>
+          {targets.map((t, i) => (
+            <button key={t.id} autoFocus={i === 0} disabled={coolingDown} onClick={() => send({ ...targeting, targetId: t.id })}>
+              <span className="reaction-name">{t.name}</span>
+            </button>
+          ))}
+          <button className="ghost" onClick={() => setPickingTargetFor(null)}>{translate(locale, 'cancel')}</button>
+        </>
+      );
+    }
     if (activeTab === 'phrase') {
       return PHRASES.map((phrase) => (
         <button key={phrase} disabled={coolingDown} onClick={() => send({ kind: 'phrase', phrase })}>
@@ -89,25 +106,19 @@ export function ReactionTray(props: {
         </button>
       ));
     }
+    if (activeTab === 'callout') {
+      return CALLOUTS.map((callout) => (
+        <button key={callout} disabled={coolingDown} onClick={() => setPickingTargetFor({ kind: 'callout', callout })}>
+          {segmentsText(describeReaction(locale, { kind: 'callout', callout, targetId: '' }, () => '…'))}
+        </button>
+      ));
+    }
     if (activeTab === 'announcement') {
-      if (targeting) {
-        return (
-          <>
-            <p id="reaction-target-heading">{translate(locale, 'reactionPickTarget', { action: actionName(locale, targeting) })}</p>
-            {targets.map((t, i) => (
-              <button key={t.id} autoFocus={i === 0} disabled={coolingDown} onClick={() => send({ kind: 'announcement', action: targeting, targetId: t.id })}>
-                <span className="reaction-name">{t.name}</span>
-              </button>
-            ))}
-            <button className="ghost" onClick={() => setPickingTargetFor(null)}>{translate(locale, 'cancel')}</button>
-          </>
-        );
-      }
       return ACTIONS.map((a) => (
         <button
           key={a.type}
           disabled={coolingDown}
-          onClick={() => (a.needsTarget ? setPickingTargetFor(a.type) : send({ kind: 'announcement', action: a.type }))}
+          onClick={() => (a.needsTarget ? setPickingTargetFor({ kind: 'announcement', action: a.type }) : send({ kind: 'announcement', action: a.type }))}
         >
           {actionName(locale, a.type)}
         </button>
@@ -145,7 +156,7 @@ export function ReactionTray(props: {
         <div className="reaction-collapse-inner">
           <div id="reaction-tray" ref={trayRef} className="reaction-tray">
             <div className="reaction-tabs" role="tablist" aria-label={translate(locale, 'reactionToggle')} onKeyDown={onTabKeyDown}>
-              {(['phrase', 'announcement', 'verbalClaim'] as const).map((t) => (
+              {TABS.map((t) => (
                 <button
                   key={t}
                   type="button"

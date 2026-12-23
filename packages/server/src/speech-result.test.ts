@@ -52,7 +52,7 @@ type Table = ReturnType<typeof table>;
 
 // 候选写成可读的标签：短语用它的键，「我有 X」写作 claim:X，预告写作「行动>目标」，沉默是 silence
 const label = (r: Reaction | null) =>
-  r === null ? 'silence' : r.kind === 'phrase' ? r.phrase : r.kind === 'verbalClaim' ? `claim:${r.role}` : `${r.action}>${r.targetId}`;
+  r === null ? 'silence' : r.kind === 'phrase' ? r.phrase : r.kind === 'verbalClaim' ? `claim:${r.role}` : `${r.kind === 'callout' ? r.callout : r.action}>${r.targetId}`;
 const labels = (options: Options) => options.map(([r]) => label(r)).sort();
 const weight = (options: Options, l: string) => options.find(([r]) => label(r) === l)?.[1];
 const silenceShare = (options: Options) => weight(options, 'silence')! / options.reduce((sum, [, w]) => sum + w, 0);
@@ -84,7 +84,7 @@ describe('表 5：结果公开后', () => {
   it.each<[string, (t: Table) => void, string, string[]]>([
     ['自己质疑失败，还在场：佩服', (t) => taxChallenged(t, 'duke'), 'b', ['respect', 'silence']],
     ['自己质疑失败，因此被淘汰：佩服', (t) => (onLastCard(t, 'b'), taxChallenged(t, 'duke')), 'b', ['respect', 'silence']],
-    ['自己质疑成功：我信你个鬼', (t) => taxChallenged(t, 'assassin'), 'b', ['doubt', 'silence']],
+    ['自己质疑成功：抓到你了', (t) => taxChallenged(t, 'assassin'), 'b', ['gotcha', 'silence']],
     ['自己的声称被证明为真，之前说过来质疑我啊：我是老实人、来质疑我啊', (t) => (t.act('a', 'tax'), t.says('a', DARE), t.challenge('b'), t.reveal('a', 'duke')), 'a', ['dare', 'honest', 'silence']],
     ['自己的声称被证明为真，之前没说话：我是老实人', (t) => taxChallenged(t, 'duke'), 'a', ['honest', 'silence']],
     ['自己被抓到诈唬，之前说过来质疑我啊：只剩佩服', (t) => (t.act('a', 'tax'), t.says('a', DARE), t.challenge('b'), t.reveal('a', 'assassin')), 'a', ['respect', 'silence']],
