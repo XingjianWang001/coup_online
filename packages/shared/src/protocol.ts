@@ -18,6 +18,8 @@ export const COUP_GHOST_MS = 1_400;
 // 被政变的人确认弃牌后，落印（滴漆、盖印、停留）播完才发出意图。服务器给他的选牌时限多留这么久，他看到的倒计时不含这一段：
 // 倒计时归零前点了确认，弃掉的就是他选的那张（client/src/motion.ts 的测试守着落印不超过它，余量留给网络）
 export const COUP_SEAL_MS = 2_000;
+// 一个房间最多几位只观战的人（CONTEXT.md），不占座位
+export const MAX_WATCHERS = 10;
 // 服务器按玩家拦截更密的表态
 export const REACTION_MIN_INTERVAL_MS = 1_500;
 
@@ -58,6 +60,8 @@ export type ClientIntent =
   // 大厅阶段房主改房间的可见度：公开房间（CONTEXT.md）快速加入的人可能被分进来
   | { type: 'setRoomOpen'; open: boolean }
   | { type: 'setComputerStrength'; playerId: string; strength: Strength }
+  // 大厅阶段任何真人给自己改：只观战（CONTEXT.md），不占座位，跨局保持
+  | { type: 'setWatching'; watching: boolean }
   | { type: 'chooseAction'; action: ActionType; targetId?: string }
   | { type: 'challenge' }
   | { type: 'passChallenge' }
@@ -134,6 +138,8 @@ export function parseClientIntent(raw: unknown): ClientIntent | null {
       return isString(r.playerId) ? { type: 'kickPlayer', playerId: r.playerId } : null;
     case 'setRoomOpen':
       return typeof r.open === 'boolean' ? { type: 'setRoomOpen', open: r.open } : null;
+    case 'setWatching':
+      return typeof r.watching === 'boolean' ? { type: 'setWatching', watching: r.watching } : null;
     case 'setComputerStrength':
       return isString(r.playerId) && isStrength(r.strength) ? { type: 'setComputerStrength', playerId: r.playerId, strength: r.strength } : null;
     case 'chooseAction':
@@ -168,6 +174,7 @@ export interface LobbyPlayer {
   isPreviousWinner: boolean;
   isComputer: boolean;
   strength?: Strength; // 只有电脑玩家有
+  watching?: true; // 只观战（CONTEXT.md）：不占座位
 }
 
 const SIMPLE_SERVER_ERROR_CODES = [
@@ -239,6 +246,6 @@ export type ServerMessage =
 
 // fixtures/message-flows.json 的形状：每条流程按步骤记每位玩家（a、b、c）的连接收到的消息。
 // server/src/message-flows.test.ts 按它录制、client/src/session.test.ts 按它重放，流程名或形状一变两边都过不了类型检查
-export type MessageFlows = Record<'duel' | 'turns' | 'trio' | 'seats' | 'bystander' | 'stab' | 'coup' | 'tutorial', { step: string; to: Record<string, ServerMessage[]> }[]>;
+export type MessageFlows = Record<'duel' | 'turns' | 'trio' | 'seats' | 'bystander' | 'stab' | 'coup' | 'watch' | 'tutorial', { step: string; to: Record<string, ServerMessage[]> }[]>;
 
 export type { ActionType, GameEvent, PublicState, PrivateState, Role, Card };

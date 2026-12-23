@@ -20,6 +20,7 @@ export {
   COUP_GHOST_MS,
   COUP_SEAL_MS,
   DISCONNECT_GRACE_MS,
+  MAX_WATCHERS,
   parseClientIntent,
   parseReaction,
   parseServerError,

@@ -71,11 +71,15 @@ _Avoid_: 用「大厅」指代房间本身，或指创建/加入房间之前的�
 拥有开局权的玩家：大厅阶段可「开始游戏」，可改房间的可见度（见公开房间），可把别的真人玩家移出房间（被移出的人回到入口，可以再进来），牌局结束后或真人玩家都已出局时可「再来一局」。房主离开房间时由最早加入的在场玩家继承，牌局进行中亦然。大厅阶段、牌局结束后或真人玩家都已出局时房主离线，开局权立即交给下一位在线玩家，原房主重连后作为普通玩家留下。房间无人时，下一位加入者成为房主。房主只能是真人玩家。
 
 **再来一局 Rematch**
-牌局结束后，或房里的真人玩家都已出局（断线但在宽限期内的仍算存活）、只剩电脑玩家在打时，由房主发起：房间带着在场玩家回到大厅阶段，等待房主再次开局；单人模式没有大厅阶段，按同样的人数和强度直接开下一局。房主离线时，该权利立即交给下一位在线玩家。
+牌局结束后，或座位上的真人玩家都已出局（断线但在宽限期内的仍算存活；只观战的人不在座位上）、只剩电脑玩家在打时，由房主发起：房间带着在场玩家回到大厅阶段，等待房主再次开局；单人模式没有大厅阶段，按同样的人数和强度直接开下一局。房主离线时，该权利立即交给下一位在线玩家。
 
 **观战 Spectate**
-牌局进行中（或已结束、房主还没再来一局时）经加入链接或房间码进房的真人玩家先观战：看得到牌桌、记录和对质，不在这局牌局里，没有座位、手牌和要作的决定，也不能表态；控制区的等待行开头一个眼睛（悬浮看「下一局入座」），后面照常是在等谁、还剩几秒。再来一局回到大厅阶段时和其他人一起留在名单上，下一局入座；座位不够时最后加入的电脑玩家让座，所以真人没坐满就能进来观战。观战的人离开房间或断线过了宽限期直接移除，不算弃权。有人进来观战时，房里其他人看到一条提示条。单人模式和教程的房间不对外，谁也进不来。
+牌局进行中（或已结束、房主还没再来一局时）经加入链接或房间码进房的真人玩家先观战：看得到牌桌、记录和对质，不在这局牌局里，没有座位、手牌和要作的决定，也不能表态；控制区的等待行开头一个眼睛（悬浮看「下一局入座」），后面照常是在等谁、还剩几秒。再来一局回到大厅阶段时和其他人一起留在名单上，下一局入座；座位不够时最后加入的电脑玩家让座，所以真人没坐满就能进来观战。下一局不想入座的，回到大厅阶段后可以改成只观战。观战的人离开房间或断线过了宽限期直接移除，不算弃权。有人进来观战时，房里其他人看到一条提示条。单人模式和教程的房间不对外，谁也进不来。
 _Avoid_: 旁观（另有所指：出局后看完这局，或看一场与自己无关的暗杀）
+
+**只观战 Watch Only**
+真人玩家在大厅阶段给自己选的状态，在名单上自己那一行的「入座 / 只观战」里改，房主也能选。只观战的人留在房间里但不占座位：开局不发牌，整局都在观战，再来一局后仍是只观战，直到自己改回入座。一个房间最多 10 位；不算进 6 个座位，也不算进开局要的至少 2 位玩家，快速加入不会把人分进只有他们的房间。改回入座时和新加入的人一样，满座由最后加入的电脑玩家让座。只看得到公开信息，和别的观战的人一样。
+_Avoid_: 观众、旁观
 
 **上局获胜者 Previous Winner**
 房间里最近一局牌局的获胜者，在大厅阶段以皇冠标出。下一局结束时换成新的获胜者；离开房间即不再是上局获胜者。中途结束的牌局不算一局，没有获胜者，皇冠清空。
@@ -274,7 +278,7 @@ _Avoid_: 开发者名单（「名单」专指 Roster）
 _Avoid_: 邀请码、房间号
 
 **名单 Roster**
-大厅阶段房间里的玩家列表；房主在这里添加、移除电脑玩家，改它们的强度，改房间的可见度，也在这里把别的真人玩家移出房间。
+大厅阶段房间里的玩家列表，标题写已入座的人数；每个人在自己那一行选入座或只观战，房主在这里添加、移除电脑玩家，改它们的强度，改房间的可见度，也在这里把别的真人玩家移出房间。
 
 **牌桌 Table**
 牌局中对手座位围成的区域，叙述落在桌心；自己的座位在牌桌下方。
@@ -365,7 +369,7 @@ _Avoid_: 雨爱模式
 | 房间码 | `.roomcode` | quick-join |
 | 加入链接 | `.invite` | — |
 | 房间二维码 | `.qr-tile`（打开它的按钮在 `.roomcode` 里） | — |
-| 名单 | `.playerlist`（可见度开关和添加电脑的按钮在 `.roster-head`，房主管别人座位的按钮在 `.roster-controls`） | computer、announce、speech、reply、showdown-hesitation、quick-join |
+| 名单 | `.playerlist`（可见度开关和添加电脑的按钮在 `.roster-head`，房主管别人座位的按钮在 `.roster-controls`） | computer、announce、speech、reply、showdown-hesitation、quick-join、watch-only |
 | 发牌展示 | `.showcase`（点 `.showcase-overlay` 关闭） | 默认，以及其余开局的场景；dialog、tutorial、card-light |
 | 牌桌 | `.table` | table、decision-clock |
 | 座位 | `.seat`（`.seat.self`、`.seat.opponent`；获胜者 `.seat.winner`；按玩家找用 `[data-seat="<玩家 ID>"]`） | table、motion、coup、reaction、decision-clock、spectate-rematch、tutorial |
@@ -376,7 +380,7 @@ _Avoid_: 雨爱模式
 | 掉线提示 | `.offline-notice`（进 top layer 的宿主是 `.top-layer`） | offline |
 | 运营者通知 | `.operator-notice`（宿主同样是 `.top-layer`） | operator-notice |
 | 战绩图 | `.poster-panel`（预览 `.poster-frame`，按钮 `.poster-actions`，保存结果 `.poster-status`） | poster |
-| 控制区 | `.controls`（行动与目标按钮在 `.actions`；按钮的快捷键是 `aria-keyshortcuts`，行动气泡里的键帽是 `.action-tip-key`） | block-switch、decision-clock、table、motion、coup、spectate-rematch、tutorial、keyboard、spectate |
+| 控制区 | `.controls`（行动与目标按钮在 `.actions`；按钮的快捷键是 `aria-keyshortcuts`，行动气泡里的键帽是 `.action-tip-key`） | block-switch、decision-clock、table、motion、coup、spectate-rematch、tutorial、keyboard、spectate、watch-only |
 | 讲解 | `.lesson`（文字 `.lesson-text`；控制区里包在 `.lesson-region` 中，舞台开着时收起） | tutorial、tutorial-offline |
 | 决策倒计时 | `[role="timer"]`（规则中心和设置里的在 `.panel-heading`） | decision-clock、table、tutorial、panel-clock |
 | 对质舞台 | `.stage-overlay:has(.stage-spot)` | showdown-hesitation、dialog、tutorial、card-light |

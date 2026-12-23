@@ -850,6 +850,8 @@ export function App() {
           lesson={lesson}
           lessonInStage={lessonInStage(stages)}
           hostId={hostId}
+          // 房主可能在观战，不在牌局里；牌局中才进来的房主也不在 joined 带来的名单里
+          hostName={[...players, ...session.spectators].find((p) => p.id === hostId)?.name ?? '？'}
           me={me}
           players={players}
           open={session.open}
