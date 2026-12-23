@@ -1,4 +1,4 @@
-// ui-check 场景：邀请 AI（#210）。入口的设置里复制的邀请只有地址；多人房间里还带房间码；问号打开规则中心的「AI 玩家」一节。
+// ui-check 场景：邀请 AI（#210）。入口的设置里复制的邀请只有地址；多人房间里还带房间码；问号弹出说明气泡，点别处收起。
 // 用法：pnpm ui-check scripts/ui-check-invite-ai.mjs [截图目录]；中文加 LOCALE=zh-CN，手机宽度加 MOBILE=1 W=393 H=780
 export default async function inviteAiScenario(ui) {
   const assert = (ok, message) => { if (!ok) throw new Error(message); };
@@ -22,7 +22,7 @@ export default async function inviteAiScenario(ui) {
   await ui.waitFor('.entry-stage button');
   await ui.click('^(设置|Settings)$');
   const atEntry = await copyInvite();
-  assert(atEntry.includes(mcp) && !/Room code:|房间码：/.test(atEntry), `入口的邀请只有地址：${atEntry}`);
+  assert(atEntry.includes(`codex mcp add coup --url ${mcp}`) && !/Room code:|房间码：/.test(atEntry), `入口的邀请只有地址：${atEntry}`);
   await close('.settings-panel');
 
   await ui.click('^(多人|Multiplayer)$', '.entry-form');
@@ -37,11 +37,17 @@ export default async function inviteAiScenario(ui) {
   await sleep(300);
   await ui.shot('invite-settings');
 
+  const tip = `document.querySelector('.settings-tip')`;
+  const shown = () => ui.evaluate(`getComputedStyle(${tip}).opacity === '1'`);
+  assert(!(await shown()), '没碰问号时不该有气泡');
   await ui.evaluate(`document.querySelector('.invite-ai .settings-help').click()`);
-  await ui.waitFor('.rules');
-  await sleep(500);
-  assert(await ui.evaluate(`(() => { const body = document.querySelector('.rules-body').getBoundingClientRect(); const h = document.querySelector('#rule-ai-players').getBoundingClientRect(); return h.top >= body.top - 1 && h.bottom <= body.bottom; })()`), '问号应滚到「AI 玩家」一节');
-  assert(await ui.evaluate(`(() => { const b = document.querySelector('.rules-body'); return b.scrollWidth <= b.clientWidth; })()`), '长网址不该撑宽规则中心');
-  await ui.shot('invite-rules');
+  await sleep(400);
+  assert(await shown(), '点问号应弹出说明');
+  assert(await ui.evaluate(`(() => { const body = document.querySelector('.settings-body').getBoundingClientRect(); const r = ${tip}.getBoundingClientRect(); return r.top >= body.top && r.left >= body.left && r.right <= body.right; })()`), '气泡不该被设置面板裁掉');
+  assert(await ui.evaluate(`!document.querySelector('.rules')`), '问号不该打开规则中心');
+  await ui.shot('invite-tip');
+  await ui.evaluate(`document.querySelector('.settings-panel h2').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))`);
+  await sleep(400);
+  assert(!(await shown()), '点别处应收起');
   console.log('✔ 邀请 AI：复制的内容和说明都对');
 }

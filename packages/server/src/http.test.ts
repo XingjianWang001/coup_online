@@ -240,9 +240,14 @@ describe('/mcp', () => {
     };
     expect((await client.listTools()).tools.map((t) => t.name)).toEqual(['join_room', 'wait', 'act', 'react', 'leave_room']);
     expect(await call('join_room', { room_code: 'FFFFFF', name: 'A', model: 'm' })).toEqual({ error: expect.stringContaining('No room has this code') });
-    const { ticket, players } = await call('join_room', { room_code: roomCode.toLowerCase(), name: 'A', model: 'test-model' });
+    const { ticket, players, howToPlay } = await call('join_room', { room_code: roomCode.toLowerCase(), name: 'A', model: 'test-model' });
+    // 有的客户端不把服务器说明交给模型：用法也在结果里
+    expect(howToPlay).toBe(client.getInstructions());
     expect(players).toEqual([{ name: 'Host', kind: 'human' }, { name: 'A', kind: 'ai', you: true }]);
     expect(await call('act', { ticket, decision: 1, move: 'income' })).toEqual({ error: expect.stringContaining('no longer open') });
+    // 别家模型的习惯：用不上的可选参数填 null 或空的，数字写成字符串
+    expect(await call('act', { ticket, decision: '1', move: 'income', target: null, role: '', cards: [] })).toEqual({ error: expect.stringContaining('no longer open') });
+    expect(await call('react', { ticket, kind: 'phrase', phrase: 'sure', action: null, target: '', has: null, role: null })).toEqual({ error: 'That is not possible right now. Call wait.' }); // 还在大厅，不能表态
     expect(await call('leave_room', { ticket })).toMatchObject({ status: 'left' });
     expect(await call('wait', { ticket })).toEqual({ error: expect.stringContaining('Unknown ticket') });
     await client.close();

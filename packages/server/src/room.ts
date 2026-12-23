@@ -32,7 +32,7 @@ const TUTORIAL_HUMAN_NAME = '你';
 const TUTORIAL_MOVE_MS = 1_000;
 
 // 每个进行中的阶段都要有时限和超时后的处理，否则在线却不操作的玩家能让牌局永远卡住（#24）。
-// 用 Record 而不是 switch：新增阶段时漏写这里会编译报错。
+// 用 Record 而不是 switch：新增阶段时漏写这里会编译报错。改了超时的做法，mcp.ts 的 timeoutMove 也要改（mcp.test.ts 对着查）。
 type TimedPhase = Exclude<Phase, 'gameOver'>;
 const PHASE_TIMEOUTS: Record<TimedPhase, { ms: number; resolve: (g: GameState) => GameEvent[] }> = {
   choosingAction: { ms: ACTION_TIMEOUT_MS, resolve: autoAction },
@@ -677,6 +677,11 @@ export class Room {
     if (!isTimed(phase)) return;
     const humanAlive = this.humanAlive();
     const [min, max] = COMPUTER_DELAY_MS[phase];
+    // AI 玩家没得选时替它出：等得和电脑最快时一样久，桌上的人看得清发生了什么
+    for (const p of this.players.values()) {
+      if (!p.model || this.computerTimers.has(p.id) || !this.forcedIntent(p.id)) continue;
+      this.computerTimers.set(p.id, setTimeout(() => this.playForced(p.id), (this.options.computerDelayMs?.(phase) ?? min) + extraMs));
+    }
     const inquiry = phase === 'awaitingChallenge' || phase === 'awaitingBlock';
     // 声称冲着谁来只看公开信息：行动的声称冲着它的目标，阻挡的声称冲着被拦的行动者
     const aimedAt = g.challengeSubject === 'block' ? g.pending!.actorId : g.pending?.targetId;
@@ -686,6 +691,33 @@ export class Room {
       const delay = this.options.computerDelayMs?.(phase) ?? (humanAlive ? min + this.computerRandom() ** skew * (max - min) : COMPUTER_SPECTATED_MS);
       this.computerTimers.set(p.id, setTimeout(() => this.computerMove(p.id), delay + extraMs));
       if (phase === 'showdown' && humanAlive) this.hesitate(p.id, delay + extraMs);
+    }
+  }
+
+  // 眼下轮到这位玩家作决定、却只有一种做法，而且全桌都看得出来：只剩一张暗牌时翻牌或失去影响力，金币到了上限只剩一个对手时政变。
+  // 手里两张同样的牌也只有一种做法，但别人不知道，马上替它出就泄露了手牌，所以不算
+  forcedIntent(id: string): GameIntent | null {
+    const g = this.game;
+    const p = g?.players.find((x) => x.id === id);
+    if (!g || !p?.alive) return null;
+    if (g.phase === 'choosingAction' && g.currentPlayerId === id && p.coins >= FORCED_COUP_COINS) {
+      const targets = g.players.filter((x) => x.alive && x.id !== id);
+      return targets.length === 1 ? { type: 'chooseAction', action: 'coup', targetId: targets[0].id } : null;
+    }
+    if (p.hand.length !== 1) return null;
+    if (g.phase === 'showdown' && g.showdown!.claimantId === id) return { type: 'revealShowdownCard', cardId: p.hand[0].id };
+    if (g.phase === 'choosingLoss' && g.lossToResolve!.playerId === id) return { type: 'resolveLoss', cardId: p.hand[0].id };
+    return null;
+  }
+
+  private playForced(id: string): void {
+    this.computerTimers.delete(id);
+    const intent = this.forcedIntent(id);
+    if (!intent) return;
+    try {
+      this.events.onBroadcast(this, this.playIntent(id, intent));
+    } catch (e) {
+      console.error('forced move error', e);
     }
   }
 

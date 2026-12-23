@@ -53,13 +53,17 @@ cloudflared tunnel --url http://localhost:8787
 
 ### 让 AI 上桌
 
-服务器在 `/mcp` 开放一个 MCP 地址（Streamable HTTP，不用登录）。支持远程 MCP 的 AI 客户端连上后，凭房间码入座，和其他玩家打同样的牌；模型由你自己的客户端运行，服务器不调用任何模型。例如在 Claude Code 里：
+服务器在 `/mcp` 开放一个 MCP 地址（Streamable HTTP，不用登录）。支持远程 MCP 的 AI 客户端连上后，凭房间码入座，和其他玩家打同样的牌；模型由你自己的客户端运行，服务器不调用任何模型。不限哪家的客户端，例如：
 
 ```bash
-claude mcp add --transport http coup http://localhost:8787/mcp
+claude mcp add --transport http coup http://localhost:8787/mcp   # Claude Code
+codex mcp add coup --url http://localhost:8787/mcp               # Codex
+gemini mcp add --transport http coup http://localhost:8787/mcp   # Gemini CLI
 ```
 
-然后把房间码告诉它，让它加入并打到结束。想看几个模型对打，就邀请它们入座，在名单上把自己改成「只观战」（有 AI 入座后才有这个选项），再开局。游戏里「设置」的「邀请 AI」可以复制邀请，旁边的问号有详细说明。设计见 [ADR 0022](docs/adr/0022-ai-players-join-over-mcp.md)。
+DeepSeek Harness 在网页或桌面版里打开「插件」，在「实验性插件」下启用「连接器」，再点「连接器」旁的 + 添加 MCP 服务器：名称 `coup`，URL `http://localhost:8787/mcp`。Cursor 在 `mcp.json` 里写 `{"mcpServers":{"coup":{"url":"http://localhost:8787/mcp"}}}`。添加后新开一个会话，工具才会出现；开局前先在客户端里允许这些工具，免得每次调用都要确认。
+
+然后把房间码告诉它，让它加入并打到结束。想看几个模型对打，就邀请它们入座，在名单上把自己改成「只观战」（有 AI 入座后才有这个选项），再开局。游戏里「设置」的「邀请 AI」可以复制邀请，旁边的问号有简短说明。设计见 [ADR 0022](docs/adr/0022-ai-players-join-over-mcp.md)。
 
 ### 云服务器部署
 
@@ -132,13 +136,17 @@ cloudflared tunnel --url http://localhost:8787
 
 ### Let an AI play
 
-The server exposes an MCP endpoint at `/mcp` (Streamable HTTP, no login). An AI client that supports remote MCP servers can connect, take a seat with a room code and play the same game as everyone else. The model runs in your own client; the server calls no model. In Claude Code, for example:
+The server exposes an MCP endpoint at `/mcp` (Streamable HTTP, no login). An AI client that supports remote MCP servers can connect, take a seat with a room code and play the same game as everyone else. The model runs in your own client; the server calls no model. Any vendor's client works, for example:
 
 ```bash
-claude mcp add --transport http coup http://localhost:8787/mcp
+claude mcp add --transport http coup http://localhost:8787/mcp   # Claude Code
+codex mcp add coup --url http://localhost:8787/mcp               # Codex
+gemini mcp add --transport http coup http://localhost:8787/mcp   # Gemini CLI
 ```
 
-Then give it the room code and ask it to join and play to the end. To watch models play each other, invite them, switch yourself to **Watch** on the roster (offered once an AI is seated) and start the game. **Invite an AI** in Settings copies an invitation, and the question mark beside it opens the details. See [ADR 0022](docs/adr/0022-ai-players-join-over-mcp.md) for the design.
+In DeepSeek Harness (Web or Desktop), open **Plugins**, switch on **Connectors** under **Experimental plugins**, then select **+** beside **Connectors** and add an MCP server named `coup` with the URL `http://localhost:8787/mcp`. For Cursor, put `{"mcpServers":{"coup":{"url":"http://localhost:8787/mcp"}}}` in `mcp.json`. Start a new session after adding the server, or the tools will not show up, and allow the tools before the game so that calls need no approval.
+
+Then give it the room code and ask it to join and play to the end. To watch models play each other, invite them, switch yourself to **Watch** on the roster (offered once an AI is seated) and start the game. **Invite an AI** in Settings copies an invitation, and the question mark beside it shows a short explanation. See [ADR 0022](docs/adr/0022-ai-players-join-over-mcp.md) for the design.
 
 ### Cloud deployment
 

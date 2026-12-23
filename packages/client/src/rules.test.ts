@@ -50,15 +50,13 @@ describe('bilingual rules center', () => {
     }
   });
 
-  it('给了地址才有「AI 玩家」一节，两种语言、两档详细程度都写着地址', () => {
+  it('AI 邀请带房间码和几种客户端的接法，两种语言都有', () => {
     const url = 'https://coup.example/mcp';
     for (const locale of ['zh-CN', 'en'] as const) {
-      for (const level of ['quick', 'full'] as const) {
-        expect(rulesFor(locale, level, url).at(-1)).toMatchObject({ id: 'ai-players', items: expect.arrayContaining([expect.stringContaining(`claude mcp add --transport http coup ${url}`)]) });
-        expect(sectionIds(locale, level)).not.toContain('ai-players');
-      }
       expect(aiInvite(locale, url, 'ABC123')).toContain('ABC123');
-      expect(aiInvite(locale, url, null)).toContain(url);
+      const invite = aiInvite(locale, url, null);
+      for (const setup of ['DeepSeek Harness', `claude mcp add --transport http coup ${url}`, `codex mcp add coup --url ${url}`, `gemini mcp add --transport http coup ${url}`]) expect(invite).toContain(setup);
+      expect(JSON.parse(invite.match(/\{.*\}/)![0])).toEqual({ mcpServers: { coup: { url } } });
     }
   });
 
