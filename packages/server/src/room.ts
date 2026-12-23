@@ -134,6 +134,7 @@ export interface GameSummary {
   startedAt: string;
   endedAt: string;
   humans: number;
+  humansForfeited: number; // 其中还没出局就离开或掉线弃权的几位；先出局再离开的不算。加这一项之前的旧摘要没有它
   computers: Strength[];
   ais?: string[]; // 各位 AI 玩家自报的模型名，没有 AI 玩家时不带
   endedEarly: boolean;
@@ -203,7 +204,7 @@ export class Room {
   // 最近一次对质揭晓的动画播到几时：这之前有人出招（例如开了减弱动效，舞台早收起），下一段计时也等别人的动画播完才算
   private revealUntil = 0;
   // 本局摘要开局时就有的部分，写出后清空：同一局不会写第二条
-  private summaryStart: Pick<GameSummary, 'startedAt' | 'humans' | 'computers' | 'ais'> | null = null;
+  private summaryStart: Pick<GameSummary, 'startedAt' | 'humans' | 'humansForfeited' | 'computers' | 'ais'> | null = null;
   private emptyTimer: ReturnType<typeof setTimeout> | null = null;
   private disconnectTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly computerRandom: () => number;
@@ -432,7 +433,7 @@ export class Room {
         this.removePlayer(id);
         this.events.onBroadcast(this, []);
       } else {
-        const events = this.apply((g) => forfeit(g, id));
+        const events = this.forfeit(id);
         this.events.onBroadcast(this, events);
       }
       this.disconnectTimers.delete(id);
@@ -537,7 +538,7 @@ export class Room {
     const ais = entries.flatMap((p) => p.model ?? []);
     this.relaxed = ais.length > 0;
     // 教程不写牌局摘要：剧本局不算进胜率和按人统计
-    this.summaryStart = tutorial ? null : { startedAt: new Date().toISOString(), humans: entries.length - computers.length - ais.length, computers: computers.map((p) => p.strength!), ...(ais.length && { ais }) };
+    this.summaryStart = tutorial ? null : { startedAt: new Date().toISOString(), humans: entries.length - computers.length - ais.length, humansForfeited: 0, computers: computers.map((p) => p.strength!), ...(ais.length && { ais }) };
     this.temperaments = new Map(computers.map((p) => [p.id, drawTemperament(this.computerRandom, TUNINGS[p.strength!])]));
     this.gameEvents = [];
     this.revealUntil = 0;
@@ -570,10 +571,17 @@ export class Room {
       return [];
     }
     // 牌局结束后离开不算弃权，直接移除；观战的人不在牌局里，也直接移除
-    const events = this.game && this.game.phase !== 'gameOver' && !this.isSpectator(playerId) ? this.apply((g) => forfeit(g, playerId)) : [];
+    const events = this.game && this.game.phase !== 'gameOver' && !this.isSpectator(playerId) ? this.forfeit(playerId) : [];
     this.removePlayer(playerId);
     this.events.onBroadcast(this, events);
     return events;
+  }
+
+  private forfeit(id: string): GameEvent[] {
+    // 先记再弃权：弃权可能当场结束牌局并写摘要，之后也分不出他是不是早就出局
+    const human = this.anyoneAlive((p) => p.id === id && !p.isComputer && !p.model);
+    if (human && this.summaryStart) this.summaryStart.humansForfeited += 1;
+    return this.apply((g) => forfeit(g, id));
   }
 
   apply(fn: (g: GameState) => GameEvent[]): GameEvent[] {
