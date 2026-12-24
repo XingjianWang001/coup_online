@@ -79,6 +79,9 @@ describe('http server', () => {
     expect(await page.text()).toContain('/api/stats');
     const stats = await fetch(`http://127.0.0.1:${consolePort}/api/stats?games=all`);
     expect(((await stats.json()) as { since: unknown }).since).toBeNull();
+    const since = async (query: string) => ((await (await fetch(`http://127.0.0.1:${consolePort}/api/stats${query}`)).json()) as { since: string }).since;
+    expect(Date.parse(await since('?days=1')) - Date.parse(await since('?days=7'))).toBe(6 * 86_400_000);
+    expect(await since('?days=oops')).toBe(await since('?days=90'));
     expect((await fetch(`http://127.0.0.1:${port}/api/stats`)).status).toBe(404);
     expect(await (await fetch(`http://127.0.0.1:${port}/`)).text()).not.toContain('/api/stats');
   });

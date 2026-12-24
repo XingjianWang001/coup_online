@@ -5,16 +5,29 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>控制台</title>
 <style>
-  :root { color-scheme: light dark; --fg: #1d1d1f; --muted: #6b6b70; --line: #d8d8dc; --bg: #fbfbfc; --card: #fff; --bar: #4a7bd0; --busy: #c2410c; --waiting: #a16207; --idle: #6b6b70; }
-  @media (prefers-color-scheme: dark) { :root { --fg: #e8e8ea; --muted: #9a9aa0; --line: #38383d; --bg: #161618; --card: #1f1f22; --bar: #6f9be6; --busy: #fb923c; --waiting: #facc15; --idle: #9a9aa0; } }
+  :root { color-scheme: light dark; --fg: #1d1d1f; --muted: #6b6b70; --line: #d8d8dc; --bg: #fbfbfc; --card: #fff; --bar: #3565bd; --tint: #e9effa; --busy: #c2410c; --waiting: #a16207; --idle: #6b6b70; }
+  @media (prefers-color-scheme: dark) { :root { --fg: #e8e8ea; --muted: #9a9aa0; --line: #38383d; --bg: #161618; --card: #1f1f22; --bar: #7da6ec; --tint: #26324a; --busy: #fb923c; --waiting: #facc15; --idle: #9a9aa0; } }
   body { margin: 0; padding: 16px; background: var(--bg); color: var(--fg); font: 14px/1.5 system-ui, "PingFang SC", "Microsoft YaHei", sans-serif; }
-  main { max-width: 1080px; margin: 0 auto; }
+  main { max-width: 1280px; margin: 0 auto; }
   h1 { font-size: 20px; margin: 0 0 16px; }
   h2 { font-size: 16px; margin: 24px 0 8px; display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
   h3 { font-size: 14px; margin: 16px 0 6px; }
+  section > h2:first-child { margin-top: 0; }
+  /* 窄屏通知在房间上面；宽屏挪到右栏，跟着滚动，展开哪个房间都够得着 */
+  .live { display: grid; gap: 24px 32px; }
+  .live > * { min-width: 0; }
+  @media (min-width: 1100px) {
+    .live { grid-template-columns: minmax(0, 1fr) 300px; align-items: start; }
+    .notice { order: 1; position: sticky; top: 16px; }
+  }
   .muted { color: var(--muted); font-weight: normal; font-size: 13px; }
   .room { background: var(--card); border: 1px solid var(--line); border-radius: 8px; margin: 0 0 8px; }
   .room > summary { padding: 10px 12px; cursor: pointer; display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; border-radius: 8px; }
+  .room > summary:hover { background: var(--bg); }
+  /* 宽屏每行同一套列宽，竖着扫就能比 */
+  @media (min-width: 760px) {
+    .room > summary { display: grid; grid-template-columns: 6px 64px 136px 128px 56px minmax(0, 1fr); }
+  }
   /* display: flex 去掉了原生三角，画一个回来，提示能展开 */
   .room > summary::before { content: ''; width: 6px; height: 6px; border: solid var(--muted); border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(-45deg); transition: transform 150ms ease-out; }
   .room[open] > summary::before { transform: translateY(-3px) rotate(45deg); }
@@ -27,19 +40,30 @@
   th { color: var(--muted); font-weight: normal; }
   td.n { text-align: right; font-variant-numeric: tabular-nums; }
   #stats th:not(:first-child) { text-align: right; } /* 统计表除第一列外都是数字（或空着的条形列） */
-  th, td:first-child, td.n { white-space: nowrap; }
+  th, td:first-child, td.n, .room td { white-space: nowrap; }
+  td.b { width: 100%; }
   .bar { display: inline-block; height: 10px; background: var(--bar); border-radius: 2px; vertical-align: middle; }
-  /* 按列排：高矮不一的表上下接着放，不按行对齐留空 */
-  .grid { columns: 240px; column-gap: 32px; }
-  .grid > div { break-inside: avoid; padding-bottom: 16px; }
-  .grid h3 { margin-top: 0; }
+  /* 每栏上下接着放高矮不一的表，不按行对齐留空 */
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 0 32px; }
+  .grid table { width: 100%; }
+  .grid td:last-child, .grid th:last-child { padding-right: 0; }
+  #stats[aria-busy="true"] { opacity: .5; }
   pre { font-size: 12px; overflow-x: auto; background: var(--bg); padding: 8px; border-radius: 4px; }
   .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 16px; }
   button { font: inherit; font-size: 13px; min-height: 28px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 4px; background: var(--card); color: var(--fg); cursor: pointer; }
-  button:hover { border-color: var(--muted); }
-  button[aria-pressed="true"] { border-color: var(--bar); color: var(--bar); }
-  .daily { max-height: 360px; overflow-y: auto; }
-  .daily th { position: sticky; top: 0; background: var(--bg); }
+  button:hover, select:hover, input:hover { border-color: var(--muted); }
+  button[aria-pressed="true"] { border-color: var(--bar); color: var(--bar); background: var(--tint); }
+  input, select { box-sizing: border-box; font: inherit; font-size: 13px; min-height: 28px; padding: 2px 8px; color: var(--fg); background: var(--card); border: 1px solid var(--line); border-radius: 4px; }
+  ::placeholder { color: var(--muted); opacity: 1; }
+  #room-search { flex: 1 1 220px; max-width: 320px; }
+  .group { display: flex; flex-wrap: wrap; gap: 4px; }
+  .dot { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: currentColor; }
+  .count { margin-left: 4px; font-variant-numeric: tabular-nums; }
+  #region-search { width: 100%; margin-bottom: 4px; }
+  .scroll { max-height: 360px; overflow-y: auto; padding-right: 12px; } /* 右边留给浮在内容上的滚动条 */
+  .scroll + h3 { margin-top: 24px; }
+  .scroll th { position: sticky; top: 0; background: var(--bg); }
+  @media (pointer: coarse) { button, input, select { min-height: 40px; } input, select, textarea { font-size: 16px; } #room-search { max-width: none; } }
   @media (prefers-reduced-motion: reduce) { .room > summary::before { transition: none; } }
   .wide { overflow-x: auto; }
   textarea { display: block; box-sizing: border-box; width: 100%; margin: 0 0 8px; padding: 6px 8px; font: inherit; color: var(--fg); background: var(--card); border: 1px solid var(--line); border-radius: 4px; resize: vertical; }
@@ -48,20 +72,32 @@
 <body>
 <main>
 <h1>控制台</h1>
+<div class="live">
+<section class="notice">
 <h2>通知 <span class="muted">发出去就不管了：之后才连上或刷新的人看不到</span></h2>
-<textarea id="notice-text" rows="2" maxlength="200" aria-label="通知内容"></textarea>
+<textarea id="notice-text" rows="3" maxlength="200" aria-label="通知内容"></textarea>
 <div class="toolbar">
   <button id="notice-all">发给全体</button>
   <button id="notice-update">填入「即将更新」</button>
-  <span class="muted">发给单个房间：展开下面的房间点按钮</span>
+  <span class="muted">发给单个房间：展开那个房间点按钮</span>
   <span id="notice-status" role="status"></span>
 </div>
+</section>
+<section>
 <h2>实时房间 <span class="muted" id="live-status">读取中…</span></h2>
+<div class="toolbar">
+  <input id="room-search" type="search" placeholder="搜房间码、玩家名或 AI 模型名" aria-label="搜索房间">
+  <select id="room-type" aria-label="房间类型">
+    <option value="">全部类型</option><option value="multi">多人</option><option value="solo">单人</option><option value="tutorial">教程</option>
+  </select>
+  <div class="group" id="room-tier" role="group" aria-label="房间状态"></div>
+</div>
 <div id="rooms"></div>
+</section>
+</div>
 <h2>统计 <span class="muted">访问只留最近 90 天</span></h2>
-<div class="toolbar" role="group" aria-label="牌局摘要范围">
-  <span class="muted">牌局摘要</span>
-  <button id="range-90" aria-pressed="true">最近 90 天</button><button id="range-all" aria-pressed="false">全部</button>
+<div class="toolbar" role="group" aria-label="统计范围" id="range">
+  <button data-range="days=1">今天</button><button data-range="days=7">最近 7 天</button><button data-range="days=30">最近 30 天</button><button data-range="days=90">最近 90 天</button><button data-range="games=all">全部</button>
   <span class="muted" id="since"></span>
 </div>
 <div id="stats"><p class="muted">读取中…</p></div>
@@ -93,12 +129,12 @@ function roomHtml(room) {
   }).join('');
   const g = room.game;
   return `<details class="room" data-code="${esc(room.code)}"${open.has(room.code) ? ' open' : ''}>
-    <summary><span class="code">${esc(room.code)}</span>${room.tutorial ? '<span>教程</span>' : room.solo ? '<span>单人</span>' : ''}
-      <span>${esc(PHASE[room.phase] ?? room.phase)}</span>
+    <summary><span class="code">${esc(room.code)}</span>
       <span class="tier-${esc(room.tier)}">${esc(TIER[room.tier] ?? room.tier)}</span>
+      <span>${room.tutorial ? '教程 · ' : room.solo ? '单人 · ' : ''}${esc(PHASE[room.phase] ?? room.phase)}</span>
       <span>第 ${esc(room.gameNumber)} 局</span><span>${roster || '—'}</span></summary>
     <div class="body">
-      <p><button data-notice-room="${esc(room.code)}">把上面的通知发给这个房间</button></p>
+      <p><button data-notice-room="${esc(room.code)}">把通知发给这个房间</button></p>
       <table><tr><th>玩家</th><th>类型</th><th>连接</th><th>性格</th><th>金币</th><th>暗牌</th><th>明牌</th><th>状态</th></tr>${rows}</table>
       ${g ? `<p>当前行动：${esc(nameOf(g.currentPlayerId))}　获胜者：${g.winnerId ? esc(nameOf(g.winnerId)) : '—'}</p>
         <p>牌堆（${g.deck.length} 张，顶在前）：${roles(g.deck)}</p>` : ''}
@@ -106,12 +142,54 @@ function roomHtml(room) {
     </div></details>`;
 }
 
+// 教程房间同时是单人的隐藏房间，只算教程
+const matchRoom = (room, query, type) => {
+  const q = query.trim().toLowerCase();
+  return (!type || type === (room.tutorial ? 'tutorial' : room.solo ? 'solo' : 'multi'))
+    && [room.code, ...room.players.flatMap((p) => [p.name, p.model ?? ''])].some((s) => s.toLowerCase().includes(q));
+};
+const roomsEl = document.getElementById('rooms');
+const roomSearch = document.getElementById('room-search');
+const roomType = document.getElementById('room-type');
+const roomTier = document.getElementById('room-tier');
+roomTier.innerHTML = Object.entries({ '': '全部', ...TIER }).map(([k, label]) => `<button data-tier="${k}">${k && `<span class="dot tier-${k}"></span>`}${label}<span class="count"></span></button>`).join('');
+let rooms = null; // 最近一次读到的全部房间，改筛选时不用等下一次轮询
+let updatedAt = '';
+let tier = '';
+let shownHtml = '';
+function renderRooms() {
+  if (!rooms) return;
+  const found = rooms.filter((r) => matchRoom(r, roomSearch.value, roomType.value));
+  const shown = found.filter((r) => !tier || r.tier === tier);
+  for (const b of roomTier.children) {
+    b.setAttribute('aria-pressed', String(b.dataset.tier === tier));
+    b.querySelector('.count').textContent = b.dataset.tier ? found.filter((r) => r.tier === b.dataset.tier).length : found.length;
+  }
+  document.getElementById('live-status').textContent = `${shown.length < rooms.length ? `显示 ${shown.length} / ` : ''}${rooms.length} 个房间 · 更新于 ${updatedAt} · 每 5 秒刷新`;
+  const html = shown.length ? shown.map(roomHtml).join('')
+    : rooms.length ? '<p class="muted">没有符合条件的房间。</p><button id="room-reset">清除筛选</button>' : '<p class="muted">现在没有房间。</p>';
+  if (html === shownHtml) return; // 没变就不重画，选中的文字和滚动位置都留着
+  shownHtml = html;
+  const at = roomsEl.contains(document.activeElement) ? document.activeElement : null;
+  const focused = at && (at.dataset.noticeRoom ? `[data-notice-room="${at.dataset.noticeRoom}"]` : `[data-code="${at.parentElement.dataset.code}"] > summary`);
+  roomsEl.innerHTML = html;
+  if (focused) roomsEl.querySelector(focused)?.focus({ preventScroll: true });
+}
+roomSearch.addEventListener('input', renderRooms);
+roomType.addEventListener('change', renderRooms);
+roomTier.addEventListener('click', (e) => {
+  const button = e.target.closest('button');
+  if (!button) return;
+  tier = button.dataset.tier;
+  renderRooms();
+});
+
 async function pollState() {
   const status = document.getElementById('live-status');
   try {
-    const { rooms } = await (await fetch('/api/state', { cache: 'no-store' })).json();
-    document.getElementById('rooms').innerHTML = rooms.length ? rooms.map(roomHtml).join('') : '<p class="muted">现在没有房间。</p>';
-    status.textContent = `${rooms.length} 个房间 · 更新于 ${new Date().toLocaleTimeString('zh-CN')} · 每 5 秒刷新`;
+    ({ rooms } = await (await fetch('/api/state', { cache: 'no-store' })).json());
+    updatedAt = new Date().toLocaleTimeString('zh-CN');
+    renderRooms();
   } catch (error) {
     status.textContent = `读取失败（${error.message}），5 秒后重试`;
   }
@@ -140,29 +218,47 @@ document.getElementById('notice-update').addEventListener('click', () => {
   noticeText.value = '服务器 5 分钟后更新，请尽快结束对局 / Server update in 5 minutes, please finish your game';
   noticeText.focus();
 });
-document.getElementById('rooms').addEventListener('click', (e) => {
+roomsEl.addEventListener('click', (e) => {
+  if (e.target.id === 'room-reset') {
+    roomSearch.value = roomType.value = tier = '';
+    renderRooms();
+    roomSearch.focus();
+  }
   const room = e.target.closest('[data-notice-room]')?.dataset.noticeRoom;
   if (room) sendNotice(room);
 });
-document.getElementById('rooms').addEventListener('toggle', (e) => {
+roomsEl.addEventListener('toggle', (e) => {
   const code = e.target.dataset?.code;
   if (code) e.target.open ? open.add(code) : open.delete(code);
 }, true);
 
 const table = (head, rows) => `<table><tr>${head.map((h) => `<th>${h}</th>`).join('')}</tr>${rows.join('')}</table>`;
-const barRow = (label, n, max) => `<tr><td>${esc(label)}</td><td class="n">${n}</td><td><span class="bar" style="width:${max ? Math.round((n / max) * 120) : 0}px"></span></td></tr>`;
+const barRow = (label, n, max) => `<tr><td>${esc(label)}</td><td class="n">${n}</td><td class="b"><span class="bar" style="width:${max ? (n / max) * 100 : 0}%"></span></td></tr>`;
 const dist = (counts, unit) => {
   const entries = Object.entries(counts).sort((a, b) => a[0] - b[0]);
   const max = Math.max(0, ...entries.map((e) => e[1]));
   return entries.length ? table([unit, '局数', ''], entries.map(([k, n]) => barRow(`${k} 位`, n, max))) : '<p class="muted">没有牌局。</p>';
 };
 
-async function loadStats(all) {
-  document.getElementById('range-90').setAttribute('aria-pressed', String(!all));
-  document.getElementById('range-all').setAttribute('aria-pressed', String(all));
+let regionQuery = ''; // 换统计范围重画时保留
+function filterRegions() {
+  const rows = [...document.querySelectorAll('#regions tr:not(:first-child)')];
+  for (const row of rows) row.hidden = !row.cells[0].textContent.toLowerCase().includes(regionQuery.trim().toLowerCase());
+  const none = document.getElementById('region-none');
+  if (none) none.hidden = rows.some((row) => !row.hidden);
+}
+
+let range = '';
+async function loadStats(next) {
+  range = next;
+  for (const b of document.querySelectorAll('[data-range]')) b.setAttribute('aria-pressed', String(b.dataset.range === range));
   const el = document.getElementById('stats');
+  el.setAttribute('aria-busy', 'true');
   try {
-    const s = await (await fetch(`/api/stats${all ? '?games=all' : ''}`, { cache: 'no-store' })).json();
+    const res = await fetch(`/api/stats?${next}`, { cache: 'no-store' });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const s = await res.json();
+    if (next !== range) return; // 等的时候又换了范围，晚到的旧结果不要
     const f = s.funnel;
     const keys = ['home', 'createRoom', 'joinLink', 'joinCode', 'joinQuick', 'startGame', 'tutorial'];
     const labels = ['打开首页', '建房', '进房 · 加入链接', '进房 · 房间码', '进房 · 快速加入', '开局', '开教程'];
@@ -173,28 +269,38 @@ async function loadStats(all) {
     document.getElementById('since').textContent = s.since ? `${s.since} 起（北京时间）` : '';
     el.innerHTML = `
       <div class="grid">
-        <div><h3>每日</h3><div class="daily">${s.daily.length ? table(['日期', '开局', '打完', '独立访客'], s.daily.map((d) => `<tr><td>${esc(d.day)}</td><td class="n">${d.started}</td><td class="n">${d.finished}</td><td class="n">${d.visitors}</td></tr>`)) : '<p class="muted">还没有记录。</p>'}</div></div>
-        <div><h3>漏斗（访问次数）</h3>${table(['步骤', '次数', ''], steps.map(([l, n]) => barRow(l, n, Math.max(...steps.map((x) => x[1])))))}</div>
-        <div><h3>胜率（只算打完的 ${w.finished} 局）</h3>${table(['', '获胜局数', '占打完的局'], [
+        <div><h3>每日</h3><div class="scroll">${s.daily.length ? table(['日期', '开局', '打完', '独立访客'], s.daily.map((d) => `<tr><td>${esc(d.day)}</td><td class="n">${d.started}</td><td class="n">${d.finished}</td><td class="n">${d.visitors}</td></tr>`)) : '<p class="muted">还没有记录。</p>'}</div>
+          <h3>胜率（只算打完的 ${w.finished} 局）</h3>${table(['', '获胜局数', '占打完的局'], [
           `<tr><td>真人</td><td class="n">${w.human}</td><td class="n">${pct(w.human, w.finished)}</td></tr>`,
           `<tr><td>电脑</td><td class="n">${w.computer}</td><td class="n">${pct(w.computer, w.finished)}</td></tr>`,
           `<tr><td>AI</td><td class="n">${w.ai}</td><td class="n">${pct(w.ai, w.finished)}</td></tr>`])}</div>
-        <div><h3>每局真人数</h3>${dist(s.humans, '真人')}</div>
-        <div><h3>每局电脑数</h3>${dist(s.computers, '电脑')}</div>
-        <div><h3>地区（独立访客，按天计）</h3>${s.regions.length ? table(['地区', '访客', ''], s.regions.map(([r, n]) => barRow(r, n, regionMax))) : '<p class="muted">还没有访问。</p>'}</div>
+        <div><h3>漏斗（访问次数）</h3>${table(['步骤', '次数', ''], steps.map(([l, n]) => barRow(l, n, Math.max(...steps.map((x) => x[1])))))}
+          <h3>每局真人数</h3>${dist(s.humans, '真人')}</div>
+        <div><h3>地区（独立访客，按天计）</h3>${s.regions.length ? `<input id="region-search" type="search" placeholder="搜地区" aria-label="搜索地区" value="${esc(regionQuery)}">
+          <div class="scroll" id="regions">${table(['地区', '访客', ''], s.regions.map(([r, n]) => barRow(r, n, regionMax)))}<p class="muted" id="region-none" hidden>没有匹配的地区。</p></div>` : '<p class="muted">还没有访问。</p>'}
+          <h3>每局电脑数</h3>${dist(s.computers, '电脑')}</div>
       </div>
       <div class="wide"><h3>来源（访问次数）</h3>${sources.length ? table(['来源', '打开首页', '建房', '加入链接', '房间码', '快速加入', '开局', '开教程'], sources.map(([label, c]) => `<tr><td>${label}</td>${keys.map((k) => `<td class="n">${c[k]}</td>`).join('')}</tr>`)) : '<p class="muted">还没有访问。</p>'}</div>
       ${s.models.length ? `<div class="wide"><h3>AI 玩家（打完的局，模型名为自报）</h3>${table(['模型', '座位数', '获胜局数', '胜率'], s.models.map((m) => `<tr><td>${esc(m.name)}</td><td class="n">${m.seats}</td><td class="n">${m.wins}</td><td class="n">${pct(m.wins, m.seats)}</td></tr>`))}</div>` : ''}`;
+    filterRegions();
   } catch (error) {
-    el.innerHTML = `<p class="muted">统计读取失败：${esc(error.message)}</p>`;
+    if (next !== range) return;
+    document.getElementById('since').textContent = '';
+    el.innerHTML = `<p class="muted">统计读取失败（${esc(error.message)}），点上面的范围重试。</p>`;
   }
+  el.setAttribute('aria-busy', 'false');
 }
-document.getElementById('range-90').addEventListener('click', () => loadStats(false));
-document.getElementById('range-all').addEventListener('click', () => loadStats(true));
+document.getElementById('range').addEventListener('click', (e) => {
+  if (e.target.dataset.range) loadStats(e.target.dataset.range);
+});
+document.getElementById('stats').addEventListener('input', (e) => {
+  regionQuery = e.target.value;
+  filterRegions();
+});
 
 pollState();
 setInterval(pollState, 5000);
-loadStats(false);
+loadStats('days=90');
 </script>
 </body>
 </html>
