@@ -26,7 +26,6 @@
   .card--ambassador, .role--ambassador { --ink: #153a25; --tile: 0%; }
   .card--captain, .role--captain       { --ink: #112e42; --tile: 50%; }
   :is(.big-card, .seat .card), .role-reference-item:not(.coin-legend)::before {
-    --light: .1;
     background: var(--paper) url('./court.webp') var(--tile) center / 300% 100% no-repeat;
     border: 0;
     border-radius: 8% / 5.5%;
@@ -40,7 +39,8 @@
     border: 0;
     border-radius: 8% / 5.5%;
   }
-  .card-back::before, .big-card::before, .big-card-lit,
+  /* 宫廷正反面只展示原画，翻牌和悬停都不加反光。 */
+  .card-back::before, .card-back::after, .big-card::before, .big-card::after, .big-card-lit,
   .big-card > :is(.glyph, .medallion), .seat .card > .glyph { display: none; }
   .big-card > .big-card-name, .seat .card-name {
     position: absolute;
@@ -52,8 +52,10 @@
     line-height: 1;
   }
   .seat .card-name > span { font-size: min(18cqi, calc(132cqi / var(--len))); }
+  :is(.showcase-face, .stage-up) .big-card-name { font-size: calc(var(--w) * .17); }
   &:lang(en) {
     .big-card > .big-card-name { font-size: 12cqi; letter-spacing: 0; }
+    :is(.showcase-face, .stage-up) .big-card-name { font-size: calc(var(--w) * .12); }
     .seat .card-name > span { font-size: min(16cqi, calc(112cqi / var(--len))); }
     .seat .card-name .full { display: inline; }
     .seat .card-name .short { display: none; }

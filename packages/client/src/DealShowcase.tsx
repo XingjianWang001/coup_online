@@ -4,7 +4,7 @@ import { useModalDialog } from './dialog.ts';
 import type { Showcase } from './session.ts';
 import { translate, type Locale } from './localization.ts';
 import { DecisionTimer, type Clock } from './clock.tsx';
-import { BigCard } from './icons.tsx';
+import { BigCard, followPointer } from './icons.tsx';
 import { LessonBlock, useLessonFocus, type Lesson } from './RoomView.tsx';
 import { TutorialRuleTip } from './panels.tsx';
 import { motionOff } from './motion.ts';
@@ -53,13 +53,18 @@ export function DealShowcase({ showcase, locale, clock, onClose, lesson, playEff
                     if (event.target !== event.currentTarget) return;
                     // 减弱动效时所有牌一起淡入，只响一次。
                     if (event.animationName === 'deal-in' || (event.animationName === 'fade-in' && i === 0)) playEffect('deal');
-                    if (event.animationName === 'flip-up') playEffect('flip');
+                    if (event.animationName === 'flip-up') {
+                      event.currentTarget.classList.add('flipping');
+                      playEffect('flip');
+                    }
                   }}
                   onAnimationEnd={(event) => {
-                    if (i === showcase.cards.length - 1 && event.target === event.currentTarget && event.animationName !== 'deal-in') setLanded(true);
+                    if (event.target !== event.currentTarget) return;
+                    if (event.animationName === 'flip-up') event.currentTarget.classList.remove('flipping');
+                    if (i === showcase.cards.length - 1 && event.animationName !== 'deal-in') setLanded(true);
                   }}
                 >
-                  <div className="card-back" aria-hidden="true" />
+                  <div className="card-back" aria-hidden="true" onPointerMove={followPointer} />
                   <button
                     type="button"
                     className="showcase-face"

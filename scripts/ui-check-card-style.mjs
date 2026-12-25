@@ -39,9 +39,12 @@ export default async function cardStyleScenario(ui) {
   await ui.cdp('Page.reload');
   await ui.waitFor('html[data-card-style="court"]:not([data-before-reload]) .seat.self .card');
   const hasArt = selector => ui.evaluate(`getComputedStyle(document.querySelector(${JSON.stringify(selector)})).backgroundImage.includes('.webp')`);
+  const backShine = () => ui.evaluate("getComputedStyle(document.querySelector('.opponent .card-back'), '::after').display !== 'none'");
   if (!(await hasArt('.seat.self .card')) || !(await hasArt('.opponent .card-back'))) throw new Error('宫廷手牌或牌背缺图');
+  if (await backShine()) throw new Error('宫廷座位的牌背不应有反光层');
   await ui.evaluate('document.getAnimations().filter(a => a.effect.getComputedTiming().endTime !== Infinity).forEach(a => a.finish())');
   await ui.shot('court');
   await selectStyle('default');
   if (await hasArt('.seat.self .card') || await hasArt('.opponent .card-back')) throw new Error('默认风格仍在使用宫廷插画');
+  if (!(await backShine())) throw new Error('切回默认风格后牌背反光没有恢复');
 }

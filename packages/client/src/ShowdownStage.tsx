@@ -7,7 +7,7 @@ import { animate, EASE_IN, EASE_OUT, motionOff, REVEAL_STEPS_MS, SEAL_STEPS_MS }
 import type { LossCause, ShowdownView } from './session.ts';
 import { translate, translateParts, type Locale } from './localization.ts';
 import { DecisionTimer, type Clock } from './clock.tsx';
-import { BigCard, RoleIcon, RoseIcon } from './icons.tsx';
+import { BigCard, followPointer, RoleIcon, RoseIcon } from './icons.tsx';
 import { dust, petals, shards, stab, STAB_EXIT_MS, STAB_MS } from './fx.ts';
 import { inertWhen, LessonBlock, useLessonFocus, type Lesson } from './RoomView.tsx';
 
@@ -77,7 +77,7 @@ function StageCard(props: {
   );
 }
 
-const StageBack = () => <span className="card-back stage-back" aria-hidden="true" />;
+const StageBack = () => <span className="card-back stage-back" aria-hidden="true" onPointerMove={followPointer} />;
 
 // 对质：全场可见。被质疑者在放大的暗牌中选一张翻开，其他人看到牌背、同步的悬停和翻牌。
 // 揭晓后舞台留到动画播完再调用 onDone（会话的 showdown 由此清空）。
@@ -193,6 +193,8 @@ export function ShowdownStage(props: {
       if (!alive) return;
       const flipper = $('.stage-flipper', slot);
       props.playEffect('flip', view.claimantId);
+      // 翻转缓动走到 27.5% 时牌刚好侧过来，牌背的金光在这里交给正面。
+      const faceStart = REVEAL_STEPS_MS.flip * 0.275;
       // 属实：牌面露出的那一刻（同下面光带起扫），角色色从牌后由内向外漫开，700ms 到顶，保持到换牌结束，只随整个舞台淡出。
       // 关闭档仍用翻完后漫开、回落到一半的旧样子
       const glow = reveal.truth && !reduced;
@@ -200,21 +202,20 @@ export function ShowdownStage(props: {
         animate($('.stage-flood', slot.parentElement!), [
           { opacity: 0, transform: 'scale(0.35)' },
           { opacity: 0.95, transform: 'scale(1)' },
-        ], { delay: REVEAL_STEPS_MS.flip * 0.275, duration: 700, easing: 'cubic-bezier(0.3, 0.1, 0.3, 1)' });
+        ], { delay: faceStart, duration: 700, easing: 'cubic-bezier(0.3, 0.1, 0.3, 1)' });
       }
       if (reduced) flipper.animate([flipTo(0)], { duration: 0, fill: 'forwards' });
       else {
-        // 牌面的光带（style.css 的 .big-card::after）：这条缓动走到 27.5% 时牌面刚转过来，从那时扫起，落定后 250ms 走完
+        const back = flipper.querySelector('.stage-down .card-back');
+        if (back) animate(back, [{ backgroundPosition: '0 0, 0 0' }], {
+          pseudoElement: '::after', duration: faceStart, easing: 'cubic-bezier(0.12, 0.5, 0.88, 0.5)', fill: 'none',
+        });
         animate($('.stage-up .big-card', slot), [{ backgroundPosition: '0 0, 0 0' }], {
           pseudoElement: '::after',
-          delay: REVEAL_STEPS_MS.flip * 0.275,
-          duration: REVEAL_STEPS_MS.flip * 0.725 + 250,
+          delay: faceStart,
+          duration: REVEAL_STEPS_MS.flip - faceStart + 250,
           easing: 'ease-out',
         });
-        // 线条的立体光（style.css 的 .big-card-lit）：同发牌翻面，从翻起就亮着，240ms 后用 400ms 淡回；不留终值，之后悬停照样能点亮
-        for (const lit of flipper.querySelectorAll('.big-card-lit')) {
-          animate(lit, [{ opacity: 1 }, { opacity: 1, offset: 0.375 }, { opacity: 0 }], { duration: 640, fill: 'none' });
-        }
         flipper.classList.add('flipping');
         await animate(flipper, [flipTo(0)], { duration: REVEAL_STEPS_MS.flip, easing: 'cubic-bezier(0.3, 0, 0.1, 1)' });
         flipper.classList.remove('flipping');
