@@ -53,8 +53,9 @@ const decode = (part: string): Record<string, unknown> | null => {
 };
 
 // 令牌验过就返回 toyOpenId（sub），任何一步不过都是 null，不抛。
-// shortcut: 不按 jti 去重，重放令牌最多让别人的座位也标成这个账号，换不来任何权限；一旦拿身份做权限或存档就要补
-export async function verifyToyToken(token: unknown, toyId: string, now = new Date(), keys: KeySource = platformKeys): Promise<string | null> {
+// 专房入场令牌只消费一次。普通房只作控制台标记，不会占用专房的入场机会。
+const consumed = new Map<string, number>();
+export async function verifyToyToken(token: unknown, toyId: string, now = new Date(), keys: KeySource = platformKeys, consume = false): Promise<string | null> {
   if (typeof token !== 'string' || token.length > MAX_TOKEN_LENGTH) return null;
   const parts = token.split('.');
   if (parts.length !== 3 || !parts.every((part) => BASE64URL.test(part))) return null;
@@ -70,6 +71,13 @@ export async function verifyToyToken(token: unknown, toyId: string, now = new Da
     const audience = `toy:${toyId}`;
     if (!(Array.isArray(claims.aud) ? claims.aud.includes(audience) : claims.aud === audience)) return null;
     if (typeof claims.exp !== 'number' || claims.exp * 1000 <= now.getTime()) return null;
+    if (consume) {
+      const { jti, exp } = claims;
+      if (typeof jti !== 'string' || !jti || !Number.isFinite(exp) || exp * 1000 <= Date.now()) return null;
+      for (const [id, until] of consumed) if (until <= Date.now()) consumed.delete(id);
+      if (consumed.has(jti) || consumed.size >= 10000) return null;
+      consumed.set(jti, exp * 1000);
+    }
     const { sub } = claims;
     return typeof sub === 'string' && sub.length >= 1 && sub.length <= 128 ? sub : null;
   } catch {

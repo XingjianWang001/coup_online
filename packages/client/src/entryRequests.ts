@@ -9,7 +9,7 @@ export function rejoinIntent(identity: Identity | null, savedRoom: string | null
   return { type: 'joinRoom', roomCode: savedRoom, name: identity.name, playerId: identity.playerId, secret: identity.secret };
 }
 
-type EntryIntent = Extract<ClientIntent, { type: 'createRoom' | 'quickJoin' | 'joinRoom' | 'startSolo' | 'startTutorial' }>;
+type EntryIntent = Extract<ClientIntent, { type: 'createRoom' | 'quickJoin' | 'joinClaude' | 'joinRoom' | 'startSolo' | 'startTutorial' }>;
 type Pending =
   | { kind: 'restoring' }
   | { kind: 'preparing' }
@@ -49,7 +49,7 @@ export function createEntryRequests(restoring: boolean, send: (intent: EntryInte
     cancel() {
       if (pending?.kind === 'preparing' || pending?.kind === 'queued') finish();
     },
-    connect(rejoin: Extract<EntryIntent, { type: 'joinRoom' }> | null) {
+    connect(rejoin: Extract<EntryIntent, { type: 'joinRoom' | 'joinClaude' }> | null) {
       if (rejoin) {
         pending = { kind: 'restoring' };
         setBusy(true);

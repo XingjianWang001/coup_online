@@ -553,6 +553,61 @@ input:focus-visible {
   gap: var(--sp-3);
 }
 
+/* 让 .app 统一扣除 Toy 安全区。两侧空间收窄时，专房文字换行会把标题一起推下去。 */
+.app--entry .header:has(.claude-entry) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--sp-2);
+}
+.header:has(.claude-entry) h1 {
+  grid-area: 2 / 1 / 3 / -1;
+  justify-self: center;
+}
+.claude-entry {
+  position: relative;
+  justify-self: start;
+  max-width: 100%;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: 44px;
+  color: var(--ambassador);
+  overflow-wrap: anywhere;
+}
+.claude-entry svg { flex: none; }
+.claude-entry button,
+.claude-entry button:hover:not(:disabled) {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  background: none;
+  border: none;
+  padding: 0;
+  min-height: 0;
+  transform: none;
+}
+.claude-entry button::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.claude-entry button:not(:disabled):is(:hover, :focus-visible) { color: var(--ambassador); }
+.claude-entry [role="status"] {
+  margin-top: var(--sp-1);
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.claude-queue {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: 14px;
+  color: var(--text-2);
+}
+.claude-queue button { min-height: 44px; }
+
 .entry-form .divider { padding-block: var(--sp-2); }
 
 /* 表单里的节奏：错误贴着它说的字段（4px），字段和它的提交按钮之间空出一档（24px），按钮之间照常 12px */

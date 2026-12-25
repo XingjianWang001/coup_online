@@ -1,3 +1,5 @@
+import { Seconds } from './Entry.tsx';
+import type { ClaudeLobby } from '@coup/shared';
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type DependencyList, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
 import { ACTION_CLAIM, ACTION_TIMEOUT_MS, ASSASSINATE_COST, BLOCK_ROLES, COUP_COST, COUP_GHOST_MS, FORCED_COUP_COINS, STEAL_AMOUNT, WINDOW_TIMEOUT_MS, influenceOf, MAX_PLAYERS, STRENGTHS, type ActionType, type Card, type LobbyPlayer, type PublicState, type Reaction, type Role, type Strength, type TUTORIAL_STEPS, type TutorialMove } from '@coup/shared';
 import { connect, send } from './socket.ts';
@@ -143,6 +145,7 @@ function RoomQrCode(props: { roomCode: string; load: (roomCode: string) => Promi
 export const inertWhen = (suspended: boolean | undefined) => ({ inert: suspended ? '' : undefined });
 
 interface RoomViewProps {
+  claude?: ClaudeLobby;
   roomCode: string;
   // 断线到重新拿到房间状态之间：要服务器接收的操作暂停，规则、设置、离开房间照常
   suspended: boolean;
@@ -183,7 +186,9 @@ interface RoomViewProps {
 }
 
 export function RoomView(props: RoomViewProps) {
-  const { publicState, me } = props;
+  const { publicState, me, claude } = props;
+  const offset = props.clock?.serverOffsetMs ?? 0;
+  const queuePosition = (claude?.queue.indexOf(me ?? '') ?? -1) + 1;
   // 与服务器 canStartTunnel 认的本机页面一致（server/src/tunnel.ts）
   const isLocal = ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
   // 单人模式没有大厅阶段：开局前那一刻（joined 和开局的消息之间）什么都不画，不闪出房间码
@@ -197,12 +202,13 @@ export function RoomView(props: RoomViewProps) {
     }
     hadTable.current = !!publicState;
   }, [!!publicState]);
+  if (claude?.early) return <div className="room"><div className="waiting" role="status">本局提前结束，即将返回大厅</div></div>;
   if (!publicState && props.solo) return <div className="room" />;
   if (!publicState) {
     return (
       <div className="room">
-        <RoomCode roomCode={props.roomCode} locale={props.locale} />
-        {me === props.hostId && (TOY || !isLocal || props.canStartTunnel || props.tunnelUrl) && (
+        {claude ? <h2>与 Claude 对战</h2> : <RoomCode roomCode={props.roomCode} locale={props.locale} />}
+        {!claude && me === props.hostId && (TOY || !isLocal || props.canStartTunnel || props.tunnelUrl) && (
           <InviteLink
             roomCode={props.roomCode}
             url={isLocal ? props.tunnelUrl : window.location.origin}
@@ -217,7 +223,7 @@ export function RoomView(props: RoomViewProps) {
           <h3>{translate(props.locale, 'playersCount', { count: seated, maximum: MAX_PLAYERS })}</h3>
           {me === props.hostId && (
             <>
-              <span className="segmented" role="group" aria-label={translate(props.locale, 'roomVisibility')}>
+              {!claude && <span className="segmented" role="group" aria-label={translate(props.locale, 'roomVisibility')}>
                 {[false, true].map((open) => (
                   <button
                     key={String(open)}
@@ -229,7 +235,7 @@ export function RoomView(props: RoomViewProps) {
                     {translate(props.locale, open ? 'openRoom' : 'privateRoom')}
                   </button>
                 ))}
-              </span>
+              </span>}
               <button
                 className="ghost icon-button"
                 aria-label={translate(props.locale, 'addComputer')}
@@ -263,7 +269,13 @@ export function RoomView(props: RoomViewProps) {
                 {p.model && <span className="roster-model">{p.model}</span>}
               </span>
               {/* 自己：入座或只观战（CONTEXT.md）。房间里有 AI 玩家才出现；AI 玩家走了，已经只观战的人还能改回来 */}
-              {p.id === me && !leaving && (p.watching || props.players.some((q) => q.model)) && (
+              {p.id === me && !leaving && queuePosition > 0 && (
+                <span className="claude-queue">
+                  <span role="status">排队第 {queuePosition} 位</span>
+                  <button className="ghost" disabled={props.suspended} onClick={() => send(props.socket, { type: 'setWatching', watching: true })}>取消</button>
+                </span>
+              )}
+              {p.id === me && !queuePosition && !leaving && (p.watching || props.players.some((q) => q.model)) && (
                 <span className="segmented" role="group" aria-label={translate(props.locale, 'seatChoice')}>
                   {[false, true].map((watching) => (
                     <button
@@ -279,7 +291,7 @@ export function RoomView(props: RoomViewProps) {
                 </span>
               )}
               {/* 房主管别人的座位：电脑改强度、移除；真人移出房间 */}
-              {me === rowHost && p.id !== me && (
+              {me === rowHost && p.id !== me && (!claude || p.isComputer) && (
                 <span className="roster-controls">
                   {p.strength && (
                     <span className="segmented" role="group" aria-label={translate(props.locale, 'computerStrength', { name: p.name })}>
@@ -313,14 +325,16 @@ export function RoomView(props: RoomViewProps) {
             </li>
           ))}
         </ul>
-        {me === props.hostId ? (
+        {claude && !claude.online ? <div role="status" className="waiting">Claude 暂时离线</div>
+          : claude?.cooldownUntil ? <div className="waiting">下局 <Seconds until={claude.cooldownUntil} offset={offset} /></div>
+          : me === props.hostId ? (
           // 两段文字叠在同一格里，按钮取较宽的那段，人数变化时宽度不跳
           <button className="primary start-game" onClick={props.onStart} disabled={seated < 2 || props.suspended}>
-            <span aria-hidden={seated < 2}>{translate(props.locale, 'startGame')}</span>
+            <span aria-hidden={seated < 2}>{translate(props.locale, 'startGame')}{!!claude?.hostUntil && <> · <Seconds until={claude.hostUntil} offset={offset} /></>}</span>
             <span aria-hidden={seated >= 2}>{translate(props.locale, 'notEnoughPlayers')}</span>
           </button>
         ) : (
-          <div className="waiting">{translate(props.locale, 'waitingForStart', { name: props.hostName })}</div>
+          <div role="status" className="waiting">{claude && !props.hostId ? '等待真人入座' : translate(props.locale, 'waitingForStart', { name: props.hostName })}</div>
         )}
       </div>
     );
@@ -328,6 +342,7 @@ export function RoomView(props: RoomViewProps) {
 
   return (
     <GameBoard
+      claude={claude}
       state={publicState}
       solo={props.solo}
       shortcuts={props.shortcuts}
@@ -832,6 +847,7 @@ function CoinCount({ coins, motion, playCoin }: { coins: number; motion?: Extrac
 const TARGETED_PHASES: ReadonlySet<PublicState['phase']> = new Set(['awaitingChallenge', 'awaitingBlock', 'showdown']);
 
 function GameBoard(props: {
+  claude?: ClaudeLobby;
   state: PublicState;
   solo: boolean;
   shortcuts: boolean;
@@ -880,7 +896,7 @@ function GameBoard(props: {
   // 战绩图：和赛后揭晓一样只给获胜者，教程没有
   const [posterOpen, setPosterOpen] = useState(false);
   // 牌局结束后，或真人玩家都已出局（只剩电脑和 AI 玩家在打）时，房主可以再来一局；旁观的其他真人照常旁观，不提示等房主
-  const rematchOpen = state.phase === 'gameOver' || !state.players.some((p) => p.alive && !props.computers.has(p.id) && !props.models.has(p.id));
+  const rematchOpen = state.phase === 'gameOver' ? !props.claude : !state.players.some((p) => p.alive && !props.computers.has(p.id) && !props.models.has(p.id));
   // 还有 AI 玩家在打时，再来一局先确认一次
   const [confirmRematch, setConfirmRematch] = useState(false);
   const rematch = () => {
@@ -1197,6 +1213,7 @@ function GameBoard(props: {
       {translate(props.locale, 'passBlock')}
     </button>
   );
+  const position = (props.claude?.queue.indexOf(me ?? '') ?? -1) + 1;
   const spectatingText = translate(props.locale, props.watchOnly ? 'watchingOnly' : 'spectating');
   const body = (
       <div className="controls-body" id="controls-body" key={controlKey} {...{ inert: armed && !lit && !props.suspended ? undefined : '' }}>
@@ -1260,8 +1277,8 @@ function GameBoard(props: {
           </div>
         )}
 
-        {state.phase === 'gameOver' && me !== props.hostId && (
-          <div className="waiting">{translate(props.locale, 'waitingForRematch', { name: props.hostName })}</div>
+        {state.phase === 'gameOver' && (props.claude || me !== props.hostId) && (
+          <div className="waiting">{props.claude ? '即将返回大厅' : translate(props.locale, 'waitingForRematch', { name: props.hostName })}</div>
         )}
 
         {/* 再来一局和分享战绩是同一行的两个按钮，中间留缝。教程没有再来一局：走完只回入口菜单 */}
@@ -1282,10 +1299,19 @@ function GameBoard(props: {
           </div>
         )}
 
+        {props.claude && !props.claude.online && <div className="waiting" role="status">Claude 暂时离线</div>}
+        {props.claude && spectating && (
+          <div className="claude-queue">
+            {position > 0 && <span role="status">排队第 {position} 位</span>}
+            <button className="ghost" disabled={props.suspended} onClick={() => props.onIntent({ type: 'setWatching', watching: position > 0 })}>
+              {position ? '取消' : '下局入座'}
+            </button>
+          </div>
+        )}
         {(waiting || spectating) && (
           <div className="waiting decision-heading">
             <span>
-              {spectating && <span className="spectating" role="img" aria-label={spectatingText} title={spectatingText}><EyeIcon /></span>}
+              {spectating && !props.claude && <span className="spectating" role="img" aria-label={spectatingText} title={spectatingText}><EyeIcon /></span>}
               {waiting}
             </span>
             {waiting && timer}

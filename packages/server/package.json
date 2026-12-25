@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/index.ts",
+    "claude": "tsx src/claude-worker.mts",
     "start": "tsx src/index.ts",
     "test": "vitest run",
     "fixtures": "vitest run src/message-flows.test.ts -u",

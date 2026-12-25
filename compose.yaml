@@ -3,6 +3,7 @@ services:
     build: .
     restart: unless-stopped
     environment:
+      CLAUDE_ROOM_KEY: ${CLAUDE_ROOM_KEY:-}
       TRUST_PROXY: ${TRUST_PROXY:-0}
       # 运营数据（ADR 0015）：放在命名 volume 里，重新部署换版本目录也不丢
       DATA_DIR: /app/data

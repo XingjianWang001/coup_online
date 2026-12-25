@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
-import { COUP_GHOST_MS, parseServerError, TUTORIAL_STEPS, VERSION_MISMATCH, type ActionType, type Card, type ServerError, type TutorialLesson } from '@coup/shared';
+import { COUP_GHOST_MS, parseServerError, TUTORIAL_STEPS, VERSION_MISMATCH, type ClaudeStatus, type ActionType, type Card, type ServerError, type TutorialLesson } from '@coup/shared';
 import { clearIdentity, clearRoomCode, connect, forgetStaleRoomCode, loadIdentity, loadRoomCode, onMessage, saveIdentity, saveRoomCode, send, type ServerMessage } from './socket.ts';
 import { awaitingMe, estimateServerOffset, nameOf } from './narration.ts';
 import { scheduleAutoDismiss, TRANSIENT_MS } from './transient.ts';
@@ -13,7 +13,7 @@ import { loadLocale, localizeServerError, persistLocale, translate, type Locale 
 import type { Clock } from './clock.tsx';
 import { DealShowcase } from './DealShowcase.tsx';
 import { Wallpaper } from './icons.tsx';
-import { EntryForm, EntryHand, EntryMenu, FilingFooter, loadSoloChoice, normalizeRoomCode, saveSoloChoice, SoloForm, type EntryView, type Filing, type SoloChoice } from './Entry.tsx';
+import { ClaudeEntry, EntryForm, EntryHand, EntryMenu, FilingFooter, loadSoloChoice, normalizeRoomCode, saveSoloChoice, SoloForm, type EntryView, type Filing, type SoloChoice } from './Entry.tsx';
 import { Confirmation, CreditsPanel, RulesPanel, SettingsPanel, TutorialIntro, TutorialRuleTip } from './panels.tsx';
 import { TUTORIAL_RULE_TIPS } from './rules.ts';
 import { RoomView, TransientMessage, type Lesson } from './RoomView.tsx';
@@ -136,7 +136,7 @@ export function App() {
   const [name, setName] = useState(() => identity?.name ?? (TOY ? randomNickname() : ''));
   const nameRef = useRef(name);
   nameRef.current = name;
-  const [roomCode, setRoomCode] = useState(() => LINK_ROOM ?? loadRoomCode() ?? '');
+  const [roomCode, setRoomCode] = useState(() => LINK_ROOM ?? (loadIdentity()?.claude ? '' : loadRoomCode()) ?? '');
   const [session, dispatchSession] = useReducer(sessionReducer, initialSession);
   // 窄屏上提示条靠左、在页头的按钮组前截止（CONTEXT.md「提示条」）：按钮组的宽度随语言和版本变，量出来写进 CSS
   const headerActionsRef = useRef<HTMLDivElement>(null);
@@ -191,9 +191,20 @@ export function App() {
   const [rulesSection, setRulesSection] = useState<string | undefined>(undefined);
   const [showSettings, setShowSettings] = useState(false);
   const [showCredits, setShowCredits] = useState(false);
+  const [claude, setClaude] = useState<ClaudeStatus | null>(null);
+  useEffect(() => {
+    if (!IN_TOY) return;
+    const clear = () => setClaude(null);
+    socket.on('claudeStatus', setClaude);
+    socket.on('disconnect', clear);
+    return () => {
+      socket.off('claudeStatus', setClaude);
+      socket.off('disconnect', clear);
+    };
+  }, [socket]);
   const [entryBusy, setEntryBusy] = useState(() => !!savedRejoin());
   const [entry] = useState(() => createEntryRequests(entryBusy, (intent) => {
-    if (IN_TOY && (intent.type === 'joinRoom' || intent.type === 'createRoom' || intent.type === 'quickJoin')) {
+    if (IN_TOY && (intent.type === 'joinClaude' || intent.type === 'joinRoom' || intent.type === 'createRoom' || intent.type === 'quickJoin')) {
       setName(intent.name);
       nameRef.current = intent.name;
     }
@@ -339,7 +350,7 @@ export function App() {
           entry.finish();
           setJoinCount((n) => n + 1);
           setIdentity({ playerId: msg.playerId, name: nameRef.current, secret: msg.secret });
-          saveIdentity({ playerId: msg.playerId, name: nameRef.current, secret: msg.secret });
+          saveIdentity({ ...(msg.claude && { claude: true }), playerId: msg.playerId, name: nameRef.current, secret: msg.secret });
           saveRoomCode(msg.roomCode);
           pendingLinkRoom = null;
           replaced = false;
@@ -355,7 +366,10 @@ export function App() {
           break;
         case 'error': {
           const { roomCode: attempt, restoring } = entry.finish();
-          if (msg.code === 'roomNotFound' && attempt) setMissingRoom(attempt);
+          if (msg.code === 'toyAuth') {
+            if (restoring) clearRoomCode();
+            showError(msg);
+          } else if (msg.code === 'roomNotFound' && attempt) setMissingRoom(attempt);
           else if (restoring && !msg.inRoom) showError({ notice: 'restoreFailedNotice' });
           else showError(parseServerError(msg));
           if (msg.code === 'roomNotFound') clearRoomCode();
@@ -419,7 +433,15 @@ export function App() {
     const onConnect = () => {
       clearTimeout(offlineTimer);
       setOffline(false);
-      entry.connect(savedRejoin());
+      const restore = savedRejoin();
+      if (IN_TOY && restore && loadIdentity()?.claude) {
+        const id = socket.id;
+        void toyIdentityToken(window.toy, TOY_IDENTITY).then(token => {
+          if (socket.connected && socket.id === id) entry.connect({
+            type: 'joinClaude', name: restore.name, token: token ?? '', playerId: restore.playerId, secret: restore.secret,
+          });
+        });
+      } else entry.connect(restore);
     };
     const onConnectError = (error: Error) => {
       if (error.message === VERSION_MISMATCH) setOutdated(true);
@@ -522,6 +544,11 @@ export function App() {
     return nickname || name;
   }
 
+  const joinClaude = () => entry.submit(async () => {
+    const nickname = await toyNickname(window.toy, TOY_PROFILE);
+    const token = nickname && await toyIdentityToken(window.toy, TOY_IDENTITY);
+    return { type: 'joinClaude', name: nickname ?? '', token: token ?? '' };
+  });
   const createRoom = () => entry.submit(async () => ({ type: 'createRoom', name: await tableName() }));
   const quickJoin = () => entry.submit(async () => ({ type: 'quickJoin', name: await tableName() }));
 
@@ -663,6 +690,9 @@ export function App() {
       <Wallpaper />
       <header className="header">
         <h1>{title}</h1>
+        {!joined && entryView === 'menu' && claude && (
+          <ClaudeEntry room={claude} busy={entryBusy} offset={serverOffsetMs ?? 0} onJoin={joinClaude} />
+        )}
         <div className="header-actions" ref={headerActionsRef}>
           <button className="ghost" onClick={() => { setRulesSection(undefined); setShowRules((v) => !v); }}>
             {translate(locale, showRules ? 'closeRules' : 'rules')}
@@ -855,6 +885,7 @@ export function App() {
       ) : (
         <RoomView
           roomCode={joined}
+          claude={session.claude}
           solo={solo}
           lesson={lesson}
           lessonInStage={lessonInStage(stages)}

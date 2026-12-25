@@ -1,6 +1,7 @@
 // AI 玩家（CONTEXT.md、ADR 0022）的入口：外部 AI 通过 /mcp 上的五个工具入座、等局面、出招、表态、离开。
 // 上半部分是座位（AiSeats），不碰协议，测试直接用它；下半部分把它包成 MCP 工具。
 // 给 AI 看的文字只有英文：模型都读得懂，也不经过客户端的两套文案（ADR 0008）
+import { randomBytes } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { isDeepStrictEqual } from 'node:util';
@@ -153,12 +154,35 @@ export class AiSeats {
 
   constructor(private rooms: ReadonlyMap<string, Room>) {}
 
+  // 只有独立客户端能领取保留席。掉线重领时轮换凭证，旧 wait 不再有权取牌。
+  claimClaude(room: Room) {
+    const c = room.claude;
+    if (!c || c.online) throw new ClientError({ code: 'serverBusy' });
+    const p = c.ai;
+    const ticket = randomBytes(32).toString('hex');
+    const seat: Seat = { ticket, room, playerId: p.id, socketId: p.socketId, told: { game: 0, log: 0, events: 0 }, stage: '', calls: 0, waits: 0 };
+    this.seats.set(ticket, seat);
+    c.reason = '';
+    room.aiReturned(p.id);
+    this.rest(seat);
+    return { ticket, rules: RULES };
+  }
+
+  releaseClaude(ticket: string, reason: string) {
+    const seat = this.seats.get(ticket);
+    if (!seat?.room.claude) return;
+    this.drop(seat);
+    seat.wake?.();
+    seat.room.claude.reason = reason;
+    seat.room.markDisconnected(seat.playerId, seat.socketId);
+  }
+
   join(roomCode: string, name: string, model: string, address: string) {
     reserveAiJoin(address);
     for (const seat of this.seats.values()) if (!this.seated(seat)) this.drop(seat);
     if (this.seats.size >= MAX_AI_SEATS) throw new ClientError({ code: 'serverBusy' });
     const room = this.rooms.get(roomCode.trim().toUpperCase());
-    if (!room) throw new ClientError({ code: 'roomNotFound' });
+    if (!room || room.claude) throw new ClientError({ code: 'roomNotFound' });
     const socketId = `mcp:${(this.count += 1)}`;
     const p = room.seatAi(name, model, socketId);
     const seat: Seat = { ticket: p.secret, room, playerId: p.id, socketId, told: { game: 0, log: 0, events: 0 }, stage: '', calls: 0, waits: 0 };
@@ -231,6 +255,7 @@ export class AiSeats {
 
   async leave(ticket: string) {
     return this.use(ticket, async (seat) => {
+      if (seat.room.claude) throw new ToolError('Reserved seat.');
       seat.room.leavePlayer(seat.playerId, seat.socketId);
       this.drop(seat);
       return { status: 'left' as const, next: 'You left the room.' };
@@ -242,8 +267,8 @@ export class AiSeats {
     for (const seat of this.seats.values()) if (seat.room === room) seat.wake?.();
   }
 
-  private seated({ room, playerId }: Seat): boolean {
-    return this.rooms.get(room.code) === room && room.players.has(playerId);
+  private seated({ room, playerId, ticket }: Seat): boolean {
+    return this.seats.has(ticket) && this.rooms.get(room.code) === room && room.players.has(playerId);
   }
 
   private gone(seat: Seat): ToolError {
@@ -275,6 +300,7 @@ export class AiSeats {
   private rest(seat: Seat): void {
     clearTimeout(seat.idle);
     seat.idle = setTimeout(() => {
+      if (seat.room.claude) return this.releaseClaude(seat.ticket, '连接超时');
       if (this.seated(seat)) seat.room.markDisconnected(seat.playerId, seat.socketId);
       else this.drop(seat);
     }, AI_IDLE_MS);
@@ -291,6 +317,7 @@ export class AiSeats {
     seat.stage = this.stageOf(room);
     const state = room.getPublicState();
     if (!state) {
+      if (room.claude) return { status: 'lobby' as const, generation: room.claude.generation, next: NEXT.lobby };
       return { status: 'lobby' as const, players: room.playerList.filter((p) => !p.watching).map((p) => ({ name: p.name, kind: kindOf(p), ...(p.id === playerId && { you: true }) })), next: NEXT.lobby };
     }
     const events = this.news(seat, state, since);
@@ -303,10 +330,11 @@ export class AiSeats {
     const status = state.phase === 'gameOver' ? 'game_over' : legal.length ? 'your_decision' : !me ? 'watching' : me.alive ? 'waiting' : 'eliminated';
     return {
       status: status as 'game_over' | 'your_decision' | 'watching' | 'waiting' | 'eliminated',
+      ...(room.claude && { generation: room.claude.generation, game: room.gameNumber }),
       ...(me && { you: ref(playerId), yourCards: hand.map((c) => c.role) }),
       players: state.players.map((p) => {
         const listed = names.get(p.id);
-        return { id: ref(p.id), name: p.name, ...(listed && { kind: kindOf(listed) }), coins: p.coins, hiddenCards: p.handCount, revealedCards: p.revealed, alive: p.alive };
+        return { id: ref(p.id), ...(room.claude ? {} : { name: p.name }), ...(listed && { kind: kindOf(listed) }), coins: p.coins, hiddenCards: p.handCount, revealedCards: p.revealed, alive: p.alive };
       }),
       ...(state.winnerId && { winner: ref(state.winnerId) }),
       ...(state.currentPlayerId && { turnOf: ref(state.currentPlayerId) }),

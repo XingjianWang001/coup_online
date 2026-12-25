@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { isValidNickname, MAX_PLAYERS, parseClientIntent, STRENGTHS, type Role, type Strength } from '@coup/shared';
+import { isValidNickname, MAX_PLAYERS, parseClientIntent, STRENGTHS, type ClaudeStatus, type Role, type Strength } from '@coup/shared';
 import { BigCard, followPointer, leavePointer, shineAt } from './icons.tsx';
 import { animate, EASE_OUT, motionOff } from './motion.ts';
 import { translate, type Locale } from './localization.ts';
@@ -8,8 +8,40 @@ import { TOY } from './edition.ts';
 
 export type EntryView = 'menu' | 'solo' | 'multiplayer';
 
-// 入口菜单（CONTEXT.md「入口」）：经加入链接进来的人不经过这里
-// 教程不问任何东西，先弹剧情铺垫，点「开始」就开局
+export function Seconds({ until, offset }: { until: number; offset: number }) {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => tick(n => n + 1), 500);
+    return () => clearInterval(timer);
+  }, []);
+  return <span role="timer">{Math.max(0, Math.ceil((until - Date.now() - offset) / 1000))} 秒</span>;
+}
+
+export function ClaudeEntry({ room, busy, offset, onJoin }: { room: ClaudeStatus; busy: boolean; offset: number; onJoin: () => void }) {
+  return (
+    <aside className="claude-entry" aria-label="实验功能">
+      <svg width="32" height="32" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+        <path d="M12 4h8m-7 0v8L5 25a2 2 0 0 0 2 3h18a2 2 0 0 0 2-3l-8-13V4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+        <path d="M8 25.5 12 19q2-1 4 0t4 0l4 6.5Z" fill="currentColor" />
+        <circle cx="16" cy="15" r="1.3" fill="currentColor" />
+      </svg>
+      <div>
+        <button disabled={busy || room.full} onClick={onJoin} aria-describedby="claude-status">
+          与 Claude 对战
+          {!room.full && <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+            <path d="m5 3 4 4-4 4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>}
+        </button>
+        <div id="claude-status" role="status" aria-live={room.cooldownUntil ? 'off' : 'polite'}>
+          {busy ? '正在加入…' : room.playing ? (room.full ? '正在对战中 · 已满' : '正在对战中 · 观战')
+            : room.full ? '已满' : room.cooldownUntil ? <>下局 <Seconds until={room.cooldownUntil} offset={offset} /></> : '可加入'}
+        </div>
+      </div>
+    </aside>
+  );
+}
+
+// 经加入链接进来的人不经过主菜单。
 export function EntryMenu(props: { locale: Locale; onView: (view: EntryView) => void; onTutorial: () => void; onSettings: () => void; onCredits: () => void }) {
   return (
     <div className="entry-form">
