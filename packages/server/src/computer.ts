@@ -122,13 +122,16 @@ export const STANDARD = {
   // 牌堆记忆：知道在牌堆里的牌（自己交换时放回的、对质证明为真洗回的），按还在里面的概率折算成张数时乘这么多。
   // 0 即不记：普通电脑不记，免得自对弈区间变了样
   DECK_MEMORY: 0,
-  // 选目标的打分：每张暗牌、每枚金币、金币够政变、手里多半拿着值钱的角色（只有推测手牌的电脑看得到）、随机，各加多少分
-  TARGET: { cards: 3, coins: 0.5, armed: 0, roles: 0, noise: 3 },
+  // 选目标的打分：每张暗牌、每枚金币、金币够政变、手里多半拿着值钱的角色（只有推测手牌的电脑看得到）、
+  // 他用政变和暗杀打掉过的每点影响力、随机，各加多少分
+  TARGET: { cards: 3, coins: 0.5, armed: 0, roles: 0, kills: 0, noise: 3 },
   // 推测手牌（belief.ts）：没有某角色却声称它的可能，相对有它时。0 即不推测，普通和进阶电脑照旧看仍作数的声称
   BLUFF_PRIOR: 0,
-  // 以下几项只在推测手牌时用。对方多半在诈唬的把握超过 DOUBT_BAR 才想质疑；这次暗杀成了自己就出局时改用 DYING_BAR，
+  // 以下几项只在推测手牌时用。对方多半在诈唬的把握超过 DOUBT_BAR 才想质疑，门槛两边各留 DOUBT_WIDTH 宽的一段随机，别人摸不准；
+  // 声称冲着自己来时门槛降到 1 / (1 / DOUBT_BAR + 代价)：质疑赢了能免掉这份代价（HARM）。这次暗杀成了自己就出局时改用 DYING_BAR，
   // 不质疑就装女伯爵；BLOCK_FEAR：选目标时，他多半挡得住就少这么多分
   DOUBT_BAR: 0,
+  DOUBT_WIDTH: 0,
   DYING_BAR: 0,
   BLOCK_FEAR: 0,
   // 每局开始时三项倾向各从这个区间里均匀抽
@@ -170,47 +173,49 @@ export const STRONG: Tuning = {
   TARGET: STANDARD.TARGET,
   BLUFF_PRIOR: 0,
   DOUBT_BAR: 0,
+  DOUBT_WIDTH: 0,
   DYING_BAR: 0,
   BLOCK_FEAR: 0,
   TEMPERAMENT: { bluff: [0.24, 0.33], suspicion: [0.43, 0.9], aggression: [0.48, 0.55] },
 };
 
 // 推理电脑（ADR 0023）：推测手牌，参数是 TARGET=deductive 自对弈调参的输出，同样不要凭手感改。
-// 调出来的倾向：比进阶更老实（诈唬倾向接近 0），诈唬留给阻挡和走投无路；最看重留住女伯爵；更看重金币多、够政变的人。
-// 手动加诈唬试过：胜率和防守都变差
+// 调参先保做派、再求胜率：诈唬和质疑的总量要落在普通电脑那样的区间里，免得被人读出规律。
+// 只求胜率调出来的是几乎不诈唬、不质疑，两回合就把手牌说了出来
 export const DEDUCTIVE: Tuning = {
-  WORTH: { duke: 0.544, captain: 0.922, assassin: 3.76, contessa: 7.23, ambassador: 3.42 },
-  THREAT: 2.77,
-  HARM: { foreignAid: 0.107, steal: 0.77, assassinate: 3.32 },
+  WORTH: { duke: 0.385, captain: 0.489, assassin: 6.44, contessa: 6.83, ambassador: 4.75 },
+  THREAT: 1.39,
+  HARM: { foreignAid: 1.13, steal: 0.542, assassinate: 3.13 },
   BYSTANDER: 0.137,
-  GRATITUDE: 0.515,
-  ALLY: 0.248,
-  RECIPROCITY: 0.238,
-  NEW_BLUFF: 0.126,
-  FAKE_BLOCK: { foreignAid: 0.335, steal: 0.661, assassinate: 0.439 },
-  REPEAT_BLUFF: 2.3,
+  GRATITUDE: 0.283,
+  ALLY: 2.03,
+  RECIPROCITY: 0.582,
+  NEW_BLUFF: 0.573,
+  FAKE_BLOCK: { foreignAid: 0.495, steal: 0.872, assassinate: 0.652 },
+  REPEAT_BLUFF: 3.35,
   STORY_ROLES: 2,
   RECKLESS_BLUFF: 0.9,
-  COUP_EAGERNESS: 0.991,
+  COUP_EAGERNESS: 0.969,
   GUARDED: 0.001,
-  SLOWPLAY: 0.683,
+  SLOWPLAY: 0.861,
   CONTRADICTION: 5.4,
   PROVEN_FLOOR: 0.29,
-  STRUGGLE: 4.34,
-  COUP_HARM: 1.52,
-  RESTRAINT: 0.738,
-  ACTION_WEIGHT: { income: 0.195, foreignAid: 2.45, tax: 8.02, steal: 3.4, assassinate: 2.98, exchange: 4.55 },
-  AGGRESSION_WEIGHT: { steal: 5.72, assassinate: 0.977 },
+  STRUGGLE: 5.35,
+  COUP_HARM: 1.2,
+  RESTRAINT: 0.95,
+  ACTION_WEIGHT: { income: 3.2, foreignAid: 2.8, tax: 4.8, steal: 0.993, assassinate: 3.23, exchange: 5.9 },
+  AGGRESSION_WEIGHT: { steal: 7.03, assassinate: 0.112 },
   DOUBT_BASE: 0.009,
   DOUBT_SLOPE: 0.014,
-  DOUBT_CAP: 0.499,
-  DECK_MEMORY: 1.03,
-  TARGET: { cards: 3.33, coins: 0.852, armed: 1.15, roles: 0.815, noise: 2.83 },
-  BLUFF_PRIOR: 0.114,
-  DOUBT_BAR: 0.869,
-  DYING_BAR: 0.368,
-  BLOCK_FEAR: 5.29,
-  TEMPERAMENT: { bluff: [0.0145, 0.043], suspicion: [0.475, 0.834], aggression: [0.63, 0.732] },
+  DOUBT_CAP: 0.946,
+  DECK_MEMORY: 0.953,
+  TARGET: { cards: 5.39, coins: 0.544, armed: 2.76, roles: 0.15, kills: 1.71, noise: 2.87 },
+  BLUFF_PRIOR: 0.204,
+  DOUBT_BAR: 0.921,
+  DOUBT_WIDTH: 0.071,
+  DYING_BAR: 0.394,
+  BLOCK_FEAR: 9.1,
+  TEMPERAMENT: { bluff: [0.582, 0.731], suspicion: [0.653, 0.866], aggression: [0.156, 0.8] },
 };
 
 export const TUNINGS: Record<Strength, Tuning> = { standard: STANDARD, strong: STRONG, deductive: DEDUCTIVE };
@@ -251,6 +256,7 @@ interface Memory {
   // ponytail: 摸走的牌去了谁手里不追；自己交换时摸到的就是记着的那张，也只按概率打折
   deck: { role: Role; p: number }[];
   evidence: Evidence[]; // 推测手牌用的证据，按发生的先后
+  hits: Map<string, number>; // 各玩家用政变和暗杀打掉过别人多少点影响力
 }
 
 // 电脑玩家自己交换时放回牌堆的角色。at：本局事件里自己那次 exchangeDrew 的下标。只有这个座位看得到，由 moveForSeat 记下
@@ -262,7 +268,7 @@ export interface Returned {
 // ponytail: 每次决定都把本局的事件（Room.gameEvents，一局内只增不减）从头数一遍。一局几百条事件、一次决定几微秒；
 // 事件多到要紧时改成随事件增量更新
 export function recall(events: readonly GameEvent[], me: string, ids: readonly string[], RECIPROCITY: number, returned: readonly Returned[]): Memory {
-  const memory: Memory = { standing: new Map(), story: new Set(), caught: new Map(), proven: new Map(), lacking: new Map(), favor: new Map(), deck: [], evidence: [] };
+  const memory: Memory = { standing: new Map(), story: new Set(), caught: new Map(), proven: new Map(), lacking: new Map(), favor: new Map(), deck: [], evidence: [], hits: new Map() };
   // 牌堆张数整局不变：每人的暗牌加明牌总是 2 张（交换选牌的片刻除外）
   const deckSize = ROLE_ORDER.length * ROLE_COPIES - 2 * ids.length;
   const drawn = (survive: number) => memory.deck.forEach((card) => (card.p *= survive));
@@ -271,6 +277,7 @@ export function recall(events: readonly GameEvent[], me: string, ids: readonly s
   // 最近一次声称冲着谁来：行动的目标，阻挡则是被拦下的行动者
   let actor: string | undefined;
   let aimedAt: string | undefined;
+  let victim: string | undefined; // 最近一次行动的目标
   // 两人对峙、行动者只剩 1 张暗牌、对手已够政变：暗杀和偷窃是走投无路（见 rescue），谁都会这么声称
   const coins = new Map<string, number>();
   const lost = new Map<string, number>();
@@ -310,7 +317,7 @@ export function recall(events: readonly GameEvent[], me: string, ids: readonly s
       }
       if (e.actorId === me && e.targetId) befriend(e.targetId, -RECIPROCITY);
       actor = e.actorId;
-      aimedAt = e.targetId;
+      aimedAt = victim = e.targetId;
     } else if (e.type === 'blocked') {
       note(e.blockerId, e.role, turn?.action);
       turn = undefined;
@@ -340,7 +347,11 @@ export function recall(events: readonly GameEvent[], me: string, ids: readonly s
       lost.set(e.playerId, (lost.get(e.playerId) ?? 0) + 1);
       memory.evidence.push({ id: e.playerId, kind: 'lost', role: e.role });
       if (owing === e.playerId) owing = undefined;
-      else if (turn?.action === 'assassinate' && e.playerId === turn.targetId) wave();
+      else {
+        // 不是在付对质的账：是政变或暗杀打掉的，记在行动者头上
+        if (actor && e.playerId === victim) memory.hits.set(actor, (memory.hits.get(actor) ?? 0) + 1);
+        if (turn?.action === 'assassinate' && e.playerId === turn.targetId) wave();
+      }
     } else if (e.type === 'exchangeDrew') {
       memory.standing.delete(e.playerId); // 交换之后手里是什么牌没人知道
       memory.lacking.delete(e.playerId);
@@ -368,7 +379,7 @@ export function decideComputerIntent(
   tuning: Tuning = STANDARD,
   returned: readonly Returned[] = [],
 ): ComputerIntent | null {
-  const { WORTH, THREAT, HARM, BYSTANDER, GRATITUDE, ALLY, NEW_BLUFF, FAKE_BLOCK, REPEAT_BLUFF, STORY_ROLES, RECKLESS_BLUFF, COUP_EAGERNESS, GUARDED, SLOWPLAY, CONTRADICTION, PROVEN_FLOOR, STRUGGLE, COUP_HARM, RESTRAINT, ACTION_WEIGHT, AGGRESSION_WEIGHT, DOUBT_BASE, DOUBT_SLOPE, DOUBT_CAP, DECK_MEMORY, TARGET, BLUFF_PRIOR, DOUBT_BAR, DYING_BAR, BLOCK_FEAR } = tuning;
+  const { WORTH, THREAT, HARM, BYSTANDER, GRATITUDE, ALLY, NEW_BLUFF, FAKE_BLOCK, REPEAT_BLUFF, STORY_ROLES, RECKLESS_BLUFF, COUP_EAGERNESS, GUARDED, SLOWPLAY, CONTRADICTION, PROVEN_FLOOR, STRUGGLE, COUP_HARM, RESTRAINT, ACTION_WEIGHT, AGGRESSION_WEIGHT, DOUBT_BASE, DOUBT_SLOPE, DOUBT_CAP, DECK_MEMORY, TARGET, BLUFF_PRIOR, DOUBT_BAR, DOUBT_WIDTH, DYING_BAR, BLOCK_FEAR } = tuning;
   const me = own.playerId;
   const self = state.players.find((p) => p.id === me);
   if (!self?.alive) return null;
@@ -407,7 +418,7 @@ export function decideComputerIntent(
   const holds = BLUFF_PRIOR ? (id: string, role: Role) => (inferred ??= inferHands(memory.evidence, rivals, unseenRoles(known), bluffRate))(id, role) : undefined;
   // 某人挡得住这个行动的概率；超过门槛多少换成 0 到 1 的意愿，在门槛附近留一段随机，别人摸不准
   const canBlock = (id: string, action: ActionType) => 1 - BLOCK_ROLES[action].reduce((p, r) => p * (1 - holds!(id, r)), 1);
-  const beyond = (p: number, bar: number) => 1 / (1 + Math.exp((bar - p) / 0.07));
+  const beyond = (p: number, bar: number) => 1 / (1 + Math.exp((bar - p) / DOUBT_WIDTH));
 
   // 两人对峙的残局，轮到自己时对手有 foeCoins、自己有 myCoins 金币：能把对手打出局或拦住他下回合政变的行动。
   // 他只剩 1 点影响力时政变、暗杀能先打倒他；偷完他就不够政变也拦得住，政变、暗杀他 2 点影响力中的 1 点拦不住。
@@ -459,6 +470,7 @@ export function decideComputerIntent(
       (p.coins >= COUP_COST ? TARGET.armed : 0) +
       (holds ? TARGET.roles * ROLE_ORDER.reduce((sum, r) => sum + (holds(p.id, r) * WORTH[r]) / 5, 0) : 0) -
       (holds && action ? BLOCK_FEAR * canBlock(p.id, action) : 0) +
+      TARGET.kills * (memory.hits.get(p.id) ?? 0) +
       (p.id === memory.attacker ? 1 + 2 * temperament.aggression : 0) -
       ALLY * (memory.favor.get(p.id) ?? 0) +
       random() * TARGET.noise;
@@ -496,11 +508,11 @@ export function decideComputerIntent(
     const struggle = 1 + STRUGGLE * coupRisk;
     const stealStalls = foe.coins < COUP_COST + STEAL_AMOUNT;
     // 仍作数地声称过能挡它的角色的人多半会挡：有别人可打就不打他，只剩这样的人可打时少做（GUARDED）
-    // 推测手牌的电脑先挑好目标，再按他挡不住的把握定权重
+    // 推测手牌的电脑先挑好目标，再按他挡不住的把握定权重。把握取平方：多半会被挡下的行动白费一个回合，不如收入
     const aim = (action: ActionType, candidates: PublicPlayerView[]) => {
       if (holds && candidates.length) {
         const id = pickTarget(candidates, action);
-        return { targets: candidates.filter((p) => p.id === id), weight: 1 - canBlock(id, action) };
+        return { targets: candidates.filter((p) => p.id === id), weight: (1 - canBlock(id, action)) ** 2 };
       }
       const open = candidates.filter((p) => !BLOCK_ROLES[action].some((r) => stillClaims(p.id, r)));
       return open.length ? { targets: open, weight: 1 } : { targets: candidates, weight: GUARDED };
@@ -563,6 +575,9 @@ export function decideComputerIntent(
       (aimedAtMe && !blockable && !nothingToSteal ? (HARM[action] ?? 0) : 0) +
       GRATITUDE * (aimedAt ? (memory.favor.get(aimedAt) ?? 0) : 0) +
       COUP_HARM * coupRisk;
+    // 推理电脑：有代价时不等别人出头，代价越大门槛越低。自己的行动被挡下时不只看门槛，至少照「他在装」的把握质疑：
+    // 头一回声称能挡的人也有两三成被质疑。这一条是做派，不交给调参：只求胜率的话几乎不质疑阻挡，谁都可以放心装
+    if (bluffing !== undefined && stake) return Math.min(DOUBT_CAP, Math.max(beyond(bluffing, 1 / (1 / DOUBT_BAR + stake)), aimedAtMe && !onAction ? bluffing : 0)) * caution;
     return (perSeat(p) * calm * (stake ? 1 : BYSTANDER) + p * stake) * caution;
   };
 

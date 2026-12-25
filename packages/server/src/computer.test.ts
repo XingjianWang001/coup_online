@@ -1077,6 +1077,28 @@ describe('decideComputerIntent', () => {
       const at = (id: string) => count(400, t, 'a', (i) => i.type === 'chooseAction' && i.action === 'steal' && i.targetId === id);
       expect(at('b')).toBeGreaterThan(4 * at('c'));
     });
+
+    it('偷窃被声称挡下之后不白送回合：只剩他可偷时很少再偷', () => {
+      // c 的大使是装的。a 偷 c，c 装大使挡下，没人质疑；之后只有 c 有金币可偷
+      const t = table({ a: ['captain', 'contessa'], b: ['duke', 'assassin'], c: ['duke', 'contessa'] });
+      t.did(chooseAction(t.g, 'a', 'steal', 'c'));
+      for (const id of ['b', 'c']) t.did(passChallenge(t.g, id));
+      t.did(block(t.g, 'c', 'ambassador'));
+      for (const id of ['a', 'b']) t.did(passChallenge(t.g, id));
+      t.income('b', 'c');
+      seat(t.g, 'b').coins = 0;
+      expect(count(400, t, 'a', (i) => i.type === 'chooseAction' && i.action === 'steal')).toBeLessThan(60);
+    });
+
+    it('自己的偷窃被挡下时常质疑，旁人很少替他质疑', () => {
+      const t = table({ a: ['captain', 'contessa'], b: ['duke', 'assassin'], c: ['duke', 'contessa'] });
+      t.did(chooseAction(t.g, 'a', 'steal', 'c'));
+      for (const id of ['b', 'c']) t.did(passChallenge(t.g, id));
+      t.did(block(t.g, 'c', 'ambassador'));
+      const challenges = (id: string) => count(400, t, id, (i) => i.type === 'challenge');
+      expect(challenges('a')).toBeGreaterThan(80);
+      expect(challenges('b')).toBeLessThan(20);
+    });
   });
 
   describe('保牌看眼前的威胁', () => {
@@ -1255,7 +1277,8 @@ describe('电脑玩家自对弈', { timeout: 30_000 }, () => {
     const random = seeded(SEED + seats.length);
     vi.spyOn(Math, 'random').mockImplementation(random); // 引擎洗牌也跟着种子走
     const ids = seats.map((_, i) => `p${i}`);
-    const stats = { wins: seats.map(() => 0), claims: 0, bluffs: 0, challenges: 0, caught: 0, blockWindows: 0, overStory: 0 };
+    // blocked、fought：偷窃和外援被挡下的次数，其中行动的人自己质疑的次数
+    const stats = { wins: seats.map(() => 0), claims: 0, bluffs: 0, challenges: 0, caught: 0, blockWindows: 0, overStory: 0, blocked: 0, fought: 0 };
     for (let n = 0; n < games; n++) {
       const where = `seed ${SEED}, ${seats.length} players, game ${n}`;
       const g = createGame(ids.map((id) => ({ id, name: id })), { startingPlayerId: ids[Math.floor(random() * ids.length)] });
@@ -1288,6 +1311,10 @@ describe('电脑玩家自对弈', { timeout: 30_000 }, () => {
           roles.add(role);
         }
         if (intent.type === 'challenge') stats.challenges++;
+        if (g.pending && g.pending.type !== 'assassinate') {
+          if (intent.type === 'block') stats.blocked++;
+          if (intent.type === 'challenge' && g.challengeSubject === 'block' && id === g.pending.actorId) stats.fought++;
+        }
         const wasBlockWindow = g.phase === 'awaitingBlock';
         const produced = moveForSeat(g, id, events, intent, minds[ids.indexOf(id)].returned);
         checkInvariants(g, where);
@@ -1354,9 +1381,18 @@ describe('电脑玩家自对弈', { timeout: 30_000 }, () => {
     expect(two.wins[0] / 1500, `seed ${SEED}`).toBeGreaterThan(0.55);
   }, 60_000);
 
-  // 调参时约 31%。推理电脑出局就停：剩下两个进阶电脑偶尔会都装队长互偷几百回合（进阶已有的问题，推理电脑在场不会）
-  it('推理电脑对进阶电脑：4 人局 1 对 3 胜率高于 27%', () => {
+  // 推理电脑要让人摸不准（ADR 0023）：诈唬和质疑的总量落在和普通电脑一样的区间里，不因为自对弈里老实更占便宜就不诈唬、不质疑
+  it('推理电脑自对弈：4 人局诈唬占全部角色声称的 20% 到 40%，以质疑收场的声称占 10% 到 25%，偷窃和外援被挡下后自己质疑的占 25% 到 50%', () => {
+    const { claims, bluffs, challenges, blocked, fought } = play(1000, Array<Seat>(4).fill(deductive));
+    within(bluffs / claims, 0.2, 0.4);
+    within(challenges / claims, 0.1, 0.25);
+    within(fought / blocked, 0.25, 0.5);
+  }, 60_000);
+
+  // 胜率让位给做派（ADR 0023），这里只防它变成送分的。调参时约 25%，和平均持平：进阶电脑很少装阻挡，常质疑阻挡对它吃亏。
+  // 推理电脑出局就停：剩下两个进阶电脑偶尔会都装队长互偷几百回合（进阶已有的问题，推理电脑在场不会）
+  it('推理电脑对进阶电脑：4 人局 1 对 3 胜率不低于 20%（平均 25%）', () => {
     const { wins } = play(2000, [deductive, strong, strong, strong], true);
-    expect(wins[0] / 2000, `seed ${SEED}`).toBeGreaterThan(0.27);
+    expect(wins[0] / 2000, `seed ${SEED}`).toBeGreaterThan(0.2);
   }, 60_000);
 });
