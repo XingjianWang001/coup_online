@@ -477,7 +477,7 @@ input:focus-visible {
   --lift: -18px;
   z-index: 1;
 }
-/* 抽出来时牌面扫过一道淡光（翻牌时的那道 card-sheen），只扫一次：这张牌还能再点 */
+/* 抽出来时牌面扫光一次：这张牌还能再点 */
 .entry-slot.picked .entry-card::after { animation: card-sheen 580ms ease-out 120ms; }
 /* 变成大牌（Entry.tsx 的 EntrySpotlight）期间，手里这张让出来，大牌收回落地后再显出来 */
 .entry-slot.shown { visibility: hidden; }
@@ -1651,13 +1651,17 @@ input:focus-visible {
    选中时外面还有一圈金框，再加内框就是三道线 */
 .card-back {
   --lattice: 5px;
+  --rose-size: 68%;
+  --rose: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-50 -50 100 100'%3E%3Cg fill='none' stroke='%23000' stroke-width='1.6'%3E%3Ccircle r='48'/%3E%3Ccircle r='45'/%3E%3Ccircle cx='21' r='21' transform='rotate(0)'/%3E%3Ccircle cx='21' r='21' transform='rotate(20)'/%3E%3Ccircle cx='21' r='21' transform='rotate(40)'/%3E%3Ccircle cx='21' r='21' transform='rotate(60)'/%3E%3Ccircle cx='21' r='21' transform='rotate(80)'/%3E%3Ccircle cx='21' r='21' transform='rotate(100)'/%3E%3Ccircle cx='21' r='21' transform='rotate(120)'/%3E%3Ccircle cx='21' r='21' transform='rotate(140)'/%3E%3Ccircle cx='21' r='21' transform='rotate(160)'/%3E%3Ccircle cx='21' r='21' transform='rotate(180)'/%3E%3Ccircle cx='21' r='21' transform='rotate(200)'/%3E%3Ccircle cx='21' r='21' transform='rotate(220)'/%3E%3Ccircle cx='21' r='21' transform='rotate(240)'/%3E%3Ccircle cx='21' r='21' transform='rotate(260)'/%3E%3Ccircle cx='21' r='21' transform='rotate(280)'/%3E%3Ccircle cx='21' r='21' transform='rotate(300)'/%3E%3Ccircle cx='21' r='21' transform='rotate(320)'/%3E%3Ccircle cx='21' r='21' transform='rotate(340)'/%3E%3Ccircle r='5'/%3E%3C/g%3E%3C/svg%3E")
+    center / var(--rose-size) var(--rose-size) no-repeat;
+  --grid:
+    repeating-linear-gradient(45deg, transparent 0 var(--lattice), color-mix(in srgb, var(--gold-dim) 40%, transparent) var(--lattice) calc(var(--lattice) + 1px)),
+    repeating-linear-gradient(-45deg, transparent 0 var(--lattice), color-mix(in srgb, var(--gold-dim) 40%, transparent) var(--lattice) calc(var(--lattice) + 1px));
   position: relative;
   display: block;
   border-radius: var(--r-md);
   border: 1px solid var(--gold-dim);
-  background:
-    repeating-linear-gradient(45deg, transparent 0 var(--lattice), color-mix(in srgb, var(--gold-dim) 40%, transparent) var(--lattice) calc(var(--lattice) + 1px)),
-    repeating-linear-gradient(-45deg, transparent 0 var(--lattice), color-mix(in srgb, var(--gold-dim) 40%, transparent) var(--lattice) calc(var(--lattice) + 1px)),
+  background: var(--grid),
     radial-gradient(circle at 50% 45%, oklch(0.30 0.035 152), oklch(0.23 0.03 152));
   box-shadow: inset 0 0 0 3px var(--felt), inset 0 0 0 4px color-mix(in srgb, var(--gold) 35%, transparent);
 }
@@ -1665,16 +1669,15 @@ input:focus-visible {
 .card-back::before {
   content: '';
   position: absolute;
-  inset: 16%;
-  background: radial-gradient(circle, var(--brass-dim-hi), var(--gold-dim));
+  inset: 0;
+  background: radial-gradient(circle, var(--brass-dim-hi), var(--gold-dim)) center / var(--rose-size) var(--rose-size) no-repeat;
   opacity: 0.55;
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-50 -50 100 100'%3E%3Cg fill='none' stroke='%23000' stroke-width='1.6'%3E%3Ccircle r='48'/%3E%3Ccircle r='45'/%3E%3Ccircle cx='21' r='21' transform='rotate(0)'/%3E%3Ccircle cx='21' r='21' transform='rotate(20)'/%3E%3Ccircle cx='21' r='21' transform='rotate(40)'/%3E%3Ccircle cx='21' r='21' transform='rotate(60)'/%3E%3Ccircle cx='21' r='21' transform='rotate(80)'/%3E%3Ccircle cx='21' r='21' transform='rotate(100)'/%3E%3Ccircle cx='21' r='21' transform='rotate(120)'/%3E%3Ccircle cx='21' r='21' transform='rotate(140)'/%3E%3Ccircle cx='21' r='21' transform='rotate(160)'/%3E%3Ccircle cx='21' r='21' transform='rotate(180)'/%3E%3Ccircle cx='21' r='21' transform='rotate(200)'/%3E%3Ccircle cx='21' r='21' transform='rotate(220)'/%3E%3Ccircle cx='21' r='21' transform='rotate(240)'/%3E%3Ccircle cx='21' r='21' transform='rotate(260)'/%3E%3Ccircle cx='21' r='21' transform='rotate(280)'/%3E%3Ccircle cx='21' r='21' transform='rotate(300)'/%3E%3Ccircle cx='21' r='21' transform='rotate(320)'/%3E%3Ccircle cx='21' r='21' transform='rotate(340)'/%3E%3Ccircle r='5'/%3E%3C/g%3E%3C/svg%3E")
-    center / contain no-repeat;
+  mask: var(--rose);
 }
 
 /* 大牌背（发牌展示、对峙舞台）：格子按大牌放大，纹章更实 */
-:is(.showcase-flipper .card-back, .card-back.stage-back) { --lattice: 9px; }
-:is(.showcase-flipper .card-back, .card-back.stage-back)::before { inset: 22%; opacity: 0.7; }
+:is(.showcase-flipper .card-back, .card-back.stage-back) { --lattice: 9px; --rose-size: 56%; }
+:is(.showcase-flipper .card-back, .card-back.stage-back)::before { opacity: 0.7; }
 
 .inline-icon {
   display: inline-block;
@@ -3256,7 +3259,6 @@ body:has(.stage-overlay[open]) .seat.winner .seat-crown { visibility: hidden; }
 .showcase-cards {
   display: flex;
   gap: var(--gap);
-  perspective: 900px;
 }
 
 .showcase-slot {
@@ -3272,6 +3274,7 @@ body:has(.stage-overlay[open]) .seat.winner .seat-crown { visibility: hidden; }
 .showcase-flipper {
   position: relative;
   display: grid;
+  aspect-ratio: 5 / 7;
   transform-style: preserve-3d;
 }
 .showcase-flipper > * {
@@ -3288,9 +3291,12 @@ body:has(.stage-overlay[open]) .seat.winner .seat-crown { visibility: hidden; }
 }
 
 .showcase-flipper.dealt {
+  --flip-start: calc(var(--landed) + var(--order) * 150ms);
+  /* 这条缓动在约 87ms 时转到侧边，正反两道光在这里交接。 */
+  --back-time: 87ms;
   animation:
     deal-in 560ms calc(var(--lead) + var(--order) * 150ms) both,
-    flip-up 420ms cubic-bezier(0.33, 1, 0.68, 1) calc(var(--landed) + var(--order) * 150ms) both;
+    flip-up 420ms cubic-bezier(0.33, 1, 0.68, 1) var(--flip-start) both;
 }
 /* 先越过落点停在其下方，再上移到位同时回正 */
 @keyframes deal-in {
@@ -3299,16 +3305,16 @@ body:has(.stage-overlay[open]) .seat.winner .seat-crown { visibility: hidden; }
   100% { translate: 0 0; rotate: 0deg; }
 }
 @keyframes flip-up {
-  from { transform: rotateY(180deg); }
-  to   { transform: rotateY(0deg); }
+  from { transform: perspective(900px) rotateY(180deg); }
+  to   { transform: perspective(900px) rotateY(0deg); }
+}
+/* 牌背露出的时间短，光带经过中央纹章时放慢。 */
+.showcase-flipper.dealt .card-back::after {
+  animation: card-sheen var(--back-time) cubic-bezier(0.12, 0.5, 0.88, 0.5) var(--flip-start);
 }
 /* 翻到一半、牌面刚转过来时起，光带顺着翻面的方向扫过，落定后约 250ms 走完 */
 .showcase-flipper.dealt .big-card::after {
-  animation: card-sheen 580ms ease-out calc(var(--landed) + var(--order) * 150ms + 90ms);
-}
-/* 线条从翻起就立体，240ms 后用 400ms 淡回 */
-.showcase-flipper.dealt .big-card-lit {
-  animation: card-lit 640ms linear calc(var(--landed) + var(--order) * 150ms);
+  animation: card-sheen 580ms ease-out calc(var(--flip-start) + var(--back-time));
 }
 
 .showcase-face,
@@ -3327,8 +3333,7 @@ body:has(.stage-overlay[open]) .seat.winner .seat-crown { visibility: hidden; }
 /* 大牌（原型方案 C）：线描图标进圆章，左上 / 右下扑克式角标，内衬一道细框 */
 .big-card {
   --surface: color-mix(in srgb, currentColor 10%, var(--canvas));
-  /* 反光最亮处的不透明度 */
-  --light: 0.14;
+  isolation: isolate;
   position: relative;
   display: flex;
   flex-direction: column;
@@ -3354,9 +3359,9 @@ body:has(.stage-overlay[open]) .seat.winner .seat-crown { visibility: hidden; }
   pointer-events: none;
 }
 
-/* 亚光反光，两层淡白光叠在牌面上，只提亮、不盖色：
+/* 正反面共用两层反光：
    一大团光停在指针处（--px / --py 由 followPointer 写入），悬停时渐显；
-   一条斜光带平时停在牌外，牌翻到正面时扫过一次（card-sheen）。
+   一条斜光带平时停在牌外，翻转时先扫牌背再扫正面（card-sheen）。
    --glow 登记成数值才能过渡（不认 @property 的旧浏览器取 0，悬停时直接亮）；里面的图标、圆章都不接指针，指针读数才是相对整张牌的 */
 @property --glow {
   syntax: '<number>';
@@ -3364,23 +3369,49 @@ body:has(.stage-overlay[open]) .seat.winner .seat-crown { visibility: hidden; }
   initial-value: 0;
 }
 .big-card > * { pointer-events: none; }
-.big-card::after {
+.big-card::after,
+.card-back::after {
   content: '';
   position: absolute;
   inset: 0;
   border-radius: inherit;
   background:
-    linear-gradient(105deg, transparent 35%, rgb(255 255 255 / calc(var(--light) * 0.7)) 50%, transparent 65%) 100% 0 / 400% 100% no-repeat,
+    var(--sweep) 100% 0 / 400% 100% no-repeat,
     radial-gradient(
       circle at calc(var(--px, 0.5) * 100%) calc(var(--py, 0.5) * 100%),
-      rgb(255 255 255 / calc(var(--glow, 0) * var(--light))),
+      rgb(var(--shine) / calc(var(--glow, 0) * var(--light))),
       transparent 90%
     );
   transition: --glow 400ms ease-out;
   pointer-events: none;
 }
+/* 颜色减淡让原图的亮线比暗底更吃光，不用重画图文。光带中央收窄，掠过圆章、角标和外框。 */
+.big-card::after {
+  inset: -2px;
+  mix-blend-mode: color-dodge;
+  --shine: 156 156 156;
+  --light: 0.38;
+  --sweep: linear-gradient(108deg,
+    transparent 34%, rgb(var(--shine) / 0.22) 44%, rgb(var(--shine) / 0.55) 48%,
+    rgb(173 173 173 / 0.76) 50%, rgb(var(--shine) / 0.28) 52%, transparent 64%);
+}
+/* 用原纹样遮住光带。玫瑰和金边全亮，菱格透四成，最后两层从边框以内扣去大部分光，只让绿底微亮。 */
+.card-back::after {
+  --shine: 255 227 148;
+  --light: 0.9;
+  --sweep: linear-gradient(105deg, transparent 35%, rgb(var(--shine) / 0.63) 50%, transparent 65%);
+  inset: -1px;
+  border: 1px solid transparent;
+  mask: var(--rose), var(--grid), linear-gradient(#000d 0 0) padding-box exclude, linear-gradient(#000 0 0);
+  mask-origin: padding-box;
+}
+/* 小牌的前三层纹样（玫瑰和两组斜线）避开内框外的毡边。 */
+.seat .card-back::after {
+  padding: 3px;
+  mask-clip: content-box, content-box, content-box, padding-box, border-box;
+}
 @media (hover: hover) and (pointer: fine) {
-  .big-card:hover::after { --glow: 1; }
+  .big-card:hover::after, .card-back:hover::after { --glow: 1; }
   .big-card:hover .big-card-lit { opacity: 1; transition-duration: 250ms; }
 }
 @keyframes card-sheen {
@@ -3388,7 +3419,7 @@ body:has(.stage-overlay[open]) .seat.winner .seat-crown { visibility: hidden; }
 }
 
 /* 线条的立体光（见 icons.tsx 的 BigCard）：同样的线条再叠一层，由 SVG 滤镜打光成凸起的金属线。
-   平时透明，牌面和打光前一模一样；悬停时渐显，翻牌时从翻起就亮着、到 240ms 开始淡回原样（card-lit）。
+   平时透明，悬停时渐显。翻转时不叠加第二份带阴影的图文，以免重影。
    这层的版式照抄 .big-card，内框、外框画在它自己的伪元素上 */
 .big-card-lit {
   position: absolute;
@@ -3422,10 +3453,8 @@ body:has(.stage-overlay[open]) .seat.winner .seat-crown { visibility: hidden; }
 }
 /* 高光带四成线条本色，像有色金属 */
 .big-card-light feSpecularLighting { lighting-color: color-mix(in srgb, currentColor 40%, white); }
-@keyframes card-lit {
-  0%, 37.5% { opacity: 1; }
-  to { opacity: 0; }
-}
+/* 指针已停在牌上时，落定后也从透明渐显。 */
+.flipping .big-card .big-card-lit { opacity: 0; transition: none; }
 
 .big-card .glyph { stroke-width: 1.6; }
 .big-card .glyph .f { fill: none; }
@@ -3472,8 +3501,9 @@ body:has(.stage-overlay[open]) .seat.winner .seat-crown { visibility: hidden; }
 
 /* 牌面风格「图腾」：5:7 插画自带边框和英文角色名，整幅铺满；角标、圆章不显示，角色名只留给读屏。
    插画只在命中规则时才下载。五个角色都有画，所以统一隐藏默认样式；以后新风格缺画时，要把隐藏规则限定到有画的角色上。
-   插画比默认牌面亮，同样的反光叠上去会发灰，调低一档 */
-:root[data-card-style='totem'] .big-card { --light: 0.1; border: 0; background: var(--canvas) center / cover; }
+   插画自带高光，减弱反光以保留面部和金线细节 */
+:root[data-card-style='totem'] .big-card { border: 0; background: var(--canvas) center / cover; }
+:root[data-card-style='totem'] .big-card::after { inset: 0; opacity: 0.42; }
 :root[data-card-style='totem'] .big-card.card--duke       { background-image: url('./card-styles/totem/duke.webp'); }
 :root[data-card-style='totem'] .big-card.card--assassin   { background-image: url('./card-styles/totem/assassin.webp'); }
 :root[data-card-style='totem'] .big-card.card--captain    { background-image: url('./card-styles/totem/captain.webp'); }
@@ -3562,8 +3592,7 @@ body:has(.stage-overlay[open]) .seat.winner .seat-crown { visibility: hidden; }
 }
 
 :where(:root[data-motion='off']) .showcase-flipper.dealt { animation: fade-in 200ms linear var(--lead) both; }
-:where(:root[data-motion='off']) .showcase-flipper.dealt .big-card::after,
-:where(:root[data-motion='off']) .showcase-flipper.dealt .big-card-lit { animation: none; }
+:where(:root[data-motion='off']) .showcase-flipper.dealt :is(.big-card, .card-back)::after { animation: none; }
 :where(:root[data-motion='off']) .showcase-tip { translate: none; }
 
 /* ---------- 对质舞台 / 私下选牌：放大展示的手牌（方案 A：暗场 + 牌框升温 + 快翻） ---------- */
@@ -3774,18 +3803,18 @@ button.stage-slot[aria-disabled='true'] { cursor: default; }
 .stage-down { transform: rotateY(180deg); }
 /* 背过去的一面看不见，却照样接指针：翻开前的牌面要跟指针的高光，所以让翻开后的那面不接 */
 .stage-up { pointer-events: none; }
-/* 翻转时用双倍尺寸绘制牌面再缩回原位，减轻透视采样造成的文字和线条模糊。牌背仍撑住原尺寸。 */
-.stage-flipper.flipping .stage-up {
+/* 牌面始终按双倍尺寸绘制。翻完再切回原尺寸会让 1.5px 圆章边框取整成 1px，图标和文字也会跳动。 */
+.showcase-face,
+.stage-up {
   position: absolute;
   width: 200%;
   zoom: 2;
   scale: 0.5;
   transform-origin: top left;
 }
-.stage-flipper.flipping .stage-up .big-card { width: 100%; }
-/* WebKit（iOS Safari 和 iOS 上的内嵌网页）在 zoom 下会把容器查询单位再放大一遍：牌名的 12cqi 翻转时变成两倍大，翻完又跳回。
-   翻转期间改用牌宽算出的 px，与 12cqi 等值（cqi 量的是内容宽，扣掉两侧 2px 边框）；px 在各家的 zoom 里都只放大一次 */
-.stage-flipper.flipping .stage-up .big-card-name { font-size: calc((var(--w) - 4px) * 0.12); }
+:is(.showcase-face, .stage-up) .big-card { width: 100%; }
+/* WebKit 在 zoom 下会把 12cqi 再放大一遍，改用扣掉两侧边框的牌宽计算字号。 */
+:is(.showcase-face, .stage-up) .big-card-name { font-size: calc((var(--w) - 4px) * 0.12); }
 
 /* 双类选择器：压过移动端对 .card-back 的座位尺寸 */
 .card-back.stage-back {

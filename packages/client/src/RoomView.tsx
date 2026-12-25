@@ -14,7 +14,7 @@ import type { LatestReaction, ReactionBubble, SeatMotion, TransientNoticeState }
 import { placeSeats, type PlacedSeat, type SeatSide } from './seating.ts';
 import { STRENGTH_LABEL, localizeCoinCount, localizeNotice, translate, translateParts, type Locale } from './localization.ts';
 import { DecisionBar, DecisionTimer, remainingOf, type Clock } from './clock.tsx';
-import { AddComputerIcon, AiBadge, CardIcon, CoinIcon, ComputerBadge, CrownIcon, EyeIcon, Glyph, OfflineBadge, QrCodeIcon, RoleIcon, RoseIcon } from './icons.tsx';
+import { AddComputerIcon, AiBadge, CardIcon, CoinIcon, ComputerBadge, CrownIcon, EyeIcon, followPointer, Glyph, OfflineBadge, QrCodeIcon, RoleIcon, RoseIcon } from './icons.tsx';
 import { Confirmation } from './panels.tsx';
 import { ReactionTray } from './ReactionTray.tsx';
 import { PosterDialog } from './poster.tsx';
@@ -607,7 +607,7 @@ function SeatName({ name, winnerLabel, children }: { name: string; winnerLabel?:
 }
 
 function CardBack({ locale }: { locale: Locale }) {
-  return <div className="card-back" role="img" aria-label={translate(locale, 'cardBack')} />;
+  return <div className="card-back" role="img" aria-label={translate(locale, 'cardBack')} onPointerMove={followPointer} />;
 }
 
 export function TransientMessage<T extends { id: number }>(props: {

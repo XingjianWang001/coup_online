@@ -130,8 +130,10 @@ export function followPointer(e: PointerEvent<HTMLElement>) {
   if (e.pointerType === 'touch') return;
   const el = e.currentTarget;
   const { offsetX, offsetY } = e.nativeEvent;
+  // offset 包含祖先的 CSS zoom，clientWidth 和 clientHeight 不含。
+  const zoom = el.currentCSSZoom ?? 1;
   const clamp = (v: number) => Math.min(1, Math.max(0, v));
-  shineAt(el, clamp(offsetX / el.clientWidth), clamp(offsetY / el.clientHeight));
+  shineAt(el, clamp(offsetX / zoom / el.clientWidth), clamp(offsetY / zoom / el.clientHeight));
 }
 
 // 把光团和线条的点光源移到牌面上的 (x, y)（0–1）。指针和入口大牌的设备方向都走这里
@@ -172,7 +174,7 @@ function aimLight(el: HTMLElement, to: number[], ms: number) {
   lightMoves.set(el, requestAnimationFrame(frame));
 }
 
-// 线条的立体光：牌面原样不动，上面叠一层同样的线条（.big-card-lit，读屏不读），平时透明，悬停、翻牌时才显出来（style.css）。
+// 线条的立体光：牌面原样不动，悬停时叠一层同样的线条（.big-card-lit，读屏不读）。
 // 这层由 SVG 滤镜打光：线条的不透明度糊开一点当高度，成一道圆脊；漫反射乘到线条本色上，迎光的半边亮、背光的半边暗
 // （k2 是底光，离灯远的线也不发黑）；镜面高光只留在线条上、带一点线条本色，再朝背光方向落一道淡影。
 // 这层右下角标的 180° 转在图形里：转元素的话，滤镜的光照会跟着转反

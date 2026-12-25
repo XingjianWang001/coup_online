@@ -22,6 +22,9 @@ export default async function courtScenario(ui) {
   await ui.joinAs('Me', roomCode);
   host.intent({ type: 'startGame' });
   await ui.waitFor('.showcase-overlay');
+  const unlit = await ui.evaluate(`['.showcase .big-card', '.showcase .card-back'].every(selector =>
+    getComputedStyle(document.querySelector(selector), '::after').display === 'none')`);
+  if (!unlit) throw new Error('宫廷发牌时正面和牌背都不应有反光层');
   await ui.evaluate("document.querySelector('.showcase-overlay').click()");
   await ui.waitFor('.controls-body:not([inert]) #action-heading');
   await ui.click('^(偷窃|Steal)$', '.controls');
