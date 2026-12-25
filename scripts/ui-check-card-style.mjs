@@ -1,4 +1,4 @@
-// ui-check 场景：牌面风格切换。localhost 在开放名单里，设置里直接有「牌面风格」；选图腾后开局，截下发牌后的大牌。
+// localhost 开放牌面风格。确认图腾按需预载，切换宫廷后大牌、座位牌和牌背一起更新，刷新仍保留选择。
 // 用法：pnpm ui-check scripts/ui-check-card-style.mjs [截图目录]
 export default async function cardStyleScenario(ui) {
   await ui.goto('/');
@@ -25,4 +25,23 @@ export default async function cardStyleScenario(ui) {
   await ui.waitFor('.showcase');
   await ui.evaluate('document.getAnimations().forEach((a) => a.finish())');
   await ui.shot('showcase');
+  await ui.evaluate("document.querySelector('.showcase-overlay').click()");
+  await ui.waitFor('.seat.self .card');
+  async function selectStyle(style) {
+    await ui.click('^(设置|Settings)$', '.header-actions');
+    await ui.waitFor('.settings-panel');
+    await ui.evaluate(`document.querySelector('input[name="cardStyle"][value="${style}"]').click()`);
+    await ui.waitFor(`html[data-card-style="${style}"]`);
+    await ui.click('^(关闭|Close)', '.settings-panel');
+  }
+  await selectStyle('court');
+  await ui.evaluate("document.documentElement.dataset.beforeReload = 'true'");
+  await ui.cdp('Page.reload');
+  await ui.waitFor('html[data-card-style="court"]:not([data-before-reload]) .seat.self .card');
+  const hasArt = selector => ui.evaluate(`getComputedStyle(document.querySelector(${JSON.stringify(selector)})).backgroundImage.includes('.webp')`);
+  if (!(await hasArt('.seat.self .card')) || !(await hasArt('.opponent .card-back'))) throw new Error('宫廷手牌或牌背缺图');
+  await ui.evaluate('document.getAnimations().filter(a => a.effect.getComputedTiming().endTime !== Infinity).forEach(a => a.finish())');
+  await ui.shot('court');
+  await selectStyle('default');
+  if (await hasArt('.seat.self .card') || await hasArt('.opponent .card-back')) throw new Error('默认风格仍在使用宫廷插画');
 }

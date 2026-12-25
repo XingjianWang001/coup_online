@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { actionName, aiInvite, coinLegend, roleDescription, roleName, ROLES, rulesFor, type RuleLevel, type RuleSection, type RuleTip } from './rules.ts';
 import { useModalDialog } from './dialog.ts';
-import { CARD_STYLES, type CardStyle } from './cardStyle.ts';
+import { CARD_STYLES, CARD_STYLE_LABELS, type CardStyle } from './cardStyle.ts';
 import { MOTION_LEVELS, type MotionLevel } from './motion.ts';
 import { LANGUAGE_OPTIONS, translate, type Locale } from './localization.ts';
 import { CoinIcon, HelpIcon, RoleIcon, SpeakerIcon } from './icons.tsx';
@@ -258,7 +258,7 @@ function SettingsOptions(props: SettingsProps) {
             label={translate(props.locale, 'cardStyle')}
             name="cardStyle"
             value={props.cardStyle}
-            options={CARD_STYLES.map((style) => ({ value: style, label: translate(props.locale, style === 'totem' ? 'cardStyleTotem' : 'cardStyleDefault') }))}
+            options={CARD_STYLES.map((style) => ({ value: style, label: translate(props.locale, CARD_STYLE_LABELS[style]) }))}
             onChange={props.onCardStyleChange}
           />
         )}

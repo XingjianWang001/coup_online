@@ -38,6 +38,7 @@ const english = {
   cardStyle: 'Card style',
   cardStyleDefault: 'Default',
   cardStyleTotem: 'Totem',
+  cardStyleCourt: 'Court',
   motionLevel: 'Motion',
   motionFull: 'Full',
   motionLite: 'Lite',
@@ -206,6 +207,9 @@ const english = {
   passBlockLosesInfluence: 'you lose an influence',
   passBlockLosesCoins: 'you lose {count} coins',
   challengePrompt: 'Challenge this claim?',
+  challengeClaim: 'Challenge {name}’s {role} claim?',
+  pickSeat: 'Select an opponent at the table',
+  seatTarget: '{action} → {name}',
   blockPrompt: 'Block this action?',
   reactionToggle: 'React',
   reactionTabPhrase: 'Phrases',
@@ -266,7 +270,8 @@ const english = {
   narrationTake: '{actor} takes {action}',
   narrationClaim: '{actor} claims {role} to {action}',
   narrationTarget: ', targeting {target}',
-  narrationBlock: '; {blocker} blocks with {role}',
+  narrationSeparator: '; ',
+  narrationBlock: '{blocker} blocks with {role}',
   logChallenge: '{challenger} challenges {target}',
   logChallengeFailed: '{claimant} shows {role}; the challenge fails and {loser} loses influence',
   logChallengeSucceeded: 'The challenge succeeds and {loser} loses influence',
@@ -308,6 +313,7 @@ const simplifiedChinese = {
   cardStyle: '牌面风格',
   cardStyleDefault: '默认',
   cardStyleTotem: '图腾',
+  cardStyleCourt: '宫廷',
   motionLevel: '动效',
   motionFull: '完整',
   motionLite: '精简',
@@ -476,6 +482,9 @@ const simplifiedChinese = {
   passBlockLosesInfluence: '你会失去一点影响力',
   passBlockLosesCoins: '你会失去 {count} 金币',
   challengePrompt: '质疑此声称？',
+  challengeClaim: '质疑{name}的{role}？',
+  pickSeat: '点选对手的座位',
+  seatTarget: '{action} → {name}',
   blockPrompt: '阻挡此行动？',
   reactionToggle: '表态',
   reactionTabPhrase: '短语',
@@ -536,7 +545,8 @@ const simplifiedChinese = {
   narrationTake: '{actor} 拿{action}',
   narrationClaim: '{actor} 声称{role}发动{action}',
   narrationTarget: '，目标 {target}',
-  narrationBlock: '；{blocker} 用{role}阻挡',
+  narrationSeparator: '；',
+  narrationBlock: '{blocker} 用{role}阻挡',
   logChallenge: '{challenger} 质疑 {target}',
   logChallengeFailed: '{claimant} 出示{role}，质疑失败，{loser} 失去影响力',
   logChallengeSucceeded: '质疑成功，{loser} 失去影响力',
@@ -606,6 +616,8 @@ interface MessageValues {
   narrationClaim: { actor: string; role: string; action: string };
   narrationTarget: { target: string };
   narrationBlock: { blocker: string; role: string };
+  challengeClaim: { name: string; role: string };
+  seatTarget: { action: string; name: string };
   logChallenge: { challenger: string; target: string };
   logChallengeFailed: { claimant: string; role: string; loser: string };
   logChallengeSucceeded: { loser: string };

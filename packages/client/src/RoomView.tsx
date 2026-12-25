@@ -4,7 +4,7 @@ import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type CSS
 import { ACTION_CLAIM, ACTION_TIMEOUT_MS, ASSASSINATE_COST, BLOCK_ROLES, COUP_COST, COUP_GHOST_MS, FORCED_COUP_COINS, STEAL_AMOUNT, WINDOW_TIMEOUT_MS, influenceOf, MAX_PLAYERS, STRENGTHS, type ActionType, type Card, type LobbyPlayer, type PublicState, type Reaction, type Role, type Strength, type TUTORIAL_STEPS, type TutorialMove } from '@coup/shared';
 import { connect, send } from './socket.ts';
 import { actionName, ACTIONS, roleDescription, roleName, roleShortName, type RuleTip } from './rules.ts';
-import { awaitingMe, describeLesson, describePending, describeReaction, describeWaiting, groupLog, nameOf, segmentsText, selfAsYou, type LogEntry, type Segment } from './narration.ts';
+import { awaitingMe, describeLesson, describePending, describeReaction, describeWaiting, groupLog, nameOf, pendingLines, segmentsText, selfAsYou, type LogEntry, type Segment } from './narration.ts';
 import { copyToClipboard } from './clipboard.ts';
 import { inviteLink, TOY, toyQrCode, toyShare } from './edition.ts';
 import { useModalDialog } from './dialog.ts';
@@ -146,6 +146,7 @@ export const inertWhen = (suspended: boolean | undefined) => ({ inert: suspended
 
 interface RoomViewProps {
   claude?: ClaudeLobby;
+  court: boolean;
   roomCode: string;
   // 断线到重新拿到房间状态之间：要服务器接收的操作暂停，规则、设置、离开房间照常
   suspended: boolean;
@@ -250,7 +251,7 @@ export function RoomView(props: RoomViewProps) {
         </div>
         <ul className="playerlist" ref={roster.ref}>
           {roster.rows.map(({ player: p, leaving, hostId: rowHost }) => (
-            <li key={p.id} data-id={p.id} data-leaving={leaving || undefined} {...inertWhen(leaving)}>
+            <li key={p.id} data-id={p.id} data-watching={p.watching || undefined} data-leaving={leaving || undefined} {...inertWhen(leaving)}>
               <span className={p.connected ? undefined : 'offline'}>
                 {p.isPreviousWinner && (
                   <span role="img" aria-label={translate(props.locale, 'previousWinner')} title={translate(props.locale, 'previousWinner')}>
@@ -340,6 +341,7 @@ export function RoomView(props: RoomViewProps) {
   return (
     <GameBoard
       claude={claude}
+      court={props.court}
       state={publicState}
       solo={props.solo}
       shortcuts={props.shortcuts}
@@ -845,6 +847,7 @@ const TARGETED_PHASES: ReadonlySet<PublicState['phase']> = new Set(['awaitingCha
 
 function GameBoard(props: {
   claude?: ClaudeLobby;
+  court: boolean;
   state: PublicState;
   solo: boolean;
   shortcuts: boolean;
@@ -961,12 +964,18 @@ function GameBoard(props: {
     return () => clearTimeout(timer);
   }, [iWon]);
 
-  const narration = describePending(told, props.locale);
+  const lines = props.court ? pendingLines(told, props.locale) : null;
+  const narration = lines ? lines.block ?? lines.action : describePending(told, props.locale);
+  const blocking = state.challengeSubject === 'block';
+  const claimant = blocking ? pending?.blockById : pending?.actorId;
+  const claim = blocking ? pending?.blockRole : pending?.claimedRole;
+  const challengePrompt = props.court && claimant && claim
+    ? translate(props.locale, 'challengeClaim', { name: nameOf(told, claimant), role: roleName(props.locale, claim) })
+    : translate(props.locale, 'challengePrompt');
   // 终局：胜者写在桌心，座位戴冠、挂金环；不再另起横幅
   const winnerText = state.phase === 'gameOver'
     ? state.winnerId === me ? translate(props.locale, 'youWin') : translate(props.locale, 'winner', { name: nameOf(state, state.winnerId) })
     : null;
-  const centerText = narration ?? (isMyTurn ? [translate(props.locale, 'yourTurn')] : winnerText ? [winnerText] : null);
   // 胜负那一行用衬线标题的字号（昵称回到无衬线），同对质舞台的标题
   const winnerLine = !narration && winnerText
     ? state.winnerId === me ? winnerText : translateParts<ReactNode>(props.locale, 'winner', { name: <span key="name" className="stage-name">{nameOf(state, state.winnerId)}</span> })
@@ -1078,6 +1087,18 @@ function GameBoard(props: {
           ))}
         </div>
         {renderNameplate(p.id)}
+        {seatAction && p.id !== me && p.alive && (
+          <button
+            className="seat-pick"
+            title={p.name}
+            aria-label={translate(props.locale, 'seatTarget', { action: actionName(props.locale, seatAction), name: p.name })}
+            onPointerEnter={(event) => event.pointerType === 'mouse' && setAimedAt(p.id)}
+            onPointerLeave={() => setAimedAt(null)}
+            onFocus={() => setAimedAt(p.id)}
+            onBlur={() => setAimedAt(null)}
+            onClick={() => props.onAction(seatAction, p.id)}
+          />
+        )}
         {ghost?.kind === 'ghost' && <SeatGhost key={ghost.id} motion={ghost} onDone={props.onMotionDone} />}
         {coup?.kind === 'coup' && <SeatCoup key={coup.id} targetId={coup.targetId} />}
         {aim && p.id !== me && p.alive && (
@@ -1166,6 +1187,10 @@ function GameBoard(props: {
   }, [shownKey]);
   // 讲解在控制区时，焦点等控制区解除 inert 后再落到金色按钮上
   const armed = armedKey === shownKey;
+  const enabled = armed && !lit && !props.suspended;
+  const seatAction = props.court && !tutorial && enabled && !holding && !collapsed && isMyTurn && aim ? props.selectedAction : null;
+  const centerText = narration ?? (isMyTurn ? [translate(props.locale, seatAction ? 'pickSeat' : 'yourTurn')] : winnerText ? [winnerText] : null);
+  const duel = props.court && state.players.filter((p) => !shownDead(p)).length === 2;
   // 键盘快捷键：按下的键对应控制区里哪个按钮，就点哪个。控制区换内容后 inert 的那一会儿、对话框（舞台、规则、设置）开着时都不响应
   useEffect(() => {
     if (!props.shortcuts) return;
@@ -1213,7 +1238,7 @@ function GameBoard(props: {
   const position = (props.claude?.queue.indexOf(me ?? '') ?? -1) + 1;
   const spectatingText = translate(props.locale, props.watchOnly ? 'watchingOnly' : 'spectating');
   const body = (
-      <div className="controls-body" id="controls-body" key={controlKey} {...{ inert: armed && !lit && !props.suspended ? undefined : '' }}>
+      <div className="controls-body" id="controls-body" key={controlKey} {...{ inert: enabled ? undefined : '' }}>
         {controlMode === 'action' && (
           <Actions
             timer={headTimer}
@@ -1232,7 +1257,7 @@ function GameBoard(props: {
 
         {controlMode === 'challenge' && (
           <div className="row" role="group" aria-labelledby="challenge-heading">
-            <p id="challenge-heading" className="decision-heading">{translate(props.locale, 'challengePrompt')} {headTimer}</p>
+            <p id="challenge-heading" className="decision-heading">{challengePrompt} {headTimer}</p>
             {withTip(translate(props.locale, 'challengeTip'), (
               <button {...goldIfScripted(scripted?.type === 'challenge')} aria-keyshortcuts={key(CHALLENGE_KEY)} onClick={() => props.onIntent({ type: 'challenge' })}>{translate(props.locale, 'challenge')}</button>
             ))}
@@ -1321,7 +1346,7 @@ function GameBoard(props: {
   const showBar = !timeoutPick && (decisionMine || !!waiting);
 
   return (
-    <div className="board">
+    <div className="board" data-duel={duel || undefined}>
       <TransientMessage
         value={props.notice}
         className="notice"
@@ -1341,9 +1366,17 @@ function GameBoard(props: {
         </div>
         {/* live 区常驻；倒计时放在外面，避免读屏每秒播报 */}
         <div className={`narration${centerText ? '' : ' is-empty'}`}>
+          {duel && !centerText && (
+            <span className="duel-mark" aria-hidden="true">
+              <Glyph>
+                <path d="M3 3l4 1 11 12-2 2L4 7ZM14 19l5-5m-2 3 4 4M3 21l4-4m-2-3 5 5M6 16l3-3m-1 5 3-3m2-6 4-5 4-1-1 4-5 4" />
+              </Glyph>
+            </span>
+          )}
           <span className="narration-text" aria-live="polite">
             {centerText && (
-              <span key={segmentsText(centerText)} className={`narration-line${winnerLine ? ' narration-winner' : ''}`}>
+              <span key={segmentsText(centerText)} className={`narration-line${winnerLine ? ' narration-winner' : ''}${isMyTurn ? ' turn' : ''}`}>
+                {lines?.block && <span className="prior-action"><Segments segments={lines.action} /></span>}
                 {winnerLine ?? <Segments segments={centerText} />}
               </span>
             )}
@@ -1377,7 +1410,7 @@ function GameBoard(props: {
         )}
 
         {posterOpen && canPostGameReveal && (
-          <PosterDialog state={state} computers={props.computers} solo={props.solo} locale={props.locale} onClose={() => setPosterOpen(false)} />
+          <PosterDialog court={props.court} state={state} computers={props.computers} solo={props.solo} locale={props.locale} onClose={() => setPosterOpen(false)} />
         )}
 
         {/* 教程不教表态，也不让电脑的表态被误读成规则信号 */}
@@ -1511,6 +1544,7 @@ function Actions(props: {
       <p id="action-heading" className="decision-heading">{translate(props.locale, 'chooseAction')} {props.timer}</p>
       {mustCoup && <p role="status">{translate(props.locale, 'mandatoryCoup')}</p>}
       {ACTIONS.map((a) => {
+        const fixedCoins = a.type === 'steal' ? undefined : a.coins;
         const disabled =
           a.type === 'coup'
             ? props.coins < COUP_COST
@@ -1541,7 +1575,10 @@ function Actions(props: {
                 } else props.onAction(a.type);
               }}
             >
-              {actionName(props.locale, a.type)}
+              <span className="action-art" aria-hidden="true" data-action={a.type} data-coins={fixedCoins}>
+                {a.claim ? <RoleIcon role={a.claim} /> : a.type === 'coup' ? <RoseIcon /> : <CoinIcon />}
+              </span>
+              <span className="action-label" data-coins={fixedCoins}>{actionName(props.locale, a.type)}</span>
             </button>
           </TipAnchor>
         );

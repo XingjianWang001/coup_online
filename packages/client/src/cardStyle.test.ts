@@ -16,8 +16,10 @@ describe('card style', () => {
   it('remembers the chosen card style and ignores unknown values', () => {
     const storage = memoryStorage();
     expect(loadCardStyle(storage)).toBe('default');
-    persistCardStyle(storage, 'totem');
-    expect(loadCardStyle(storage)).toBe('totem');
+    for (const style of ['totem', 'court', 'default'] as const) {
+      persistCardStyle(storage, style);
+      expect(loadCardStyle(storage)).toBe(style);
+    }
     storage.setItem('coup.cardStyle', 'neon');
     expect(loadCardStyle(storage)).toBe('default');
   });

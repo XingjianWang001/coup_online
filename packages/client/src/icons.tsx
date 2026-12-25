@@ -230,9 +230,10 @@ export function HourglassIcon() {
 // 银元
 export function CoinIcon() {
   return (
-    <Glyph size={16} className="inline-icon">
+    <Glyph size={16} className="inline-icon coin-icon">
       <circle className="f" cx="12" cy="12" r="9.5" />
       <circle className="d" cx="12" cy="12" r="6.2" />
+      <path className="coin-stamp" display="none" d="M12 6.8 15.5 12 12 17.2 8.5 12Z" />
     </Glyph>
   );
 }

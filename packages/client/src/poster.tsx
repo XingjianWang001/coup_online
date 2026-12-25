@@ -91,7 +91,7 @@ function Tile({ card, x, y }: { card: PosterRow['cards'][number]; x: number; y: 
 }
 
 // 海报本身。高度随人数变：两人局接近方形，六人局竖长
-export function PosterSvg(props: { rows: PosterRow[]; solo: boolean; locale: Locale; at: Date; svgRef?: Ref<SVGSVGElement> }) {
+export function PosterSvg(props: { court?: boolean; rows: PosterRow[]; solo: boolean; locale: Locale; at: Date; svgRef?: Ref<SVGSVGElement> }) {
   const { rows, locale } = props;
   const height = PANEL_Y + 2 * 24 + rows.length * ROW_H + 100;
   const winner = rows[0];
@@ -101,7 +101,23 @@ export function PosterSvg(props: { rows: PosterRow[]; solo: boolean; locale: Loc
   return (
     <svg ref={props.svgRef} xmlns="http://www.w3.org/2000/svg" className="poster" width={W} height={height} viewBox={`0 0 ${W} ${height}`} role="img" aria-label={translate(locale, 'posterLabel', { name: nameOf(winner) })}>
       <style>{POSTER_CSS}</style>
+      {props.court && <style>{`
+        .poster { --canvas: #051913; --felt: #113629; --gold: #ebc780; --gold-dim: #b89559; --text: #f8ebcc; --line: #987947; --line-2: #395242; }
+        .poster .tile { fill: #f8ebcc; }
+        .poster .tile + .g { filter: brightness(.53); }
+        .poster .back { fill: #153c2c; }
+      `}</style>}
       <rect className="bg" width={W} height={height} />
+      {props.court && (
+        <g fill="none" stroke="var(--gold-dim)" strokeWidth={2}>
+          <rect x={32} y={32} width={W - 64} height={height - 64} rx={12} />
+          <rect x={44} y={44} width={W - 88} height={height - 88} rx={8} />
+          <g transform={`translate(${W / 2} 266)`}>
+            <circle r={84} strokeDasharray="2 6" />
+            <path d="M-290 0H-106l10 -10 10 10 -10 10 -10 -10 M290 0H106l-10 -10 -10 10 10 10 10 -10" />
+          </g>
+        </g>
+      )}
       <text className="title" x={W / 2} y={150} textAnchor="middle">{TITLE ?? translate(locale, 'appTitle')}</text>
       <g className="g crown" transform={`translate(${W / 2 - 66} 200) scale(5.5)`}>{CROWN_GLYPH}</g>
       <text className="headline" x={W / 2} y={480} textAnchor="middle">{translate(locale, 'posterVictory')}</text>
@@ -187,7 +203,7 @@ async function outletsFor(png: Blob, fileName: string): Promise<Outlet[]> {
 
 const OUTLET_LABELS = { share: 'posterShare', album: 'posterAlbum', download: 'posterDownload' } as const;
 
-export function PosterDialog(props: { state: PublicState; computers: ReadonlyMap<string, Strength>; solo: boolean; locale: Locale; onClose: () => void }) {
+export function PosterDialog(props: { court: boolean; state: PublicState; computers: ReadonlyMap<string, Strength>; solo: boolean; locale: Locale; onClose: () => void }) {
   const closeRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
@@ -238,7 +254,7 @@ export function PosterDialog(props: { state: PublicState; computers: ReadonlyMap
         </div>
         {/* 画好之前预览 SVG；画好后换成同一张 PNG，手机浏览器里长按也能存 */}
         <div className="poster-frame">
-          <PosterSvg svgRef={svgRef} rows={posterRows(props.state, props.computers)} solo={props.solo} locale={props.locale} at={at} />
+          <PosterSvg court={props.court} svgRef={svgRef} rows={posterRows(props.state, props.computers)} solo={props.solo} locale={props.locale} at={at} />
           {ready && <img src={ready.png} alt={translate(props.locale, 'posterTitle')} />}
         </div>
         <div className="poster-actions">

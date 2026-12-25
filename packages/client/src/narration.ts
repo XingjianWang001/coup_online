@@ -49,19 +49,24 @@ export const describeLesson = (locale: Locale, step: TutorialStepId): Segment[] 
     .filter((s) => s !== '');
 
 /** 描述当前待处理的声称/行动/阻挡；无待处理时返回 null。 */
-export function describePending(state: PublicState, locale: Locale = 'zh-CN'): Segment[] | null {
+export function pendingLines(state: PublicState, locale: Locale) {
   const p = state.pending;
   if (!p) return null;
 
-  const segments = describeChosenAction(p, state, locale);
-  if (p.blockById && p.blockRole) {
-    segments.push(...translateParts<Segment>(locale, 'narrationBlock', {
+  const action = describeChosenAction(p, state, locale);
+  const block = p.blockById && p.blockRole
+    ? translateParts<Segment>(locale, 'narrationBlock', {
       blocker: nameOf(state, p.blockById),
       role: roleSegment(locale, p.blockRole),
-    }));
-  }
+    })
+    : null;
+  return { action, block };
+}
 
-  return segments;
+export function describePending(state: PublicState, locale: Locale = 'zh-CN'): Segment[] | null {
+  const lines = pendingLines(state, locale);
+  if (!lines) return null;
+  return lines.block ? [...lines.action, translate(locale, 'narrationSeparator'), ...lines.block] : lines.action;
 }
 
 /** 别人在表态时的等待提示：说出在等谁、等什么；轮到自己表态（或牌局结束）时返回 null。 */

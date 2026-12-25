@@ -660,12 +660,12 @@ export function App() {
     };
   }, [turnAlert, title]);
 
-  // 大牌的画风全在 style.css 里按这个属性切换，组件不用知道风格
+  // 站点关掉风格时，牌面和牌桌交互一起退回默认，保留玩家的偏好。
+  const activeStyle = site.cardStyles ? cardStyle : 'default';
   useEffect(() => {
-    const style = site.cardStyles ? cardStyle : 'default';
-    document.documentElement.dataset.cardStyle = style;
-    preloadCardStyle(style);
-  }, [cardStyle, site.cardStyles]);
+    document.documentElement.dataset.cardStyle = activeStyle;
+    preloadCardStyle(activeStyle);
+  }, [activeStyle]);
 
   // 收起的动画里 musicNotice 已经清空，样子按最后放的那一条来；牌局的提示条在放时让它先放，两条不叠在一起
   const lastMusicNotice = useRef(musicNotice);
@@ -884,6 +884,7 @@ export function App() {
         </>
       ) : (
         <RoomView
+          court={activeStyle === 'court'}
           roomCode={joined}
           claude={session.claude}
           solo={solo}

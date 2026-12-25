@@ -1,0 +1,605 @@
+/* 宫廷只在站点允许、且玩家选中时生效。三列图集共用同一套大牌、小牌与牌背。 */
+.action-art { display: none; }
+@media (width < 410px) {
+  .settings-choice:has([name='cardStyle']) label { padding-inline: 2px; font-size: 14px; }
+}
+
+:root[data-card-style='court'] {
+  --paper: #f8ebcc;
+  --brass: #ebc780;
+  --display: 'Noto Serif SC', Georgia, 'Songti SC', 'STSong', SimSun, serif;
+  --gold: var(--brass);
+  --gold-dim: #a18854;
+  --gold-pale: #f9dfa8;
+  --panel: #10291f;
+  --canvas: #061810;
+  --felt: #103326;
+  --line: #526047;
+  --line-2: #344734;
+  --text: var(--paper);
+  --text-2: #d2ceba;
+  --rule: linear-gradient(90deg, transparent, #c19e63, transparent);
+
+  .card--duke, .role--duke             { --ink: #66350e; --tile: 0%; }
+  .card--assassin, .role--assassin     { --ink: #761e21; --tile: 50%; }
+  .card--contessa, .role--contessa     { --ink: #552259; --tile: 100%; }
+  .card--ambassador, .role--ambassador { --ink: #153a25; --tile: 0%; }
+  .card--captain, .role--captain       { --ink: #112e42; --tile: 50%; }
+  :is(.big-card, .seat .card), .role-reference-item:not(.coin-legend)::before {
+    --light: .1;
+    background: var(--paper) url('./court.webp') var(--tile) center / 300% 100% no-repeat;
+    border: 0;
+    border-radius: 8% / 5.5%;
+  }
+  :is(.big-card, .seat .card):is(.card--ambassador, .card--captain),
+  .role-reference-item:is(.role--ambassador, .role--captain)::before {
+    background-image: url('./cards.webp');
+  }
+  .card-back {
+    background: var(--felt) url('./cards.webp') right center / 300% 100% no-repeat;
+    border: 0;
+    border-radius: 8% / 5.5%;
+  }
+  .card-back::before, .big-card::before, .big-card-lit,
+  .big-card > :is(.glyph, .medallion), .seat .card > .glyph { display: none; }
+  .big-card > .big-card-name, .seat .card-name {
+    position: absolute;
+    inset: 77% 0 auto;
+    text-align: center;
+    opacity: 1;
+    color: var(--ink);
+    font-size: 17cqi;
+    line-height: 1;
+  }
+  .seat .card-name > span { font-size: min(18cqi, calc(132cqi / var(--len))); }
+  &:lang(en) {
+    .big-card > .big-card-name { font-size: 12cqi; letter-spacing: 0; }
+    .seat .card-name > span { font-size: min(16cqi, calc(112cqi / var(--len))); }
+    .seat .card-name .full { display: inline; }
+    .seat .card-name .short { display: none; }
+  }
+
+  body {
+    background: radial-gradient(ellipse at 50% 46%, #244735, #113625 30%, #09251b 56%, #051711 79%, #020d09) fixed;
+  }
+  .wallpaper-roles { display: none; }
+  .header { border-image: var(--rule) 1; }
+  h1, h2, h3 { font-family: var(--display); color: var(--paper); }
+  .header-actions button { border-color: transparent; color: var(--brass); }
+  .app--entry {
+    h1 {
+      margin-top: clamp(8px, 5dvh, 72px);
+      font-size: clamp(44px, min(13vw, 9dvh), 96px);
+      text-shadow: 0 2px 1px #8a632a, 0 10px 32px #030f0b;
+    }
+    h1::after { width: min(400px, 100%); background: var(--brass); }
+    .entry-hand {
+      --w: clamp(70px, min(25vw, 17dvh), 174px);
+      margin-block: clamp(22px, 4dvh, 48px) calc(var(--w) * .28);
+    }
+    .entry-card { box-shadow: 0 1px #c79e63, -4px 0 10px #28180866, 0 14px 22px #0005; }
+    .entry-form { max-width: 390px; margin-block: 20px; }
+    .entry-form > button:not(.entry-switch) {
+      font: 600 18px/1.2 var(--display);
+      min-height: clamp(44px, 6.5dvh, 64px);
+    }
+    .entry-form > button:not(.entry-switch, .primary) {
+      background: linear-gradient(#193928, #10281e);
+      border-color: #a48854;
+      box-shadow: inset 0 0 0 3px #102319, inset 0 0 0 4px #d9ba7640;
+      &:hover:not(:disabled) { background: #294631; }
+    }
+    &:has(.entry-form :is(.entry-choice, input)) {
+      h1 { font-size: clamp(36px, 6dvh, 58px); margin-top: 0; }
+      .entry-hand { --w: clamp(58px, 10dvh, 108px); margin-block: 16px 0; }
+    }
+  }
+  :is(.entry-form, .room, .end-row, .poster-actions) > button.primary:not(:disabled) {
+    background: linear-gradient(165deg, #fee7aa, #dcb36c 60%, #c89a53);
+    color: #2c1b0b;
+    border-color: #ffe2a6;
+    box-shadow: inset 0 0 0 3px #eac580, inset 0 0 0 4px #906323, 0 3px 6px #0005;
+    &:hover { filter: brightness(1.08); }
+  }
+  .room {
+    max-width: 600px;
+    .roomcode { align-items: center; }
+    .roomcode b {
+      font: 600 clamp(30px, 9vw, 48px)/1.2 Georgia, serif;
+      background: #091e17b3;
+      box-shadow: inset 0 0 0 4px #102319, inset 0 0 0 5px #d9ba765e;
+    }
+    .playerlist {
+      border-radius: 0;
+      border-inline: 0;
+      border-image: var(--rule) 1;
+      background: linear-gradient(90deg, transparent, #071c15b0 15% 85%, transparent);
+    }
+    .playerlist li { padding-inline: 4px; gap: 8px; }
+    .playerlist li > :first-child { margin-right: auto; overflow-wrap: anywhere; }
+    .playerlist li:not([data-watching])::before {
+      content: '';
+      flex: 0 0 24px;
+      height: 36px;
+      background: url('./cards.webp') right center / 300% 100%;
+      rotate: -8deg;
+      border-radius: 2px;
+      box-shadow: 0 2px 4px #0005;
+    }
+    .roster-wins { color: var(--brass); }
+    .start-game { font: 600 18px/1.3 var(--display); }
+    @media (width < 440px) {
+      .segmented button { padding-inline: 6px; font-size: 14px; }
+      .roster-controls { gap: 4px; }
+    }
+    @media (width < 370px) {
+      .playerlist li:not([data-watching])::before { display: none; }
+      .segmented button { padding-inline: 4px; font-size: 13px; }
+    }
+  }
+  .overlay > .panel {
+    border-color: #a88b53;
+    background: linear-gradient(150deg, #193b2b, #0b2119 60%);
+    box-shadow: inset 0 0 0 4px #102319, inset 0 0 0 5px #d9ba7638, 0 18px 42px #0007;
+  }
+  .role-reference-item:not(.coin-legend) {
+    grid-template-columns: 44px minmax(0, 1fr);
+    > .glyph { display: none; }
+    &::before { content: ''; height: 66px; box-shadow: 0 3px 6px #0006; }
+  }
+  .coin-icon {
+    color: #f1ca75;
+    filter: drop-shadow(0 1px #9b5e20);
+    .d { stroke: #805024; stroke-width: 1.25; r: 7.8; }
+    .coin-stamp { display: inline; fill: #805024; stroke: none; }
+  }
+  .action-art[data-action='foreignAid'] .coin-icon {
+    translate: -16% 0;
+    filter: drop-shadow(5px -1px #b78943);
+  }
+  .app:has(.board) {
+    --board-zoom: 1;
+    max-width: 1560px;
+    padding-inline: calc(clamp(16px, 4vw, 72px) + var(--toy-safe-left)) calc(clamp(16px, 4vw, 72px) + var(--toy-safe-right));
+    padding-top: max(8px, var(--toy-safe-top), var(--env-safe-top));
+    .wallpaper { visibility: hidden; }
+    .header {
+      padding-bottom: 6px;
+      margin-bottom: clamp(12px, 2dvh, 26px);
+    }
+  }
+
+  .board {
+    --opponent: clamp(62px, min(12dvh, 10vw), 132px);
+    --hand: clamp(124px, min(23dvh, 23vw), 248px);
+    --step: clamp(16px, 4dvh, 58px);
+    color: var(--paper);
+
+    .board-content { gap: clamp(10px, 2dvh, 24px); }
+    .seat {
+      position: relative;
+      background: transparent;
+      box-shadow: none;
+      border: 0;
+      padding: 0;
+      gap: 4px;
+    }
+    .seat-head {
+      flex-flow: column nowrap;
+      gap: 2px;
+      line-height: 1.2;
+      text-shadow: 0 2px 3px #0007;
+    }
+    .name { font-family: var(--display); font-size: clamp(16px, 2dvh, 22px); }
+    .coins { font: 600 clamp(16px, 2dvh, 22px)/1.1 Georgia, serif; color: var(--brass); }
+    .coins .glyph { width: 1.05em; height: 1.05em; }
+    .cards-row { gap: 4px; position: relative; }
+    .seat .cards-row :is(.card, .card-back) {
+      height: var(--size);
+      width: calc(var(--size) * 2 / 3);
+      box-shadow: 0 1px 0 #926c3f, 0 3px 2px #160f07aa, 0 7px 10px #0006;
+    }
+    .opponent { --size: var(--opponent); }
+    .seat.self {
+      --size: var(--hand);
+      width: 100%;
+      grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+      gap: clamp(14px, 3.5vw, 52px);
+      padding-block: calc(.08 * var(--hand));
+    }
+    .self > .seat-head {
+      grid-column: 1;
+      justify-self: end;
+      align-items: center;
+      gap: 6px;
+    }
+    .self .name, .self .coins { font-size: clamp(18px, 2.65dvh, 28px); }
+    .self > .cards-row { grid-column: 2; gap: 0; }
+    .self .cards-row:not(:has(> :nth-child(3))) {
+      > :first-child { rotate: -7deg; }
+      > :nth-child(2) { rotate: 7deg; margin-left: calc(-.08 * var(--hand)); }
+      > * { transform-origin: 50% 90%; }
+    }
+    /* 交换期间四张牌叠放，始终保留左右两侧的昵称和表态。 */
+    .seat .cards-row:has(> :nth-child(3)) > * + * { margin-left: calc(-.46 * var(--size)); }
+    .card-ability-anchor:is(.open, :hover) { z-index: 3; }
+    .card-ability { max-width: min(220px, 54vw); }
+    .seat .card.unavailable { filter: saturate(.55) brightness(.67); opacity: 1; }
+    .seat.dead > .cards-row { opacity: .72; }
+    .nameplate {
+      margin: 0;
+      width: 100%;
+      padding: 0 3px;
+      height: calc(2lh + 4px);
+      border: none;
+      border-radius: 6px;
+      background: none;
+    }
+    .self > .nameplate { grid-column: 3; max-width: 155px; }
+    .nameplate.speaking {
+      background: #172a20;
+      box-shadow: inset 0 0 0 1px #b49257, 0 3px 10px #0005;
+      z-index: 1;
+    }
+    .opponent.claimant .cards-row::after,
+    &:not(:has(.claimant)) .opponent.current .cards-row::after {
+      content: '';
+      position: absolute;
+      top: calc(100% + 6px);
+      width: 16px;
+      height: 10px;
+      background: var(--claim, var(--brass));
+      clip-path: polygon(0 0, 100% 0, 50% 100%);
+    }
+    .seat:is(.claimant, .current, .winner) .name { color: var(--claim, var(--brass)); }
+    .seat.targeted .cards-row, .seat.losing .cards-row {
+      outline: 2px solid #f39789;
+      outline-offset: 4px;
+      border-radius: 8px;
+    }
+    .seat.losing .cards-row { outline: 2px dashed var(--brass); }
+    .narration {
+      position: static;
+      transform: none;
+      padding: 4px 0;
+      align-self: center;
+      justify-content: center;
+      width: 100%;
+    }
+    .narration-text {
+      color: var(--paper);
+      font: 600 clamp(19px, 2.9dvh, 32px)/1.4 var(--display);
+      text-wrap: balance;
+      text-shadow: 0 2px 4px #0008;
+    }
+    .narration-text .role-name { color: var(--brass); white-space: nowrap; }
+    .narration-line { overflow-wrap: anywhere; }
+    .narration-line.turn::before, .narration-line.turn::after {
+      content: '';
+      display: inline-block;
+      width: 2em;
+      height: 1px;
+      margin: 0 .55em;
+      vertical-align: middle;
+      background: linear-gradient(90deg, transparent, var(--brass));
+    }
+    .narration-line.turn::after { transform: scaleX(-1); }
+    .prior-action, .prior-action .role-name {
+      color: var(--text-2);
+      font: 400 clamp(13px, 1.8dvh, 18px)/1.45 system-ui, sans-serif;
+    }
+    .prior-action { display: block; margin-bottom: .2em; }
+    .seat-pick {
+      position: absolute;
+      inset: -3px 0 var(--plate, 36px);
+      z-index: 2;
+      padding: 0;
+      background: transparent;
+      border: 1px dashed #ebc780a6;
+      box-shadow: none;
+      border-radius: 10px;
+      &:is(:hover, :focus-visible) { background: #ffda8614; border: 2px solid var(--brass); }
+    }
+    .seat:has(.seat-pick) .nameplate { position: relative; z-index: 4; }
+    .seat:has(.seat-pick) .seat-aim { inset: 0 0 var(--plate, 36px); }
+    .controls .decision-heading { overflow-wrap: anywhere; }
+    .spectating { color: var(--brass); }
+    .log {
+      border-block-start: 1px solid;
+      border-image: var(--rule) 1;
+      padding-top: 10px;
+    }
+    .narration-winner {
+      font-size: 1.3em;
+      color: var(--brass);
+      text-shadow: 0 1px 2px #100c06, 0 0 24px #ffce6666;
+    }
+    .seat.winner .cards-row { filter: drop-shadow(0 0 14px #f7d37f75); }
+    .end-row { justify-content: center; }
+    .end-row > button { flex: 1; max-width: 320px; }
+  }
+
+  /* 桌心和最靠近自己的两个座位共享末行。中间有空位时，对手仍分坐两侧。 */
+  @media (width >= 720px) {
+    .board .table {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      grid-template-rows: var(--step) auto minmax(clamp(60px, 9dvh, 112px), auto);
+      align-items: start;
+      height: auto;
+      gap: 0 8px;
+
+      .seat.opponent {
+        inset: auto;
+        transform: none;
+        width: 100%;
+        max-width: 216px;
+        justify-self: center;
+      }
+      .rail--top > .seat { grid-area: 1 / 3 / 3 / 4; }
+      .rail--left > :first-child { grid-area: 2 / 1 / 4 / 2; align-self: end; }
+      .rail--right > :last-child { grid-area: 2 / -2 / 4 / -1; align-self: end; }
+      .narration { grid-area: 3 / 2 / 4 / -2; }
+      &:is([data-seats='1'], [data-seats='2']) {
+        --opponent: clamp(92px, min(17dvh, 13vw), 174px);
+      }
+      &[data-seats='2'] {
+        grid-template-rows: 0 minmax(0, auto) minmax(28dvh, auto);
+        .rail--left > .seat { grid-area: 2 / 1 / 4 / 3; align-self: center; }
+        .rail--right > .seat { grid-area: 2 / 4 / 4 / 6; align-self: center; }
+        .narration { width: 62%; justify-self: center; }
+      }
+      &[data-seats='4'] {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        .rail--left > :last-child { grid-area: 1 / 2 / 3 / 3; }
+        .rail--right > :first-child { grid-area: 1 / 3 / 3 / 4; }
+      }
+      /* 观战满桌时有六个对手。 */
+      &[data-seats='6'] {
+        --opponent: min(12dvh, 9vw);
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        .rail--left > :nth-child(2) { grid-area: 2 / 2; }
+        .rail--left > :last-child { grid-area: 1 / 3 / 3 / 4; }
+        .rail--right > :first-child { grid-area: 1 / 4 / 3 / 5; }
+        .rail--right > :nth-child(2) { grid-area: 2 / 5; }
+      }
+    }
+    .board .controls {
+      max-width: 1330px;
+      width: 100%;
+      margin-inline: auto;
+      padding: 12px 0 calc(14px + var(--toy-safe-bottom) + var(--env-safe-bottom));
+      border-color: transparent;
+      background: none;
+      &:is([data-stuck], [data-collapsed]) { background: #0b2018; }
+    }
+    .board .actions:has(#action-heading) {
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      .action-tip-anchor button { min-height: clamp(60px, 9dvh, 96px); }
+      .action-tip-anchor:nth-last-child(4) { margin-left: min(1vw, 14px); }
+    }
+  }
+
+  .board .controls {
+    .decision-bar { inset-inline: 0; height: 3px; }
+    .decision-bar.mine:not(.urgent) { background: linear-gradient(90deg, #af8848, #ffde95); }
+    .decision-heading { color: var(--paper); }
+    .row:has(#challenge-heading, #block-heading) {
+      justify-content: center;
+      > :is(button, .action-tip-anchor) { flex: 1; max-width: 290px; }
+    }
+    :is(.actions, .row) button:not(.drawer-toggle, .primary, .role-btn) {
+      background: linear-gradient(160deg, #233923, #0d251c);
+      color: var(--paper);
+      border: 1px solid #af9359;
+      box-shadow: inset 0 0 0 2px #112319, inset 0 0 0 3px #9c83466e, 0 2px 0 #443722;
+      font-family: var(--display);
+      font-weight: 600;
+      &:hover:not(:disabled) { border-color: #ffdd98; background: #334733; }
+    }
+    .actions:has(#action-heading) .action-tip-anchor button {
+      font-size: clamp(15px, 1.55vw, 22px);
+      padding: 4px;
+      display: flex;
+      flex-flow: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+    }
+    .action-art { display: flex; }
+    .action-art .glyph { width: 1.3em; height: 1.3em; }
+    button:not(.primary) .action-art { color: var(--brass); }
+    .action-label[data-coins]::after { content: ' ' attr(data-coins); font-family: Georgia, serif; }
+    button:not(.primary) .action-label[data-coins]::after { color: var(--brass); }
+  }
+
+  @media (width < 720px) {
+    .app:has(.board > .notice-region .notice) .header h1 { opacity: 0; }
+    .board > .notice-region {
+      top: max(8px, var(--toy-safe-top), var(--env-safe-top));
+      .notice { font-size: 13px; padding: 6px; line-height: 1.3; }
+    }
+    .app:has(.board) {
+      padding-inline: calc(16px + var(--toy-safe-left)) calc(16px + var(--toy-safe-right));
+      .header { gap: 4px; margin-bottom: 12px; }
+    }
+    .board {
+      --opponent: clamp(44px, min(8dvh, 17vw), 88px);
+      --hand: clamp(90px, min(17dvh, 37vw), 184px);
+
+      .table {
+        display: flex;
+        flex-direction: column;
+        height: auto;
+        gap: 0;
+        .opponent-seats {
+          display: grid;
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          grid-template-areas: 'left top right';
+          gap: 4px;
+        }
+        .rail { justify-content: start; gap: 6px; }
+        .seat.opponent { width: 100%; max-width: 100%; gap: 3px; }
+        .seat .name { font: 600 clamp(13px, 3.9vw, 18px)/1.25 var(--display); }
+        .seat .coins { font-size: 15px; }
+        .nameplate { height: calc(2lh + 2px); }
+        .narration { min-height: clamp(48px, 8dvh, 84px); padding: 2px; }
+        .narration-text { font-size: clamp(16px, 4.6vw, 22px); }
+        &:is([data-seats='1'], [data-seats='2']) {
+          --opponent: min(16dvh, 24vw);
+          .opponent-seats { display: flex; justify-content: space-around; }
+          .rail:empty { display: none; }
+          .rail { width: 48%; align-items: center; }
+        }
+        &[data-seats='6'] {
+          .opponent-seats { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: 'left right'; }
+          .rail--top { display: none; }
+        }
+      }
+      .seat.self { gap: 16px; }
+      .self .name, .self .coins { font-size: 17px; }
+      .self > .nameplate { width: calc(100% + 8px); font-size: 12px; }
+      .controls {
+        background: #071d15;
+        border: 0;
+        border-radius: 0;
+        .decision-bar { inset-inline: 16px; }
+        .actions:has(#action-heading) {
+          grid-template-columns: repeat(12, minmax(0, 1fr));
+          gap: 6px;
+          .action-tip-anchor { grid-column: span 4; }
+          .action-tip-anchor:nth-last-child(-n+4) { grid-column: span 3; }
+          .action-tip-anchor button { min-height: 48px; gap: 2px; font-size: clamp(14px, 3.85vw, 18px); }
+          .action-art .glyph { height: 17px; width: 17px; }
+        }
+      }
+    }
+    &:lang(en) .board .controls .actions:has(#action-heading) {
+      /* 英文的 Assassinate 最长，放在第二行的三个宽按钮中。 */
+      .action-tip-anchor:nth-last-child(n+4) { grid-column: span 3; }
+      .action-tip-anchor:nth-last-child(-n+3) { grid-column: span 4; }
+      .action-tip-anchor button { font-family: inherit; font-size: clamp(12px, 3.4vw, 16px); line-height: 1.1; }
+      .action-label[data-coins]::after { display: none; }
+      .action-art::after { content: attr(data-coins); font-family: Georgia, serif; }
+      .action-tip-anchor:nth-last-child(4) .action-tip { left: calc(50% - 8px); }
+      .action-tip-anchor:nth-last-child(4) .action-tip::after { left: calc(50% + 8px); }
+    }
+  }
+  @media (width < 720px) and (height < 735px) {
+    &:lang(en) .seat .card-name[data-fit='never'] {
+      .full { display: none; }
+      .short { display: inline; }
+    }
+    .board {
+      --opponent: clamp(38px, 7dvh, 52px);
+      --hand: clamp(80px, 16dvh, 118px);
+      .table .seat.opponent .seat-head { flex-direction: row; flex-wrap: nowrap; gap: 4px; }
+      .table .coins { flex-shrink: 0; }
+      .board-content { gap: 6px; }
+      .controls { padding-block-start: 8px; }
+    }
+  }
+  @media (width < 720px) and (height < 620px) {
+    .board .table { --plate: 24px; }
+    .board .table .nameplate { height: var(--plate); --lines: 1; }
+    .board .table .narration { min-height: 40px; }
+  }
+
+  /* 两人对峙时保留原座位节点。已经出局的对手移到远端，仍能查验所有明牌。 */
+  .board[data-duel] .table {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    .opponent-seats {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px 2%;
+    }
+    .opponent-seats .rail { display: contents; }
+    .seat.opponent {
+      --size: clamp(86px, min(19dvh, 30vw), 195px);
+      width: 47%;
+      max-width: 350px;
+      background: radial-gradient(ellipse closest-side, #e6ca7638, transparent);
+    }
+    .seat.opponent.dead {
+      --size: clamp(38px, min(7dvh, 13vw), 72px);
+      order: -2;
+      width: 23%;
+      max-width: 180px;
+      background: none;
+      .name { font-size: 13px; }
+      .seat-out { position: absolute; clip-path: inset(50%); }
+      .nameplate:empty { display: none; }
+    }
+    .opponent-seats:has(.dead)::before { content: ''; order: -1; flex-basis: 100%; }
+    .narration { min-height: clamp(48px, 8dvh, 96px); width: 100%; }
+    .narration.is-empty { opacity: 1; }
+    .duel-mark {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      color: var(--brass);
+      opacity: .75;
+      .glyph { width: clamp(28px, 4.5dvh, 48px); stroke-width: 1.3; }
+      &::before, &::after {
+        content: '';
+        width: min(16vw, 140px);
+        height: 1px;
+        background: linear-gradient(90deg, transparent, var(--brass));
+      }
+      &::after { transform: scaleX(-1); }
+    }
+  }
+  .board[data-duel] .self.dead { --hand: clamp(64px, 10dvh, 104px); }
+  .board[data-duel] .self:not(.dead) {
+    background: radial-gradient(ellipse closest-side, #dfb96530, transparent);
+  }
+  /* Toy 容器里，胶囊和底栏会同时占用高度，先从留白和表态行让出空间。 */
+  @media (width < 720px) {
+    &[data-toy-app] .app:has(.board) {
+      .header { padding-bottom: 0; margin-bottom: 6px; }
+      .board {
+        --free: calc(100dvh - var(--toy-safe-top) - var(--toy-safe-bottom));
+        --opponent: clamp(34px, min(.08 * var(--free), 17vw), 82px);
+        --hand: clamp(76px, min(.17 * var(--free), 37vw), 176px);
+        .table .narration { min-height: clamp(36px, .07 * var(--free), 64px); }
+        .board-content { gap: clamp(4px, .012 * var(--free), 14px); }
+      }
+    }
+  }
+  @media (width < 720px) and (height < 750px) {
+    &[data-toy-app] .board {
+      .table { --plate: 18px; }
+      .table .nameplate { height: var(--plate); --lines: 1; }
+      .table .seat.opponent .seat-head { flex-flow: row nowrap; gap: 4px; }
+      .table .seat.opponent .coins { flex-shrink: 0; }
+      .table .rail { gap: 3px; }
+      .controls .actions:has(#action-heading) .action-tip-anchor button { min-height: 44px; padding-block: 2px; }
+    }
+  }
+  @media (width < 720px) and (height < 620px) {
+    &[data-toy-app] .app:has(.board) .board {
+      --opponent: 33px;
+      --hand: 76px;
+      .seat.self { padding-block: 2px; }
+      .table .narration { min-height: 30px; }
+      &[data-duel] .table:has(.dead) {
+        .opponent-seats { row-gap: 3px; }
+        .seat.opponent:not(.dead) { --size: 54px; }
+        .seat.opponent.dead { --size: 32px; }
+      }
+    }
+  }
+  &:not([data-motion='off']) {
+    .seat-pick { animation: fade-in 180ms ease-out; }
+    .board[data-duel] .opponent:not(.dead) .cards-row { animation: court-focus 600ms ease-out; }
+    body:not(:has(.stage-overlay[open])) .narration-winner { animation: court-focus 720ms ease-out; }
+  }
+}
+
+@keyframes court-focus {
+  from { filter: brightness(1.6) drop-shadow(0 0 14px #f0ca7570); }
+}
