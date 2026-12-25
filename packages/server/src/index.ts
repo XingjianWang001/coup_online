@@ -16,7 +16,7 @@ import { verifyToyToken } from './toy-identity.ts';
 import { appendRecord } from './data-file.ts';
 import { deviceOf, pruneVisits, recordVisit, type Visit } from './visits.ts';
 import { readStats } from './stats.ts';
-import { AiSeats, serveMcp } from './mcp.ts';
+import { AiSeats, serveClaudeMcp, serveMcp } from './mcp.ts';
 
 const PORT = Number(process.env.PORT ?? 8787);
 // 控制台单开一个端口、默认只听本机：能连上就是运营者，不做认证（ADR 0015）。容器里改听 0.0.0.0，由 compose 只映射到宿主的 127.0.0.1
@@ -48,8 +48,12 @@ const repo = new InMemoryGameRepository();
 const rooms = new Map<string, Room>();
 const aiSeats = new AiSeats(rooms);
 const mcp = serveMcp(aiSeats);
-const workerKey = process.env.CLAUDE_ROOM_KEY;
-const claude = workerKey && workerKey.length >= 32 ? makeRoom() : null;
+function roomKey(value?: string) {
+  return value && value.length >= 32 && value === value.trim() ? value : undefined;
+}
+const workerKey = roomKey(process.env.CLAUDE_ROOM_KEY);
+const t3Key = roomKey(process.env.CLAUDE_T3_KEY);
+const claude = workerKey || t3Key ? makeRoom() : null;
 
 function roomStatus() {
   return claude?.claude?.online ? claude.claude.status() : null;
@@ -121,7 +125,15 @@ async function serveHttp(req: IncomingMessage, res: ServerResponse): Promise<voi
   }
   // AI 玩家的入口（ADR 0022）。不记访问：来源往往是云厂商的地址
   // 凭证仅在请求头里传递。开通专房与公开的 MCP join_room 隔离。
-  if (url.pathname === '/claude/session' && req.method === 'POST' && claude && req.headers.authorization === `Bearer ${workerKey}`) {
+  if (url.pathname === '/claude/mcp') {
+    res.setHeader('Cache-Control', 'no-store');
+    if (!claude || !t3Key || t3Key === workerKey || req.headers.authorization !== `Bearer ${t3Key}`) {
+      res.writeHead(404).end();
+      return;
+    }
+    return serveClaudeMcp(aiSeats, claude, req, res);
+  }
+  if (url.pathname === '/claude/session' && req.method === 'POST' && claude && workerKey && req.headers.authorization === `Bearer ${workerKey}`) {
     const ticket = req.headers['x-seat-ticket'];
     if (typeof ticket === 'string') {
       aiSeats.releaseClaude(ticket, req.headers['x-credit-stop'] === '1' ? '赠额不可用' : '客户端离线');

@@ -58,6 +58,11 @@ if state=$(curl -fsS --max-time 5 http://127.0.0.1:8788/api/state 2>/dev/null); 
 else
   echo 'Room check skipped: the console did not answer (first deploy or a release without it).'
 fi
+# 专房密钥只留在服务器上。仅启动容器时读取，不复制到每次发布的目录或构建上下文。
+room_env=()
+if [[ -f $root/claude.env ]]; then
+  room_env=(--env-file "$root/claude.env")
+fi
 if [[ -n $domain ]]; then
   # 80/443、证书和域名路由归独立的 edge 项目（ADR-0020）：这里只把 app 接入 edge 的网络，不碰 Caddy 和 ~/.edge
   if ! sudo docker network inspect edge-coup >/dev/null 2>&1; then
@@ -66,10 +71,11 @@ if [[ -n $domain ]]; then
   fi
   # 每个 release 目录都是新的，.env 每次重写
   printf 'TRUST_PROXY=1\n' > .env
-  sudo docker compose -p coup-online -f compose.yaml -f compose.edge.yaml up -d --no-build app
+  if (( ${#room_env[@]} )); then room_env+=(--env-file .env); fi
+  sudo docker compose -p coup-online -f compose.yaml -f compose.edge.yaml "${room_env[@]}" up -d --no-build app
 else
   # 删去 Domain：app 退出 edge 网络，edge 上 coup 的域名返回 502，同一台服务器的其他站点不受影响
-  sudo docker compose -p coup-online -f compose.yaml up -d --no-build app
+  sudo docker compose -p coup-online -f compose.yaml "${room_env[@]}" up -d --no-build app
 fi
 
 for ((attempt = 1; attempt <= 30; attempt++)); do

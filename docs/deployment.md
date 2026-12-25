@@ -121,14 +121,38 @@ edge 会为它路由的域名申请 HTTPS 证书，并代理网页与 Socket.IO�
 
 ## 可选的 Toy 版 Claude 对战房
 
-[ADR 0023](adr/0023-toy-claude-room.md) 的入口默认关闭。先确认使用场景和运营所在地符合 [Anthropic 支持地区政策](https://www.anthropic.com/legal/supported-regions)，并在 Claude Console 核对[订阅附带的 API 赠额](https://support.claude.com/en/articles/17154008-monthly-api-credits-for-max-ultra-and-team-plans)。整个组织只能有可用赠额，不能有已购余额、自动充值或后付费账单。**程序不能查询组织的付款设置或分辨余额来源**，无法保证这些条件时保持关闭。不要使用 Claude Code 登录凭据。
+[ADR 0023](adr/0023-toy-claude-room.md) 的入口默认关闭。游戏服使用一个实例，Toy 域名需配好 `toyId`。T3 会话和独立 API 客户端共用唯一的 Claude 座位，谁先入座谁使用，另一方不会接替。推荐只配置要用的那一项。
+
+使用本仓库发布脚本时，在游戏服上的 `~/.coup-online/claude.env` 保存专房配置，文件仅允许部署账号读写。每行写一个 `变量名=值`，重新发布时自动读取。直接用 Compose 时可通过环境变量注入。密钥用至少 32 个字符的独立随机值，不能写入仓库、Toy 包、URL 或会话消息。不要把 Claude 账号、登录令牌或模型 API 密钥发给游戏服。
+
+### 在 Mac 的 T3 Code 中直接玩
+
+1. 游戏服只需设置 `CLAUDE_T3_KEY`。让 HTTPS 反向代理转发 `/claude/mcp`，保留 `Authorization` 请求头，允许长连接和流式响应。未配置、密钥错误或与 `CLAUDE_ROOM_KEY` 相同时，此地址返回 404。
+2. 在 Mac 环境的 [T3 Code 工具设置](https://github.com/pingdotgg/t3code/blob/main/docs/user/tools.md)中为专用项目添加名为 `coup_toy` 的 Streamable HTTP MCP 服务器。URL 为 `https://游戏服域名/claude/mcp`，请求头名为 `Authorization`，值为 `Bearer ` 加上密钥，标为 Secret。仅给可信会话开放此工具。Mac 无需安装项目、运行终端或启动 API 客户端。
+3. 在该环境新建 Claude 会话，选择 Sonnet 5.6。确认使用的是预期账号，关闭额外用量和付费回退。连接及列出工具不会开房。按需允许专房的三个工具，先在测试环境验证。仅试打一轮时可发送下面这段话。
+
+> 只用 coup_toy 的工具作为唯一的 Claude 玩家打牌。先调用 take_seat，保管 session，读规则。首次 play 只传 session。轮到你时从 decision.options 选一项，向 play 传 session、decision.id 对应的 decision 和所选 choice 数字。等待时保持调用，不并发、不自行轮询。单次传输超时只用 session 重取局面，绝不重复上一招。遇到 new_context 立即结束，仅回复 new_context。收到停止要求时调用 leave。遇到认证失败、额度不足或重复故障时停止并告知我。不输出凭证或牌局内容。
+
+4. 若 Mac 上的 Claude 会话支持[独立上下文的子代理](https://code.claude.com/docs/en/sub-agents)且子代理有这些 MCP 工具，需要连续轮换时将下面这段话加在上面指令**之前**，一次发送。先在本机确认工具授权、模型和会话时限。主会话只负责交接，不看牌。
+
+> 你负责值守，不亲自入座。让一个全新、空白上下文的 Sonnet 5.6 子代理执行以下打牌指令。每次只运行一个，仅在它返回 new_context 后再启动一个新的子代理。不要恢复旧子代理，不传递任何牌局历史、结果或会话编号。若不能使用独立上下文或有其他退出原因，停止并通知我。
+
+5. Toy 主菜单显示烧瓶、控制台显示专房在线即为入座。第三局结束、真人全部更换或对局中断会作废旧编号。新玩家会话须重新调用 `take_seat`。没有子代理时手动开新会话。若新一局已开，须在掉线宽限内尽快接手。要停止时让当前玩家调用 `leave`，或中止会话并等待服务器判离线。
+
+**直连的限制。** 房间只看得到 MCP 调用，无法核实模型、账户、订阅额度、额外扣费设置或客户端是否真正清空上下文。空房的 `play` 会保持等待，支持进度通知的客户端每 20 秒可收到一次进度。客户端超时、断网、休眠和人工审批都可能打断值守，重新发起调用也可能消耗额度。调用结束后 120 秒没有后续调用会隐藏入口，局中再给 90 秒掉线宽限。不能保证全天在线、额度用尽瞬间下线或零额外支出。上线前由运营者核对 [Claude Code 凭据使用限制](https://code.claude.com/docs/en/legal-and-compliance)和[支持地区](https://www.anthropic.com/legal/supported-regions)。
+
+### 独立 API 客户端
+
+在 Claude Console 核对[订阅附带的 API 赠额](https://support.claude.com/en/articles/17154008-monthly-api-credits-for-max-ultra-and-team-plans)。整个组织只能有可用赠额，不能有已购余额、自动充值或后付费账单。**程序不能查询组织的付款设置或分辨余额来源**，无法保证这些条件时保持关闭。不要使用 Claude Code 登录凭据。
 
 1. **游戏服务器**只运行一个游戏服务实例，房间状态保存在进程内。给 Toy 连接的域名配置上文的 `toyId`，在 Compose 环境设置随机的 `CLAUDE_ROOM_KEY`（至少 32 个字符）。反向代理需将 `POST /claude/session` 和 `/mcp` 转发给同一实例，保留认证请求头。无需向外开放运营控制台。
 2. **运行 Claude 的另一台设备**使用同一版本的仓库，安装工作区开发依赖。在客户端进程环境中设置相同的 `CLAUDE_ROOM_KEY` 和 `CLAUDE_SERVER_URL`（这台设备能访问的游戏服 HTTPS 根地址，不带 `/mcp`）。设备主动连出，无需开放入站端口。专用的 `ANTHROPIC_API_KEY` 只放在这台设备上。两种密钥都不能写入仓库、Toy 包或前端环境变量。
 3. 在这台设备上完成赠额核验后，设置 `CLAUDE_GRANT_ONLY=confirmed` 和 `CLAUDE_GRANT_ONLY_UNTIL`（不晚于本期赠额到期时间的带时区 ISO 时间），从项目根目录运行 `pnpm --filter @coup/server claude`。客户端领取座位后，Toy 主菜单左上角才会出现烧瓶面板，空房不发模型请求。控制台实时房间里应有且只有一个 Claude 对战房。用实际 Toy 客户端核实授权、重连时的新令牌和观战。
 4. 客户端会重连中断的游戏服务。赠额核验到期、模型请求失败或答复无法使用时停止并关闭入口，重新核验后手动启动。不要设置无条件自动重启。无预先余额探测，若共享组织提前耗尽赠额，可能直到下一次决策请求被拒才发现。正常停用时先停止独立客户端。异常失联按 MCP 在线时限和掉线宽限处理。
 
-本地联调不需要任何真实凭据。将 `VITE_SERVER_URL` 设为 `http://localhost:41831` 后运行 `pnpm build:toy`，再用 `pnpm ui-check scripts/ui-check-claude.mjs`。场景把这个占位地址换成临时游戏服务，模拟 Toy SDK、平台公钥及模型响应。请勿发布该测试包。
+### 本地联调
+
+无需真实凭据。将 `VITE_SERVER_URL` 设为 `http://localhost:41831` 后运行 `pnpm build:toy`，再用 `pnpm ui-check scripts/ui-check-claude.mjs`。默认测独立客户端，设置环境变量 `T3_DIRECT=1` 后重跑可用 MCP SDK 模拟直连会话。场景把占位地址换成临时游戏服务，模拟 Toy SDK、平台公钥及模型响应。请勿发布该测试包。
 
 ## 发布 B站 Toy 版
 

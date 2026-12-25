@@ -31,6 +31,9 @@ run() {  # $1 = 域名参数（空 = 私有模式），$2 = edge-coup 网络是�
   home="$tmp/home-$RANDOM"
   release="$home/.coup-online/releases/$rev" current="$home/.coup-online/current"
   mkdir -p "$release" "$home/.edge/sites" "$home/.edge/www" "$home/.cocrank"
+  if [[ ${3:-} == claude ]]; then
+    printf 'CLAUDE_T3_KEY=test-marker\n' > "$home/.coup-online/claude.env"
+  fi
   git clone -q --bare "$tmp/src" "$home/.coup-online/repo.git"
   echo 'www.example.test { file_server }' > "$home/.edge/sites/www.caddy"
   echo homepage > "$home/.edge/www/index.html"
@@ -60,6 +63,13 @@ run '' 0 || { cat "$tmp/out" >&2; fail 'private deploy failed'; }
 grep -qx 'docker compose -p coup-online -f compose.yaml up -d --no-build app' "$tmp/log" || fail 'private deploy command'
 if grep -q 'compose.edge.yaml' "$tmp/log"; then fail 'private deploy joined edge'; fi
 [[ ! -e $release/.env ]] || fail 'private deploy wrote .env'
+
+run coup.example.test 0 claude || fail 'public deploy with Claude failed'
+grep -Fq -- "--env-file $home/.coup-online/claude.env --env-file .env up -d" "$tmp/log" || fail 'public deploy lost room keys or proxy setting'
+[[ $(cat "$release/.env") == 'TRUST_PROXY=1' ]] || fail 'public release contains secrets'
+run '' 0 claude || fail 'private deploy with Claude failed'
+grep -Fq -- "--env-file $home/.coup-online/claude.env up -d" "$tmp/log" || fail 'private deploy lost room keys'
+if grep -q test-marker "$tmp/log"; then fail 'secret on command line'; fi
 
 if run coup.example.test 1; then fail 'deploy without the edge network succeeded'; fi
 grep -q 'edge-coup is missing' "$tmp/out" || fail 'missing-network message'

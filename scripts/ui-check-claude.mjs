@@ -1,5 +1,6 @@
 // 先用 VITE_SERVER_URL=http://localhost:41831 构建 Toy 版。仅在本机给 ui-check 的独立子进程注入测试平台。
 import { spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import assert from 'node:assert/strict';
@@ -18,11 +19,52 @@ function token() {
 const app = createServer();
 await new Promise(resolve => app.listen(0, '127.0.0.1', resolve));
 const host = 'http://127.0.0.1:' + app.address().port;
+const direct = process.env.T3_DIRECT === '1';
 export const serverEnv = {
   DATA_DIR: join(tmpdir(), 'coup-toy-' + randomUUID()), CLAUDE_ROOM_KEY: randomUUID(), TOY_ORIGINS: host, STARTING_PLAYER_RANDOM: '0',
+  CLAUDE_T3_KEY: direct ? randomUUID() : '',
   NODE_OPTIONS: '--import=' + new URL('./ui-toy-platform.mjs', import.meta.url).href,
   UI_TEST_JWK: JSON.stringify({ ...publicKey.export({ format: 'jwk' }), kid: 'test' }),
 };
+
+// 代替 T3 会话连接真实的专房 MCP，模型决策在这里固定为收入。工具发现本身不能开房。
+async function connectDirect(ui) {
+  const { Client, StreamableHTTPClientTransport } = createRequire(new URL('../packages/server/package.json', import.meta.url))('@modelcontextprotocol/client');
+  const client = new Client({ name: 'test-claude', version: '1' }, { versionNegotiation: { mode: 'legacy' } });
+  const requestInit = { headers: { authorization: 'Bearer ' + serverEnv.CLAUDE_T3_KEY } };
+  assert.equal((await fetch(ui.url + '/claude/session', { ...requestInit, method:'POST' })).ok, false);
+  await client.connect(new StreamableHTTPClientTransport(new URL(ui.url + '/claude/mcp'), { requestInit }));
+  assert.deepEqual((await client.listTools()).tools.map(t => t.name), ['take_seat','play','leave']);
+  const online = async () => (await (await fetch(ui.consoleUrl + 'api/state')).json()).rooms[0].claude.online;
+  assert.equal(await online(), false);
+  const call = (name, args) => client.callTool({ name, arguments: args });
+  const { session } = JSON.parse((await call('take_seat', {})).content[0].text);
+  assert.ok(session);
+  assert.equal((await call('take_seat', {})).isError, true);
+  const acting = call('play', { session }).then(async response => {
+    const text = response.content[0].text;
+    assert.doesNotMatch(text, /小林|test-player|ticket/);
+    const { decision } = JSON.parse(text);
+    const { choice } = decision.options.find(o => o.move === 'income');
+    return call('play', { session, decision: decision.id, choice });
+  });
+  return async () => {
+    assert.equal((await call('leave', { session })).isError, undefined);
+    await acting;
+    assert.equal(await online(), false);
+    await client.close();
+  };
+}
+
+function connectWorker(ui) {
+  const worker = spawn(process.execPath, ['--import','tsx','src/claude-worker.mts'], {
+    cwd: new URL('../packages/server/', import.meta.url), stdio: 'inherit', windowsHide: true,
+    env: { ...process.env, ...serverEnv, CLAUDE_SERVER_URL:ui.url, ANTHROPIC_API_KEY:'local-test',
+      CLAUDE_GRANT_ONLY:'confirmed', CLAUDE_GRANT_ONLY_UNTIL:new Date(Date.now()+60000).toISOString() }
+  });
+  process.once('exit', () => worker.kill());
+  return () => worker.kill();
+}
 
 export default async function (ui) {
   app.on('request', (req, res) => {
@@ -47,12 +89,10 @@ export default async function (ui) {
   const session = ui.url + '/claude/session';
   const headers = { authorization: 'Bearer ' + serverEnv.CLAUDE_ROOM_KEY };
   assert.equal((await fetch(session, {method:'POST'})).ok, false);
-  const worker = spawn(process.execPath, ['--import','tsx','src/claude-worker.mts'], {
-    cwd: new URL('../packages/server/', import.meta.url), stdio: 'inherit', windowsHide: true,
-    env: { ...process.env, ...serverEnv, CLAUDE_SERVER_URL:ui.url, ANTHROPIC_API_KEY:'local-test',
-      CLAUDE_GRANT_ONLY:'confirmed', CLAUDE_GRANT_ONLY_UNTIL:new Date(Date.now()+60000).toISOString() }
-  });
-  process.once('exit', () => worker.kill());
+  for (const auth of [{}, headers]) {
+    assert.equal((await fetch(ui.url + '/claude/mcp', {method:'POST', headers:auth})).status, 404);
+  }
+  const stop = direct ? await connectDirect(ui) : connectWorker(ui);
   const frame = expr => ui.evaluate(`((d)=>${expr})(document.querySelector('iframe')?.contentDocument)`);
   async function wait(selector) {
     for(let i=0;i<80;i++) {
@@ -135,6 +175,6 @@ export default async function (ui) {
   await ui.evaluate("document.querySelector('#stats .wide').scrollIntoView({block:'center'})");
   await ui.shot('stats');
   assert.match(await ui.evaluate('document.querySelector("#stats").innerText'), /Claude 对战房/);
-  worker.kill();
+  await stop();
   app.close();
 }

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { forfeit } from '@coup/engine';
-import { DISCONNECT_GRACE_MS } from '@coup/shared';
+import { AI_IDLE_MS, DISCONNECT_GRACE_MS } from '@coup/shared';
 import { AiSeats } from './mcp.ts';
 import { Room, pickQuickJoinRoom, type GameSummary } from './room.ts';
 import { InMemoryGameRepository } from './repository.ts';
@@ -166,4 +166,100 @@ it('只在有选择时调用模型，并在换桌后丢弃全部旧对话', asyn
   await decide({ ...report, generation: 2 });
   expect(request.mock.calls[2][1].body).not.toContain('old game');
   expect(request.mock.calls.map(([, init]) => JSON.parse(String(init.body)).messages.length)).toEqual([1,3,1]);
+});
+
+function directTable() {
+  const setupRoom = setup();
+  const { room, seats, ticket } = setupRoom;
+  expect(() => seats.takeTable(room)).toThrow('already seated');
+  seats.releaseClaude(ticket, '切换到直连');
+  const { session } = seats.takeTable(room);
+  const controller = new AbortController();
+  const play = (action?: { decision: number; choice: number }) => seats.play(session, controller.signal, action);
+  return { ...setupRoom, session, controller, play };
+}
+
+it('直连等待跨过空房轮询周期，不暴露身份和底层凭证，只允许按已下发的选择出牌', async () => {
+  const { room, seats, session, c, start, play, controller, a } = directTable();
+  await expect(seats.wait(session)).rejects.toThrow('Unknown ticket');
+  expect(() => seats.takeTable(room)).toThrow('already seated');
+  const ready = vi.fn();
+  const first = play().then(r => { ready(); return r; });
+  await vi.advanceTimersByTimeAsync(AI_IDLE_MS * 2);
+  expect(ready).not.toHaveBeenCalled();
+  expect(c.online).toBe(true);
+  const replacement = play();
+  expect(await first).toMatchObject({ status: 'replaced' });
+  start();
+  await vi.advanceTimersByTimeAsync(3000);
+  const report = await replacement;
+  expect(JSON.stringify(report)).not.toMatch(/Alice|account-|ticket|secret/);
+  expect(report).toMatchObject({ status: 'your_decision', decision: { options: expect.arrayContaining([{ choice: 0, move: 'income' }]) } });
+  const decision = room.decisionId;
+  await expect(play({ decision: decision - 1, choice: 0 })).rejects.toThrow('Unknown decision');
+  await expect(play({ decision, choice: 999 })).rejects.toThrow('Unknown decision');
+  const pending = play({ decision, choice: 0 });
+  await expect(play({ decision, choice: 0 })).rejects.toThrow('already pending');
+  expect(room.game?.currentPlayerId).toBe(a.id);
+  controller.abort();
+  expect(await pending).toMatchObject({ status: 'aborted' });
+  await expect(seats.play(session, new AbortController().signal, { decision, choice: 0 })).rejects.toThrow('Unknown decision');
+  vi.advanceTimersByTime(AI_IDLE_MS);
+  expect(c.online).toBe(false);
+  expect(() => seats.leaveTable(session)).toThrow('Session ended');
+});
+
+it('旧协议取消通知只结束对应的等待，随后按空闲时限离线', async () => {
+  const { seats, session, controller, c } = directTable();
+  const waiting = seats.play(session, controller.signal, undefined, 1);
+  seats.cancelPlay(2);
+  await vi.advanceTimersByTimeAsync(AI_IDLE_MS + 1);
+  expect(c.online).toBe(true);
+  seats.cancelPlay(1);
+  expect(await waiting).toMatchObject({ status: 'aborted' });
+  await vi.advanceTimersByTimeAsync(AI_IDLE_MS);
+  expect(c.online).toBe(false);
+});
+
+it('直连第三局结束立即交接，旧会话不能再行动或停止新会话', async () => {
+  const { room, seats, session, c, start, play, a } = directTable();
+  let pending = play();
+  for (let i = 0; i < 3; i++) {
+    start();
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(await pending).toMatchObject({ status: 'your_decision', game: i + 1 });
+    pending = play({ decision: room.decisionId, choice: 0 });
+    room.apply(g => forfeit(g, a.id));
+    await vi.advanceTimersByTimeAsync(20000);
+  }
+  expect(await pending).toMatchObject({ status: 'new_context' });
+  expect(c.online).toBe(false);
+  const next = seats.takeTable(room);
+  expect(next.session).not.toBe(session);
+  await expect(play()).rejects.toThrow('Session ended');
+  expect(() => seats.leaveTable(session)).toThrow('Session ended');
+  expect(c.online).toBe(true);
+  expect(seats.leaveTable(next.session)).toEqual({ status: 'left' });
+  expect(c.online).toBe(false);
+});
+
+it('真人换桌后立即结束直连等待，新会话可在原局接手，旧会话看不到新牌', async () => {
+  const { room, seats, start, play, a, join } = directTable();
+  start();
+  await vi.advanceTimersByTimeAsync(3000);
+  await play();
+  const pending = play({ decision: room.decisionId, choice: 0 });
+  room.apply(g => forfeit(g, a.id));
+  await vi.advanceTimersByTimeAsync(6000);
+  join('Bob');
+  room.setWatching(a.id, a.socketId, true);
+  await vi.advanceTimersByTimeAsync(14000);
+  start();
+  const result = await pending;
+  expect(result.status).toBe('new_context');
+  expect(result).not.toHaveProperty('yourCards');
+  const next = seats.takeTable(room);
+  await vi.advanceTimersByTimeAsync(3000);
+  const report = await seats.play(next.session, new AbortController().signal);
+  expect(report).toMatchObject({ status: 'your_decision', game: 2 });
 });
