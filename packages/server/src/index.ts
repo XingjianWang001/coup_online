@@ -16,7 +16,7 @@ import { verifyToyToken } from './toy-identity.ts';
 import { appendRecord } from './data-file.ts';
 import { deviceOf, pruneVisits, recordVisit, type Visit } from './visits.ts';
 import { readStats } from './stats.ts';
-import { AiSeats, serveMcp } from './mcp.ts';
+import { AiSeats, serveClaudeMcp, serveMcp } from './mcp.ts';
 
 const PORT = Number(process.env.PORT ?? 8787);
 // 控制台单开一个端口、默认只听本机：能连上就是运营者，不做认证（ADR 0015）。容器里改听 0.0.0.0，由 compose 只映射到宿主的 127.0.0.1
@@ -48,6 +48,17 @@ const repo = new InMemoryGameRepository();
 const rooms = new Map<string, Room>();
 const aiSeats = new AiSeats(rooms);
 const mcp = serveMcp(aiSeats);
+function roomKey(value?: string) {
+  return value && value.length >= 32 && value === value.trim() ? value : undefined;
+}
+const workerKey = roomKey(process.env.CLAUDE_ROOM_KEY);
+const t3Key = roomKey(process.env.CLAUDE_T3_KEY);
+const claude = workerKey || t3Key ? makeRoom() : null;
+
+function roomStatus() {
+  return claude?.claude?.online ? claude.claude.status() : null;
+}
+let lastStatus = '';
 
 // socket 传 socket.handshake，HTTP 请求传 { headers, address: remoteAddress }
 function clientAddress({ headers, address }: { headers: IncomingMessage['headers']; address?: string }): string {
@@ -113,6 +124,24 @@ async function serveHttp(req: IncomingMessage, res: ServerResponse): Promise<voi
     return;
   }
   // AI 玩家的入口（ADR 0022）。不记访问：来源往往是云厂商的地址
+  // 凭证仅在请求头里传递。开通专房与公开的 MCP join_room 隔离。
+  if (url.pathname === '/claude/mcp') {
+    res.setHeader('Cache-Control', 'no-store');
+    if (!claude || !t3Key || t3Key === workerKey || req.headers.authorization !== `Bearer ${t3Key}`) {
+      res.writeHead(404).end();
+      return;
+    }
+    return serveClaudeMcp(aiSeats, claude, req, res);
+  }
+  if (url.pathname === '/claude/session' && req.method === 'POST' && claude && workerKey && req.headers.authorization === `Bearer ${workerKey}`) {
+    const ticket = req.headers['x-seat-ticket'];
+    if (typeof ticket === 'string') {
+      aiSeats.releaseClaude(ticket, req.headers['x-credit-stop'] === '1' ? '赠额不可用' : '客户端离线');
+      res.writeHead(204).end();
+    } else if (claude.claude?.online) res.writeHead(409).end();
+    else res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify(aiSeats.claimClaude(claude)));
+    return;
+  }
   if (url.pathname === '/mcp') return mcp(req, res, clientAddress(from));
   let path: string;
   try {
@@ -211,7 +240,7 @@ const consoleServer = createServer((req, res) => {
   } else if (req.method === 'GET' && path === '/api/stats') {
     const params = new URLSearchParams(query);
     const days = Number(params.get('days'));
-    readStats(params.get('games') === 'all' ? null : Number.isInteger(days) && days >= 1 && days <= 90 ? days : 90).then(json, (error) => {
+    readStats(params.get('games') === 'all' ? null : Number.isInteger(days) && days >= 1 && days <= 90 ? days : 90, new Date(), !!claude).then(json, (error) => {
       console.error('console stats error', error);
       res.writeHead(500);
       res.end();
@@ -239,11 +268,23 @@ function emitJoined(socket: Socket, room: Room, player: RoomPlayer): void {
   socket.join(room.code);
   socket.data.roomCode = room.code;
   socket.data.playerId = player.id;
-  if (socket.data.toyOpenId) player.toyOpenId = socket.data.toyOpenId;
+  if (!room.claude && socket.data.toyOpenId) player.toyOpenId = socket.data.toyOpenId;
   pushJoined(io, room, player, canStartTunnel(socket.handshake));
 }
 
+if (claude) {
+  claude.reserveClaude();
+  rooms.set(claude.code, claude);
+}
+
 io.on('connection', (socket) => {
+  if (claude && fromToy(socket.handshake)) {
+    void readSites().then(sites => {
+      if (!socket.connected || !toyIdFor(sites, socket.handshake.headers.host ?? '')) return;
+      socket.join('toy-claude-entry');
+      socket.emit('claudeStatus', roomStatus());
+    }).catch(() => {});
+  }
   socket.on('timeSync', (ack: (serverNow: number) => void) => {
     if (typeof ack === 'function') ack(Date.now());
   });
@@ -259,7 +300,7 @@ io.on('connection', (socket) => {
       socket.data.toyOpenId = toyOpenId;
       // 验完时这条连接可能已经入座，座位补上；还没入座的由 emitJoined 补
       const player = rooms.get(socket.data.roomCode)?.players.get(socket.data.playerId);
-      if (player) player.toyOpenId = toyOpenId;
+      if (player && !rooms.get(socket.data.roomCode)?.claude) player.toyOpenId = toyOpenId;
     } catch {
       // 现在抛不出来；留着是因为这里没人接，漏出去一个 rejection 就是进程退出
     } finally {
@@ -267,11 +308,24 @@ io.on('connection', (socket) => {
     }
   });
 
-  socket.on('intent', (raw: unknown) => {
+  socket.on('intent', async (raw: unknown) => {
     try {
       const intent = parseClientIntent(raw);
       if (!intent) throw new ClientError({ code: 'illegalIntent' });
-      handleIntent(socket, intent);
+      if (socket.data.claiming) throw new ClientError({ code: 'illegalIntent' });
+      if (intent.type === 'joinClaude') {
+        if (!claude || socket.data.roomCode || !fromToy(socket.handshake)) throw new ClientError({ code: 'toyAuth' });
+        socket.data.claiming = true;
+        try {
+          const toyId = toyIdFor(await readSites(), socket.handshake.headers.host ?? '');
+          const account = toyId && await verifyToyToken(intent.token, toyId, new Date(), undefined, true);
+          if (!socket.connected) return;
+          if (!account) throw new ClientError({ code: 'toyAuth' });
+          handleIntent(socket, intent, account);
+        } finally {
+          socket.data.claiming = false;
+        }
+      } else handleIntent(socket, intent);
     } catch (e) {
       emitError(socket, toServerError(e));
     }
@@ -289,9 +343,14 @@ io.on('connection', (socket) => {
 
 function newRoom(socket: Socket): Room {
   if (socket.data.roomCode) throw new ClientError({ code: 'illegalIntent' });
+  return makeRoom();
+}
+
+function makeRoom(): Room {
   return new Room(genCode(), '', repo, {
     onBroadcast: (r, events) => {
       publish(io, r, events);
+      if (r.claude) refreshEntry();
       aiSeats.roomChanged(r);
     },
     onEmpty: (r) => {
@@ -321,7 +380,15 @@ function sendKicked(socket: Socket, roomCode: string): void {
   socket.emit('left', { reason: 'kicked' });
 }
 
-function handleIntent(socket: Socket, raw: ClientIntent): void {
+function refreshEntry() {
+  const status = roomStatus();
+  const next = JSON.stringify(status);
+  if (next === lastStatus) return;
+  lastStatus = next;
+  io.to('toy-claude-entry').emit('claudeStatus', status);
+}
+
+function handleIntent(socket: Socket, raw: ClientIntent, account?: string): void {
   switch (raw.type) {
     case 'createRoom': {
       const room = newRoom(socket);
@@ -365,15 +432,16 @@ function handleIntent(socket: Socket, raw: ClientIntent): void {
       room.continueTutorial(socket.data.playerId, socket.id);
       break;
     }
+    case 'joinClaude':
     case 'joinRoom': {
       if (socket.data.roomCode) throw new ClientError({ code: 'illegalIntent' });
-      if (!/^[0-9a-f]{6}$/i.test(raw.roomCode)) {
+      if (raw.type === 'joinRoom' && !/^[0-9a-f]{6}$/i.test(raw.roomCode)) {
         throw new ClientError({ code: 'roomNotFound' });
       }
-      const room = rooms.get(raw.roomCode.toUpperCase());
-      if (!room) throw new ClientError({ code: 'roomNotFound' });
+      const room = raw.type === 'joinClaude' ? claude : rooms.get(raw.roomCode.toUpperCase());
+      if (!room || (!!room.claude !== !!account)) throw new ClientError({ code: 'roomNotFound' });
       const reconnect = raw.playerId && raw.secret ? { id: raw.playerId, secret: raw.secret } : undefined;
-      const result = room.joinPlayer(raw.name, socket.id, reconnect);
+      const result = account ? room.joinClaude(account, raw.name, socket.id, reconnect) : room.joinPlayer(raw.name, socket.id, reconnect);
       if (result.kind === 'kicked') {
         sendKicked(socket, room.code);
         break;
@@ -388,8 +456,9 @@ function handleIntent(socket: Socket, raw: ClientIntent): void {
         }
       }
       emitJoined(socket, room, result.player);
+      if (account) refreshEntry();
       // 回到自己原来的座位（断线重连、刷新）不算又进了一次房
-      if (result.kind === 'new') visit(socket.handshake, { event: 'joinRoom', via: raw.via ?? 'code' });
+      if (result.kind === 'new') visit(socket.handshake, { event: 'joinRoom', via: raw.type === 'joinClaude' ? 'claude' : raw.via ?? 'code' });
       break;
     }
     case 'startTunnel': {

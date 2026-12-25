@@ -22,6 +22,15 @@ function setup() {
   return { privateKey, load, keys: cachedKeys(load) };
 }
 
+it('专房入场令牌只可使用一次，普通控制台标记不消费它', async () => {
+  const { privateKey, keys } = setup();
+  const claims = { jti: 'one', exp: seconds(new Date()) + 300 };
+  const signed = token(privateKey, { claims });
+  expect(await verifyToyToken(signed, '1001', new Date(), keys)).toBe('open-id-1');
+  const enter = () => verifyToyToken(signed, '1001', new Date(), keys, true);
+  expect(await Promise.all([enter(), enter()])).toEqual(['open-id-1', null]);
+});
+
 describe('verifyToyToken', () => {
   it('returns sub for a token signed by the platform key for this Toy', async () => {
     const { privateKey, keys } = setup();

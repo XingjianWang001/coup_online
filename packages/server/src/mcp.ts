@@ -1,6 +1,7 @@
-// AI 玩家（CONTEXT.md、ADR 0022）的入口：外部 AI 通过 /mcp 上的五个工具入座、等局面、出招、表态、离开。
+// 普通房用公开的 /mcp（ADR 0022），Toy 专房还有独立认证的 /claude/mcp（ADR 0023）。
 // 上半部分是座位（AiSeats），不碰协议，测试直接用它；下半部分把它包成 MCP 工具。
 // 给 AI 看的文字只有英文：模型都读得懂，也不经过客户端的两套文案（ADR 0008）
+import { randomBytes } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { isDeepStrictEqual } from 'node:util';
@@ -150,15 +151,104 @@ const NEXT = {
 export class AiSeats {
   private seats = new Map<string, Seat>();
   private count = 0;
+  // 直连会话只持有短期编号。真实座位凭证留在服务器，不能拿编号去公开 /mcp 绕过换桌。
+  private direct?: {
+    session: string;
+    seat: Seat;
+    generation?: number;
+    offered?: { id: number; options: Move[] };
+    pending?: { id: string | number; controller: AbortController };
+  };
 
   constructor(private rooms: ReadonlyMap<string, Room>) {}
+
+  // 两种专房入口共享同一个保留席。掉线重领时轮换凭证，旧 wait 不再有权取牌。
+  claimClaude(room: Room) {
+    const c = room.claude;
+    if (!c || c.online) throw new ClientError({ code: 'serverBusy' });
+    const p = c.ai;
+    const ticket = randomBytes(32).toString('hex');
+    const seat: Seat = { ticket, room, playerId: p.id, socketId: p.socketId, told: { game: 0, log: 0, events: 0 }, stage: '', calls: 0, waits: 0 };
+    this.seats.set(ticket, seat);
+    c.reason = '';
+    room.aiReturned(p.id);
+    this.rest(seat);
+    return { ticket, rules: RULES };
+  }
+
+  releaseClaude(ticket: string, reason: string) {
+    const seat = this.seats.get(ticket);
+    if (!seat?.room.claude) return;
+    this.drop(seat);
+    seat.wake?.();
+    seat.room.claude.reason = reason;
+    seat.room.markDisconnected(seat.playerId, seat.socketId);
+  }
+
+  takeTable(room: Room) {
+    if (room.claude?.online) throw new ToolError('Claude is already seated. Stop here.');
+    const { ticket, rules } = this.claimClaude(room);
+    const session = randomBytes(16).toString('hex');
+    this.direct = { session, seat: this.seats.get(ticket)! };
+    return { session, rules, next: 'Call play with session only. Keep the session private.' };
+  }
+
+  private table(session: string) {
+    if (!this.direct || this.direct.session !== session) throw new ToolError('Session ended. Stop here.');
+    return this.direct;
+  }
+
+  leaveTable(session: string) {
+    this.releaseClaude(this.table(session).seat.ticket, '会话已停止');
+    return { status: 'left' };
+  }
+
+  // 旧协议在另一次 HTTP 请求中发取消通知，不能只依赖当前请求的 signal。
+  cancelPlay(id: string | number) {
+    const pending = this.direct?.pending;
+    if (pending?.id === id) pending.controller.abort();
+  }
+
+  async play(session: string, signal: AbortSignal, action?: { decision: number; choice: number }, requestId?: string | number) {
+    const direct = this.table(session);
+    const { seat, offered } = direct;
+    // 只带 session 的重连可以替换失联的等待，带出牌的重复请求不能抢占。
+    if (seat.calls && action) throw new ToolError('A play call is already pending. Do not replay a move.');
+    if (signal.aborted) return { status: 'aborted' };
+    if (direct.generation !== undefined && direct.generation !== seat.room.claude!.generation) return this.rotate(seat);
+    const move = action && offered?.id === action.decision ? offered.options[action.choice] : undefined;
+    if (action && !move) throw new ToolError('Unknown decision or choice. Call play with session only.');
+    direct.offered = undefined;
+    if (requestId !== undefined) {
+      direct.pending = { id: requestId, controller: new AbortController() };
+      signal = AbortSignal.any([signal, direct.pending.controller.signal]);
+    }
+    const report = action && move
+      ? await this.act(seat.ticket, action.decision, move, signal)
+      : await this.wait(seat.ticket, signal);
+    if (!('decision' in report) || !report.decision) return report;
+    if (this.direct !== direct || signal.aborted) return { status: 'aborted' };
+    if (report.generation !== seat.room.claude!.generation) return this.rotate(seat);
+    direct.generation = report.generation;
+    direct.offered = report.decision;
+    return {
+      ...report,
+      decision: { ...report.decision, options: report.decision.options.map((option, choice) => ({ choice, ...option })) },
+      next: 'Call play with session, decision.id as decision, and the integer choice of one option.',
+    };
+  }
+
+  private rotate(seat: Seat) {
+    this.releaseClaude(seat.ticket, '等待新的 Claude 会话');
+    return { status: 'new_context' as const, next: 'Stop. Use a fresh Claude context without game history for the next take_seat.' };
+  }
 
   join(roomCode: string, name: string, model: string, address: string) {
     reserveAiJoin(address);
     for (const seat of this.seats.values()) if (!this.seated(seat)) this.drop(seat);
     if (this.seats.size >= MAX_AI_SEATS) throw new ClientError({ code: 'serverBusy' });
     const room = this.rooms.get(roomCode.trim().toUpperCase());
-    if (!room) throw new ClientError({ code: 'roomNotFound' });
+    if (!room || room.claude) throw new ClientError({ code: 'roomNotFound' });
     const socketId = `mcp:${(this.count += 1)}`;
     const p = room.seatAi(name, model, socketId);
     const seat: Seat = { ticket: p.secret, room, playerId: p.id, socketId, told: { game: 0, log: 0, events: 0 }, stage: '', calls: 0, waits: 0 };
@@ -188,14 +278,20 @@ export class AiSeats {
       const settled = now >= room.settledAt;
       const due = !!state && awaitingMe(state, seat.playerId) && !room.forcedIntent(seat.playerId);
       const news = (!state || state.phase === 'gameOver') && this.stageOf(room) !== seat.stage;
-      if ((settled && due) || (news && (settled || !state)) || now >= until) return this.report(seat, since);
+      const direct = this.direct?.seat === seat ? this.direct : undefined;
+      // T3 由模型本身调工具，空房时不要每 45 秒把模型唤醒一次。
+      if (direct) {
+        if (direct.generation !== undefined && direct.generation !== room.claude!.generation) return this.rotate(seat);
+        if (settled && due) return this.report(seat, since);
+      } else if ((settled && due) || (news && (settled || !state)) || now >= until) return this.report(seat, since);
       await new Promise<void>((resolve) => {
         const wake = () => {
           clearTimeout(timer);
           signal?.removeEventListener('abort', wake);
           resolve();
         };
-        const timer = setTimeout(wake, (settled ? until : Math.min(until, room.settledAt)) - now);
+        const limit = direct ? now + WAIT_MS : until;
+        const timer = setTimeout(wake, (settled ? limit : Math.min(limit, room.settledAt)) - now);
         signal?.addEventListener('abort', wake);
         seat.wake = wake;
       });
@@ -208,9 +304,10 @@ export class AiSeats {
       const { room, playerId, socketId } = seat;
       const state = room.getPublicState();
       const legal = state && !room.forcedIntent(playerId) ? legalMoves(state, playerId, room.getPrivateState(playerId)?.hand ?? []) : [];
-      if (!legal.length || decision !== room.decisionId) throw new ToolError('That decision is no longer open: the time ran out or the table moved on. Call wait.');
+      const retry = this.direct?.seat === seat ? 'Call play with session only.' : 'Call wait.';
+      if (!legal.length || decision !== room.decisionId) throw new ToolError(`That decision is no longer open: the time ran out or the table moved on. ${retry}`);
       // 决定没变，但有人弃权离开了：能选的可能变了（少一个目标，或只剩两人后 pass 连阻挡一起放弃），重新看过再选
-      if (seat.told.events !== room.history.length) throw new ToolError('Someone left the game since you were asked, so the options may have changed. Call wait for the current ones.');
+      if (seat.told.events !== room.history.length) throw new ToolError(`Someone left the game since you were asked, so the options may have changed. ${retry}`);
       const chosen = legal.find((l) => matches(l.move, move));
       if (!chosen) throw new ToolError(`Not a legal move now. Use exactly one of: ${JSON.stringify(legal.map((l) => l.move))}`);
       for (const intent of chosen.intents) room.dispatch(playerId, socketId, intent);
@@ -231,6 +328,7 @@ export class AiSeats {
 
   async leave(ticket: string) {
     return this.use(ticket, async (seat) => {
+      if (seat.room.claude) throw new ToolError('Reserved seat.');
       seat.room.leavePlayer(seat.playerId, seat.socketId);
       this.drop(seat);
       return { status: 'left' as const, next: 'You left the room.' };
@@ -242,8 +340,8 @@ export class AiSeats {
     for (const seat of this.seats.values()) if (seat.room === room) seat.wake?.();
   }
 
-  private seated({ room, playerId }: Seat): boolean {
-    return this.rooms.get(room.code) === room && room.players.has(playerId);
+  private seated({ room, playerId, ticket }: Seat): boolean {
+    return this.seats.has(ticket) && this.rooms.get(room.code) === room && room.players.has(playerId);
   }
 
   private gone(seat: Seat): ToolError {
@@ -252,6 +350,7 @@ export class AiSeats {
   }
 
   private drop(seat: Seat): void {
+    if (this.direct?.seat === seat) this.direct = undefined;
     clearTimeout(seat.idle);
     this.seats.delete(seat.ticket);
   }
@@ -275,6 +374,7 @@ export class AiSeats {
   private rest(seat: Seat): void {
     clearTimeout(seat.idle);
     seat.idle = setTimeout(() => {
+      if (seat.room.claude) return this.releaseClaude(seat.ticket, '连接超时');
       if (this.seated(seat)) seat.room.markDisconnected(seat.playerId, seat.socketId);
       else this.drop(seat);
     }, AI_IDLE_MS);
@@ -291,6 +391,7 @@ export class AiSeats {
     seat.stage = this.stageOf(room);
     const state = room.getPublicState();
     if (!state) {
+      if (room.claude) return { status: 'lobby' as const, generation: room.claude.generation, next: NEXT.lobby };
       return { status: 'lobby' as const, players: room.playerList.filter((p) => !p.watching).map((p) => ({ name: p.name, kind: kindOf(p), ...(p.id === playerId && { you: true }) })), next: NEXT.lobby };
     }
     const events = this.news(seat, state, since);
@@ -303,10 +404,11 @@ export class AiSeats {
     const status = state.phase === 'gameOver' ? 'game_over' : legal.length ? 'your_decision' : !me ? 'watching' : me.alive ? 'waiting' : 'eliminated';
     return {
       status: status as 'game_over' | 'your_decision' | 'watching' | 'waiting' | 'eliminated',
+      ...(room.claude && { generation: room.claude.generation, game: room.gameNumber }),
       ...(me && { you: ref(playerId), yourCards: hand.map((c) => c.role) }),
       players: state.players.map((p) => {
         const listed = names.get(p.id);
-        return { id: ref(p.id), name: p.name, ...(listed && { kind: kindOf(listed) }), coins: p.coins, hiddenCards: p.handCount, revealedCards: p.revealed, alive: p.alive };
+        return { id: ref(p.id), ...(room.claude ? {} : { name: p.name }), ...(listed && { kind: kindOf(listed) }), coins: p.coins, hiddenCards: p.handCount, revealedCards: p.revealed, alive: p.alive };
       }),
       ...(state.winnerId && { winner: ref(state.winnerId) }),
       ...(state.currentPlayerId && { turnOf: ref(state.currentPlayerId) }),
@@ -464,9 +566,60 @@ function mcpServer(seats: AiSeats): McpServer {
   return server;
 }
 
+function handler(create: () => McpServer) {
+  const onerror = (error: Error) => console.error('mcp error', error.message);
+  const options = { onerror, maxRequestBodySize: MAX_BODY_BYTES };
+  return toNodeHandler(createMcpHandler(create, options), options);
+}
+
 // 游戏端口上的 /mcp。无会话：每个请求各自处理，新旧两代协议的客户端都能连，座位只认 join_room 发的凭证
 export function serveMcp(seats: AiSeats): (req: IncomingMessage, res: ServerResponse, from: string) => Promise<void> {
-  const onerror = (error: Error) => console.error('mcp error', error.message);
-  const handle = toNodeHandler(createMcpHandler(() => mcpServer(seats), { onerror, maxRequestBodySize: MAX_BODY_BYTES }), { onerror, maxRequestBodySize: MAX_BODY_BYTES });
+  const handle = handler(() => mcpServer(seats));
   return (req, res, from) => address.run(from, () => handle(req, res));
+}
+
+// 仅在已验证专房密钥的请求上构建。这三个工具没有房间码、昵称、自由发言或指定模型的参数。
+export function serveClaudeMcp(seats: AiSeats, room: Room, req: IncomingMessage, res: ServerResponse) {
+  const closed = new AbortController();
+  res.once('close', () => closed.abort());
+  return handler(() => {
+    const server = new McpServer({ name: 'coup-claude', version: '1' }, {
+      instructions: 'Only take_seat on explicit operator request in a fresh Sonnet 5.6 context. Play to win. On new_context end this session. Never transfer game history to the next session.',
+    });
+    const session = z.string().length(32);
+    server.server.setNotificationHandler('notifications/cancelled', ({ params }) => {
+      if (params.requestId !== undefined) seats.cancelPlay(params.requestId);
+    });
+    server.registerTool('take_seat', {
+      description: 'Open the Toy room as its only Claude opponent. Returns rules and a temporary session.',
+      inputSchema: z.object({}),
+    }, () => answer(() => seats.takeTable(room)));
+    server.registerTool('play', {
+      description: 'Wait for your turn, or submit a decision and wait. After timeout call with session alone, never replay a move. Stop on new_context.',
+      inputSchema: z.object({
+        session,
+        decision: z.number().int().optional().describe('decision.id from play, only when making a move'),
+        choice: z.number().int().nonnegative().optional().describe('choice number of one of the offered options'),
+      }),
+    }, ({ session, decision, choice }, { mcpReq }) => answer(async () => {
+      if ((decision === undefined) !== (choice === undefined)) throw new ToolError('Supply both decision and choice, or neither.');
+      const signal = AbortSignal.any([closed.signal, mcpReq.signal]);
+      const progressToken = mcpReq._meta?.progressToken;
+      let progress = 0;
+      const timer = progressToken === undefined ? undefined : setInterval(() => {
+        void mcpReq.notify({ method: 'notifications/progress', params: { progressToken, progress: ++progress } })
+          .catch(() => closed.abort());
+      }, 20_000);
+      try {
+        return await seats.play(session, signal, decision !== undefined && choice !== undefined ? { decision, choice } : undefined, mcpReq.id);
+      } finally {
+        clearInterval(timer);
+      }
+    }));
+    server.registerTool('leave', {
+      description: 'Stop playing and close the Toy entrance. Only on operator request.',
+      inputSchema: z.object({ session }), annotations: { destructiveHint: true },
+    }, ({ session }) => answer(() => seats.leaveTable(session)));
+    return server;
+  })(req, res);
 }

@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { parseClientIntent, parseServerError } from './protocol.ts';
 
+it('专房进房只接受令牌和重连凭据，不接受自报的账号或房主身份', () => {
+  const intent = { type: 'joinClaude', name: '甲', token: 'signature' };
+  expect(parseClientIntent({ ...intent, toyOpenId: 'other', host: true })).toEqual(intent);
+  expect(parseClientIntent({ ...intent, token: 123 })).toBeNull();
+  expect(parseClientIntent({ ...intent, token: 'x'.repeat(4097) })).toBeNull();
+});
+
 describe('server error protocol', () => {
   it('preserves the required parameters for known parameterized errors', () => {
     expect(parseServerError({ code: 'minimumPlayers', params: { minimum: 2 } })).toEqual({

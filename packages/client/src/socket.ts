@@ -35,6 +35,7 @@ const STORAGE_KEY = 'coup_identity';
 const ROOM_KEY = 'coup_room';
 
 export interface Identity {
+  claude?: boolean;
   playerId: string;
   name: string;
   secret: string;

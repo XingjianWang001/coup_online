@@ -5,7 +5,7 @@ import { appendRecord, dataPath } from './data-file.ts';
 
 // 漏斗上的四种事件；进房分经加入链接和手输房间码。开教程另记一种，不在漏斗上。
 // 来自 Toy 版的带 edition；不带的是网站版，加这一项之前的记录也都是。device 是按 User-Agent 分的设备类别，加这一项之前的记录没有
-export type Visit = ({ event: 'home' | 'createRoom' | 'startGame' | 'tutorial' } | { event: 'joinRoom'; via: 'link' | 'code' | 'quick' }) & { edition?: 'toy'; device?: Device };
+export type Visit = ({ event: 'home' | 'createRoom' | 'startGame' | 'tutorial' } | { event: 'joinRoom'; via: 'link' | 'code' | 'quick' | 'claude' }) & { edition?: 'toy'; device?: Device };
 type Device = 'desktop' | 'mobile' | 'inapp';
 // 访问文件里的一行
 export type VisitRecord = Visit & { at: string; region: string; visitor: string };

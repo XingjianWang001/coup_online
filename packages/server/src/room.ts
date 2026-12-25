@@ -1,3 +1,4 @@
+import { ClaudeRoom } from './claude-room.ts';
 import type { GameState, GameEvent, Role, Phase } from '@coup/engine';
 import { randomBytes } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
@@ -131,6 +132,7 @@ export type Tier = 'busy' | 'waiting' | 'idle';
 
 // 牌局摘要：不记昵称、房间码和玩家 ID。中途结束的没有获胜者
 export interface GameSummary {
+  claude?: true;
   startedAt: string;
   endedAt: string;
   humans: number;
@@ -223,6 +225,28 @@ export class Room {
     this.speechRandom = options.speechRandom ?? Math.random;
   }
 
+  claude?: ClaudeRoom;
+
+  reserveClaude() {
+    return this.claude ??= new ClaudeRoom(this, () => this.events.onBroadcast(this, []), () => this.returnToLobby());
+  }
+
+  joinClaude(account: string, name: string, socketId: string, reconnect?: { id: string; secret: string }): JoinResult {
+    const c = this.claude;
+    if (!c) throw new ClientError({ code: 'roomNotFound' });
+    const owner = [...this.players.values()].find(p => p.toyOpenId === account);
+    if (reconnect) {
+      if (!owner || owner.id !== reconnect.id || owner.secret !== reconnect.secret) throw new ClientError({ code: 'roomNotFound' });
+      return this.joinPlayer(owner.name, socketId, reconnect);
+    }
+    if (!c.online) throw new ClientError({ code: 'claudeOffline' });
+    if (owner) throw new ClientError({ code: 'illegalIntent' });
+    if (c.status().full) throw new ClientError({ code: 'roomFull', params: { maximum: MAX_WATCHERS } });
+    const player = this.addPlayer(name, socketId, undefined, account);
+    if (!this.game) c.watch(player, false);
+    return { kind: 'new', player };
+  }
+
   get playerList(): LobbyPlayer[] {
     return [...this.players.values()].map((p) => ({
       id: p.id,
@@ -286,6 +310,7 @@ export class Room {
   // 房主在大厅阶段把别的真人玩家移出房间（离线的也行）。返回被移出的玩家，由调用方通知他的连接
   kickPlayer(playerId: string, socketId: string, targetId: string): RoomPlayer {
     this.requireLobbyHost(playerId, socketId);
+    if (this.claude) throw new ClientError({ code: 'illegalIntent' });
     const target = this.players.get(targetId);
     if (!target || target.isComputer || target.id === playerId) throw new ClientError({ code: 'illegalIntent' });
     this.kicked.set(target.id, target.secret);
@@ -296,6 +321,7 @@ export class Room {
 
   setOpen(playerId: string, socketId: string, open: boolean): void {
     this.requireLobbyHost(playerId, socketId);
+    if (this.claude) throw new ClientError({ code: 'illegalIntent' });
     this.open = open;
     this.events.onBroadcast(this, []);
   }
@@ -304,6 +330,10 @@ export class Room {
   // 只观战就让出座位，回来入座时和新加入的人一样，满座由最后加入的电脑玩家让座
   setWatching(playerId: string, socketId: string, watching: boolean): void {
     this.requireCurrentConnection(playerId, socketId);
+    if (this.claude) {
+      this.claude.watch(this.players.get(playerId)!, watching);
+      return this.events.onBroadcast(this, []);
+    }
     if (this.game || this.solo) throw new ClientError({ code: 'illegalIntent' });
     const p = this.players.get(playerId)!;
     if (p.watching === watching) return;
@@ -327,6 +357,7 @@ export class Room {
     const p = this.players.get(id)!;
     p.connected = true;
     this.clearDisconnectTimer(id);
+    this.claude?.refresh();
     this.events.onBroadcast(this, []);
   }
 
@@ -354,7 +385,7 @@ export class Room {
   private requireLobbyHost(playerId: string, socketId: string): void {
     this.requireCurrentConnection(playerId, socketId);
     if (playerId !== this.hostId) throw new ClientError({ code: 'hostOnly' });
-    if (this.game) throw new ClientError({ code: 'illegalIntent' });
+    if (this.game || this.claude?.early) throw new ClientError({ code: 'illegalIntent' });
   }
 
   // 房主移出的旧身份不能自动坐回来；正常离开或宽限期已过则按新玩家加入。
@@ -377,21 +408,22 @@ export class Room {
     return { kind: 'returning', player, previousSocketId };
   }
 
-  addPlayer(name: string, socketId: string, model?: string): RoomPlayer {
+  addPlayer(name: string, socketId: string, model?: string, account?: string): RoomPlayer {
+    if (this.claude && !account) throw new ClientError({ code: 'roomNotFound' });
     if (this.solo) throw new ClientError({ code: 'roomNotFound' });
     if (!isValidNickname(name)) throw new ClientError({ code: 'invalidName' });
     name = name.trim();
     // 新玩家：服务器生成全新 id 与 secret。牌局进行中或结束后、还没再来一局时加入的先观战（CONTEXT.md），不在这局牌局里，
     // 所以 room.players 不一定都在 game.players 里：按 isSpectator 区分。
     // 满座时最后加入的电脑玩家给真人让座。牌局中电脑还在打，等回到大厅阶段再让，这期间真人没坐满就能进来观战
-    if (this.game) {
+    if (this.game && !this.claude) {
       if (this.seated.filter((p) => !p.isComputer).length >= MAX_PLAYERS) {
         throw new ClientError({ code: 'roomFull', params: { maximum: MAX_PLAYERS } });
       }
-    } else {
+    } else if (!this.claude) {
       this.makeRoomForHuman();
     }
-    const p: RoomPlayer = { id: genId(), secret: genSecret(), name, socketId, connected: true, isComputer: false, watching: false, wins: 0, ...(model && { model }) };
+    const p: RoomPlayer = { id: genId(), secret: genSecret(), name, socketId, connected: true, isComputer: false, watching: !!this.claude, wins: 0, ...(account && { toyOpenId: account }), ...(model && { model }) };
     this.players.set(p.id, p);
     if (model) return p; // AI 玩家不算在场：不接任房主，也不让空房留得更久
     // 房主已离开或离线（含最后一人离开后空房被重新加入）：由在线的玩家接任。
@@ -423,13 +455,17 @@ export class Room {
     if (!this.isCurrentConnection(id, socketId)) return false;
     const p = this.players.get(id)!;
     p.connected = false;
+    if (this.claude?.ai === p && !this.claude.reason) this.claude.reason = '连接超时';
     this.handOffOfflineHost();
     this.events.onBroadcast(this, []);
     const t = setTimeout(() => {
       if (this.players.get(id) !== p || p.connected || p.socketId !== socketId) return;
       if (this.tutorialStep !== null) return this.destroy();
       // 游戏结束后（gameOver）断连：牌局已定胜负，forfeit 无意义，直接移除玩家让房间能排空回收。观战的人不在牌局里，也是直接移除
-      if (!this.game || this.game.phase === 'gameOver' || this.isSpectator(id)) {
+      if (this.claude?.ai.id === id) {
+        const events = this.game && this.game.phase !== 'gameOver' ? this.forfeit(id) : [];
+        this.events.onBroadcast(this, events);
+      } else if (!this.game || this.game.phase === 'gameOver' || this.isSpectator(id)) {
         this.removePlayer(id);
         this.events.onBroadcast(this, []);
       } else {
@@ -453,9 +489,12 @@ export class Room {
 
   removePlayer(id: string): void {
     this.players.delete(id);
+    if (this.claude) this.lastReactionAt.delete(id);
+    this.claude?.refresh();
     if (id === this.previousWinnerId) this.previousWinnerId = null;
     this.clearDisconnectTimer(id);
     if (!this.hasPresentPlayer()) this.scheduleEmptyCleanup();
+    if (this.claude && !this.game) return;
     // 房主只能是真人：只剩电脑和 AI 玩家时没有房主，下一位加入的真人经 handOffOfflineHost 接任
     const heir = [...this.players.values()].find((p) => !p.isComputer && !p.model);
     if (heir && id === this.hostId) {
@@ -481,6 +520,7 @@ export class Room {
 
   // 没有真人在打时房主离线：开局或再来一局的权利立即交给最早加入的在线玩家，不等宽限期。
   private handOffOfflineHost(): void {
+    if (this.claude && !this.game) return this.claude.refresh();
     if (this.humansStillPlaying() || this.players.get(this.hostId)?.connected) return;
     const next = [...this.players.values()].find((p) => p.connected && !p.model);
     if (next) this.hostId = next.id;
@@ -492,6 +532,10 @@ export class Room {
     // 教程没有再来一局，走完只回入口
     if (this.tutorialStep !== null) throw new ClientError({ code: 'invalidGameAction' });
     if (playerId !== this.hostId) throw new ClientError({ code: 'hostOnly' });
+    if (this.claude) {
+      if (this.game.phase === 'gameOver') throw new ClientError({ code: 'illegalIntent' });
+      this.claude.finish(true);
+    }
     this.returnToLobby();
     if (this.solo) this.startGame(playerId, socketId);
     else this.events.onBroadcast(this, []);
@@ -509,9 +553,10 @@ export class Room {
     this.clearTimer(true);
     // 牌局中宽限期已到而弃权的真人玩家仍占着座位且没有计时器，不带进新的大厅阶段；电脑玩家留下。
     for (const p of [...this.players.values()]) {
-      if (!p.isComputer && !this.isPresent(p)) this.removePlayer(p.id);
+      if (p !== this.claude?.ai && !p.isComputer && !this.isPresent(p)) this.removePlayer(p.id);
     }
     // 观战的人入座：座位不够时，最后加入的电脑玩家让座（同 addPlayer）。观战的人加入时真人没坐满，所以总让得出来
+    if (this.claude) return this.claude.refresh();
     const computers = this.seated.filter((p) => p.isComputer);
     while (this.seated.length > MAX_PLAYERS && computers.length) this.removePlayer(computers.pop()!.id);
   }
@@ -521,6 +566,7 @@ export class Room {
     if (playerId !== this.hostId) throw new ClientError({ code: 'hostOnly' });
     // 只有大厅阶段能开局：牌局中或结束后要走 rematch()，它会清掉已弃权的座位。
     if (this.game) throw new ClientError({ code: 'gameAlreadyStarted' });
+    this.claude?.checkStart(playerId);
     const entries = this.seated;
     if (entries.length < 2) {
       throw new ClientError({ code: 'minimumPlayers', params: { minimum: 2 } });
@@ -533,6 +579,7 @@ export class Room {
       ...(hands && { hands: Object.fromEntries(entries.map((p, i) => [p.id, [...hands[i]]])) }),
       ...(tutorial && { deck: [...TUTORIAL_LESSONS[this.tutorialLesson].deck] }),
     });
+    this.claude?.start();
     this.gameNumber += 1;
     const computers = entries.filter((p) => p.isComputer);
     const ais = entries.flatMap((p) => p.model ?? []);
@@ -579,6 +626,7 @@ export class Room {
 
   private forfeit(id: string): GameEvent[] {
     // 先记再弃权：弃权可能当场结束牌局并写摘要，之后也分不出他是不是早就出局
+    if (id === this.claude?.ai.id) this.claude.reset();
     const human = this.anyoneAlive((p) => p.id === id && !p.isComputer && !p.model);
     if (human && this.summaryStart) this.summaryStart.humansForfeited += 1;
     return this.apply((g) => forfeit(g, id));
@@ -606,6 +654,7 @@ export class Room {
       this.previousWinnerId = this.game.winnerId;
       // 赛后揭晓也会走到这里，只在宣布胜者的那一次记。弃权离开的人不会是胜者，所以他一定还在房间里
       if (this.relaxed && events.some((e) => e.type === 'gameOver')) this.players.get(this.game.winnerId)!.wins += 1;
+      if (this.claude && events.some(e => e.type === 'gameOver')) this.claude.finish(false);
       this.writeSummary(this.game.winnerId);
     }
     this.handOffOfflineHost();
@@ -630,7 +679,7 @@ export class Room {
     if (!this.summaryStart) return;
     const p = winnerId ? this.players.get(winnerId) : null;
     const winner = winnerId ? (p?.isComputer ? 'computer' : p?.model ? 'ai' : 'human') : null;
-    this.events.onGameSummary?.({ ...this.summaryStart, endedAt: new Date().toISOString(), endedEarly: !winner, winner, ...(p?.model && { winnerModel: p.model }) });
+    this.events.onGameSummary?.({ ...this.summaryStart, ...(this.claude && { claude: true }), endedAt: new Date().toISOString(), endedEarly: !winner, winner, ...(p?.model && { winnerModel: p.model }) });
     this.summaryStart = null;
   }
 
@@ -1113,6 +1162,7 @@ export class Room {
     const tier: Tier = this.game && this.game.phase !== 'gameOver' && this.humanAlive() ? 'busy' : humanPresent && (!this.game || this.game.phase === 'gameOver') ? 'waiting' : 'idle';
     return {
       code: this.code,
+      ...(this.claude && { claude: { ...this.claude.view(), reason: this.claude.reason } }),
       solo: this.solo,
       tutorial: this.tutorialStep !== null,
       phase: this.game?.phase ?? 'lobby',
@@ -1125,6 +1175,7 @@ export class Room {
         isComputer: p.isComputer,
         connected: p.connected,
         present: this.isPresent(p),
+        ...(this.claude && p.watching && { watching: true }),
         ...(p.toyOpenId && { bilibili: true }),
         ...(p.model && { model: p.model }),
         ...(p.strength && { strength: p.strength }),
@@ -1153,10 +1204,14 @@ export class Room {
   // 电脑不会靠计时器把空房一直打下去。不留着牌局等人重连：离开的人已被移除，宽限期到的人座位也随之移除，
   // 凭旧凭证回来只能作为新玩家进大厅，不会接上一局作废的牌局（不新增 #49、#51 那类沿用失效状态的路径）。
   private scheduleEmptyCleanup(): void {
+    if (this.claude) {
+      this.claude.reset();
+      if (this.game && this.game.phase !== 'gameOver') this.claude.finish(true);
+    }
     if (this.game && this.game.phase !== 'gameOver') this.returnToLobby();
     // 已结束的牌局留到有人回来或回收，但没人听了：赛后还没发出的表态和揭晓一并取消
     else this.clearTimer(true);
-    if (this.emptyTimer) return;
+    if (this.claude || this.emptyTimer) return;
     this.emptyTimer = setTimeout(() => {
       if (!this.hasPresentPlayer()) {
         this.repo.delete(this.code);

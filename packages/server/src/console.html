@@ -115,6 +115,8 @@ const pct = (a, b) => (b ? `${((a / b) * 100).toFixed(1)}%` : '—');
 const open = new Set(); // 轮询重画时保留展开的房间
 function roomHtml(room) {
   const nameOf = (id) => room.players.find((p) => p.id === id)?.name ?? id;
+  const c = room.claude;
+  const seconds = until => Math.max(0, Math.ceil((until - Date.now()) / 1000));
   const roster = room.players.map((p) => `${esc(p.name)}${p.isComputer ? '（电脑）' : `${p.model ? '（AI）' : ''}${p.present ? '' : '（离线）'}`}`).join('、');
   const seats = new Map((room.game?.players ?? []).map((p) => [p.id, p]));
   const rows = room.players.map((p) => {
@@ -125,15 +127,17 @@ function roomHtml(room) {
       <td>${p.isComputer ? '—' : p.connected ? '在线' : p.present ? '断线宽限中' : '离线'}</td>
       <td>${t ? `诈唬 ${t.bluff.toFixed(2)} · 多疑 ${t.suspicion.toFixed(2)} · 进攻 ${t.aggression.toFixed(2)}` : '—'}</td>
       <td class="n">${s ? s.coins : '—'}</td><td>${s ? roles(s.hand) : '—'}</td><td>${s ? roles(s.revealed) : '—'}</td>
-      <td>${s ? (s.alive ? '在场' : '出局') : '未入局'}</td></tr>`;
+      <td>${s ? (s.alive ? '在场' : '出局') : p.watching ? '观战' : '未入局'}</td></tr>`;
   }).join('');
   const g = room.game;
   return `<details class="room" data-code="${esc(room.code)}"${open.has(room.code) ? ' open' : ''}>
     <summary><span class="code">${esc(room.code)}</span>
       <span class="tier-${esc(room.tier)}">${esc(TIER[room.tier] ?? room.tier)}</span>
-      <span>${room.tutorial ? '教程 · ' : room.solo ? '单人 · ' : ''}${esc(PHASE[room.phase] ?? room.phase)}</span>
+      <span>${c ? 'Claude · ' : room.tutorial ? '教程 · ' : room.solo ? '单人 · ' : ''}${esc(PHASE[room.phase] ?? room.phase)}</span>
       <span>第 ${esc(room.gameNumber)} 局</span><span>${roster || '—'}</span></summary>
     <div class="body">
+      ${c ? `<p>Claude 对战房 · ${c.online ? '在线' : esc(c.reason)}　${c.cooldownUntil ? '冷却 ' + seconds(c.cooldownUntil) + ' 秒' : c.hostUntil ? '开局剩余 ' + seconds(c.hostUntil) + ' 秒' : ''}
+        排队 · ${c.queue.map(id => esc(nameOf(id))).join('、') || '—'}</p>` : ''}
       <p><button data-notice-room="${esc(room.code)}">把通知发给这个房间</button></p>
       <table><tr><th>玩家</th><th>类型</th><th>连接</th><th>性格</th><th>金币</th><th>暗牌</th><th>明牌</th><th>状态</th></tr>${rows}</table>
       ${g ? `<p>当前行动：${esc(nameOf(g.currentPlayerId))}　获胜者：${g.winnerId ? esc(nameOf(g.winnerId)) : '—'}</p>
@@ -262,6 +266,11 @@ async function loadStats(next) {
     const f = s.funnel;
     const keys = ['home', 'createRoom', 'joinLink', 'joinCode', 'joinQuick', 'startGame', 'tutorial'];
     const labels = ['打开首页', '建房', '进房 · 加入链接', '进房 · 房间码', '进房 · 快速加入', '开局', '开教程'];
+    const c = s.claude;
+    if (c) {
+      keys.push('joinClaude');
+      labels.push('进房 · 与 Claude 对战');
+    }
     const steps = keys.map((k, i) => [labels[i], f[k]]);
     const sources = Object.entries(SOURCE).filter(([k]) => s.sources[k]).map(([k, label]) => [label, s.sources[k]]);
     const w = s.winRate;
@@ -280,7 +289,11 @@ async function loadStats(next) {
           <div class="scroll" id="regions">${table(['地区', '访客', ''], s.regions.map(([r, n]) => barRow(r, n, regionMax)))}<p class="muted" id="region-none" hidden>没有匹配的地区。</p></div>` : '<p class="muted">还没有访问。</p>'}
           <h3>每局电脑数</h3>${dist(s.computers, '电脑')}</div>
       </div>
-      <div class="wide"><h3>来源（访问次数）</h3>${sources.length ? table(['来源', '打开首页', '建房', '加入链接', '房间码', '快速加入', '开局', '开教程'], sources.map(([label, c]) => `<tr><td>${label}</td>${keys.map((k) => `<td class="n">${c[k]}</td>`).join('')}</tr>`)) : '<p class="muted">还没有访问。</p>'}</div>
+      ${c ? `<div class="wide"><h3>Claude 对战房 <span class="muted">局数在结束后计入</span></h3>
+        <p>进房 ${f.joinClaude} 人次 · 开局 ${c.started} · 完局 ${c.finished} · 提前结束 ${c.started - c.finished}</p>
+        ${table(['玩家', '获胜局数', '胜率'], [['真人', c.human], ['Claude', c.ai], ['电脑', c.computer]].map(([label, n]) =>
+          `<tr><td>${label}</td><td class="n">${n}</td><td class="n">${pct(n, c.finished)}</td></tr>`))}</div>` : ''}
+      <div class="wide"><h3>来源（访问次数）</h3>${sources.length ? table(['来源', '打开首页', '建房', '加入链接', '房间码', '快速加入', '开局', '开教程', ...(c ? ['与 Claude 对战'] : [])], sources.map(([label, c]) => `<tr><td>${label}</td>${keys.map((k) => `<td class="n">${c[k]}</td>`).join('')}</tr>`)) : '<p class="muted">还没有访问。</p>'}</div>
       ${s.models.length ? `<div class="wide"><h3>AI 玩家（打完的局，模型名为自报）</h3>${table(['模型', '座位数', '获胜局数', '胜率'], s.models.map((m) => `<tr><td>${esc(m.name)}</td><td class="n">${m.seats}</td><td class="n">${m.wins}</td><td class="n">${pct(m.wins, m.seats)}</td></tr>`))}</div>` : ''}`;
     filterRegions();
   } catch (error) {

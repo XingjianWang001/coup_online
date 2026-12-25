@@ -48,8 +48,23 @@ export type Reaction =
   | { kind: 'verbalClaim'; has: boolean; role: Role }
   | { kind: 'callout'; callout: Callout; targetId: string };
 
+export interface ClaudeStatus {
+  playing: boolean;
+  full: boolean;
+  cooldownUntil: number;
+}
+
+export interface ClaudeLobby {
+  early?: boolean;
+  online: boolean;
+  queue: string[];
+  cooldownUntil: number;
+  hostUntil: number;
+}
+
 // 客户端 → 服务器 的意图
 export type ClientIntent =
+  | { type: 'joinClaude'; name: string; token: string; playerId?: string; secret?: string }
   | { type: 'createRoom'; name: string }
   // 快速加入（CONTEXT.md）：进一个正在等人的公开房间，没有就开一个
   | { type: 'quickJoin'; name: string }
@@ -136,6 +151,10 @@ export function parseClientIntent(raw: unknown): ClientIntent | null {
       return isString(r.name) ? { type: 'createRoom', name: r.name } : null;
     case 'quickJoin':
       return isString(r.name) ? { type: 'quickJoin', name: r.name } : null;
+    case 'joinClaude':
+      return isString(r.name) && isString(r.token) && r.token.length <= 4096 && isOptionalString(r.playerId) && isOptionalString(r.secret)
+        ? { type: 'joinClaude', name: r.name, token: r.token, playerId: r.playerId, secret: r.secret }
+        : null;
     case 'joinRoom':
       return isString(r.roomCode) && isString(r.name) && isOptionalString(r.playerId) && isOptionalString(r.secret)
         ? { type: 'joinRoom', roomCode: r.roomCode, name: r.name, playerId: r.playerId, secret: r.secret, via: r.via === 'link' ? 'link' : 'code' }
@@ -203,6 +222,8 @@ const SIMPLE_SERVER_ERROR_CODES = [
   'invalidGameAction',
   'gameNotStarted',
   'invalidName',
+  'toyAuth',
+  'claudeOffline',
   'rateLimited',
   'serverBusy',
   'unexpected',
@@ -238,15 +259,15 @@ export function parseServerError(value: unknown): ServerError {
 // 服务器 → 客户端 的消息
 export type ServerMessage =
   // solo：单人模式的房间（ADR 0017），客户端不显示房间码和加入链接
-  | { type: 'joined'; roomCode: string; playerId: string; secret: string; players: LobbyPlayer[]; hostId: string; tunnelUrl?: string; canStartTunnel: boolean; gameNumber: number; solo: boolean }
+  | { type: 'joined'; claude?: ClaudeLobby; roomCode: string; playerId: string; secret: string; players: LobbyPlayer[]; hostId: string; tunnelUrl?: string; canStartTunnel: boolean; gameNumber: number; solo: boolean }
   | { type: 'tunnelUrl'; url: string | null } // null：隧道已断开，之前的链接失效
   // open：是不是公开房间（CONTEXT.md）
-  | { type: 'lobby'; players: LobbyPlayer[]; hostId: string; open: boolean }
+  | { type: 'lobby'; claude?: ClaudeLobby; players: LobbyPlayer[]; hostId: string; open: boolean }
   // gameNumber：房间里第几局（尚未开局为 0），重连时据此判断离线期间是否已换了一局
   | { type: 'gameStarted'; turnOrder: string[]; gameNumber: number }
   // spectators：牌局开始后才进来、在观战的人，按加入先后；没有人观战时不带
   // limitMs：有 AI 玩家的牌局里这个阶段的时限，倒计时的细线按它缩短；别的牌局不带，客户端按平时的时限算
-  | { type: 'publicState'; state: PublicState; limitMs?: number; remainingMs: number | null; deadlineAt: number | null; hostId: string; spectators?: { id: string; name: string }[] }
+  | { type: 'publicState'; claude?: ClaudeLobby; state: PublicState; limitMs?: number; remainingMs: number | null; deadlineAt: number | null; hostId: string; spectators?: { id: string; name: string }[] }
   // tutorialStep：教程停在剧本第几步（TUTORIAL_STEPS 的下标，讲解文字由客户端按它取），教程外为 null
   | { type: 'privateState'; hand: Card[]; tutorialStep: number | null }
   | { type: 'events'; events: GameEvent[] }

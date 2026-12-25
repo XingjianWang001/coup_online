@@ -683,6 +683,8 @@ export function localizeServerError(locale: Locale, value: unknown): string {
     case 'invalidGameAction': return translate(locale, 'errorInvalidGameAction');
     case 'gameNotStarted': return translate(locale, 'errorGameNotStarted');
     case 'roomFull': return translate(locale, 'errorRoomFull');
+    case 'toyAuth': return '请重新授权 B站身份后再试';
+    case 'claudeOffline': return 'Claude 暂时离线';
     case 'invalidName': return translate(locale, 'errorInvalidName');
     case 'rateLimited': return translate(locale, 'errorRateLimited');
     case 'serverBusy': return translate(locale, 'errorServerBusy');

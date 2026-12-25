@@ -1,4 +1,6 @@
 export type {
+  ClaudeStatus,
+  ClaudeLobby,
   ClientIntent,
   LobbyPlayer,
   ServerMessage,

@@ -1,4 +1,4 @@
-import type { ActionType, Card, GameEvent, LobbyPlayer, PublicState, Reaction, Role, ServerMessage } from '@coup/shared';
+import type { ClaudeLobby, ActionType, Card, GameEvent, LobbyPlayer, PublicState, Reaction, Role, ServerMessage } from '@coup/shared';
 import type { NoticeDescriptor } from './localization.ts';
 import { awaitingMe, type LogEntry } from './narration.ts';
 
@@ -58,6 +58,7 @@ export interface LatestReaction extends ReactionBubble {
 
 // 房间会话：服务器下发的「这个房间」的状态，加上随牌局一起重置的本地选择。
 export interface Session {
+  claude?: ClaudeLobby;
   roomCode: string | null;
   playerId: string;
   hostId: string;
@@ -156,6 +157,7 @@ export function reduceSession(s: Session, msg: ServerMessage, now: number): Sess
         roomCode: msg.roomCode,
         playerId: msg.playerId,
         hostId: msg.hostId,
+        claude: msg.claude,
         players: msg.players,
         tunnelUrl: msg.tunnelUrl ?? null,
         canStartTunnel: msg.canStartTunnel,
@@ -166,6 +168,7 @@ export function reduceSession(s: Session, msg: ServerMessage, now: number): Sess
       return {
         ...s,
         hostId: msg.hostId,
+        claude: msg.claude,
         players: msg.players,
         open: msg.open,
         publicState: null,
@@ -205,6 +208,7 @@ export function reduceSession(s: Session, msg: ServerMessage, now: number): Sess
       return {
         ...withNotices(s, arrived.map(({ name }) => ({ key: 'spectatorJoined' as const, name }))),
         hostId: msg.hostId,
+        claude: msg.claude,
         publicState: msg.state,
         spectators,
         showcase: out ? null : s.showcase,
