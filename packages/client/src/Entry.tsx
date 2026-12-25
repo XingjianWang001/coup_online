@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { isValidNickname, MAX_PLAYERS, parseClientIntent, STRENGTHS, type ClaudeStatus, type Role, type Strength } from '@coup/shared';
 import { BigCard, followPointer, leavePointer, shineAt } from './icons.tsx';
 import { animate, EASE_OUT, motionOff } from './motion.ts';
-import { translate, type Locale } from './localization.ts';
+import { STRENGTH_LABEL, translate, type Locale } from './localization.ts';
 import { TOY } from './edition.ts';
 
 export type EntryView = 'menu' | 'solo' | 'multiplayer';
@@ -107,7 +107,7 @@ export function SoloForm(props: { locale: Locale; initial: SoloChoice; onStart: 
         <div className="segmented">
           {STRENGTHS.map((option) => (
             <button key={option} className={strength === option ? 'selected' : ''} aria-pressed={strength === option} onClick={() => setStrength(option)}>
-              {translate(props.locale, option === 'strong' ? 'strongStrength' : 'standardStrength')}
+              {translate(props.locale, STRENGTH_LABEL[option])}
             </button>
           ))}
         </div>

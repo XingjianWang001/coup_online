@@ -1,4 +1,4 @@
-import { MAX_NICKNAME_CHARACTERS, parseServerError, type TutorialStepId } from '@coup/shared';
+import { MAX_NICKNAME_CHARACTERS, parseServerError, type Strength, type TutorialStepId } from '@coup/shared';
 
 export const LOCALES = ['zh-CN', 'en'] as const;
 
@@ -111,10 +111,12 @@ const english = {
   aiPlayer: 'AI player · {model}',
   roomWins: 'Won {count}',
   strongComputerPlayer: 'Advanced computer player',
+  deductiveComputerPlayer: 'Deductive computer player',
   addComputer: 'Add computer player',
   computerStrength: 'Strength of {name}',
   standardStrength: 'Standard',
   strongStrength: 'Advanced',
+  deductiveStrength: 'Deductive',
   removeComputer: 'Remove {name}',
   kickPlayer: 'Remove {name} from the room',
   roomVisibility: 'Room visibility',
@@ -280,6 +282,10 @@ const english = {
 
 export type MessageKey = keyof typeof english;
 
+// 电脑玩家各强度的名字：选项上的，和徽标上的
+export const STRENGTH_LABEL = { standard: 'standardStrength', strong: 'strongStrength', deductive: 'deductiveStrength' } as const satisfies Record<Strength, MessageKey>;
+export const COMPUTER_LABEL = { standard: 'computerPlayer', strong: 'strongComputerPlayer', deductive: 'deductiveComputerPlayer' } as const satisfies Record<Strength, MessageKey>;
+
 const simplifiedChinese = {
   appTitle: '政变 Coup',
   settings: '设置',
@@ -375,10 +381,12 @@ const simplifiedChinese = {
   aiPlayer: 'AI 玩家 · {model}',
   roomWins: '{count} 胜',
   strongComputerPlayer: '进阶电脑玩家',
+  deductiveComputerPlayer: '推理电脑玩家',
   addComputer: '添加电脑玩家',
   computerStrength: '{name} 的强度',
   standardStrength: '普通',
   strongStrength: '进阶',
+  deductiveStrength: '推理',
   removeComputer: '移除 {name}',
   kickPlayer: '把 {name} 移出房间',
   roomVisibility: '房间可见度',

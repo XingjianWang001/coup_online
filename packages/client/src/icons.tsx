@@ -1,7 +1,7 @@
 import { useId, type PointerEvent, type ReactNode } from 'react';
 import type { Role, Strength } from '@coup/shared';
 import { roleName, ROLES } from './rules.ts';
-import { translate, type Locale } from './localization.ts';
+import { COMPUTER_LABEL, translate, type Locale } from './localization.ts';
 
 // 角色图标：24 格几何，.f 为实心块，.d 为镂空细节（见 Glyph）。战绩图（poster.tsx）也画它
 export const ROLE_GLYPHS: Record<Role, ReactNode> = {
@@ -237,21 +237,21 @@ export function CoinIcon() {
   );
 }
 
-// 电脑玩家的徽标：两档同一个图形，进阶电脑只换成淡金色；可访问名称随语言。战绩图也画它
+// 电脑玩家的徽标：各档同一个图形，进阶电脑换成淡金色，推理电脑再把脸填实；可访问名称随语言。战绩图也画它
 export const ROBOT_GLYPH = (
   <>
     <line x1="12" y1="2.5" x2="12" y2="6" />
     <rect x="4" y="6" width="16" height="13" rx="3" />
     <circle className="f" cx="9" cy="12" r="1.6" />
     <circle className="f" cx="15" cy="12" r="1.6" />
-    <line x1="9" y1="16" x2="15" y2="16" />
+    <line className="mouth" x1="9" y1="16" x2="15" y2="16" />
   </>
 );
 
 export function ComputerBadge({ strength, locale }: { strength: Strength; locale: Locale }) {
-  const label = translate(locale, strength === 'strong' ? 'strongComputerPlayer' : 'computerPlayer');
+  const label = translate(locale, COMPUTER_LABEL[strength]);
   return (
-    <span className={`computer-badge${strength === 'strong' ? ' advanced' : ''}`} role="img" aria-label={label} title={label}>
+    <span className={`computer-badge ${strength}`} role="img" aria-label={label} title={label}>
       <Glyph size={16} className="inline-icon">
         {ROBOT_GLYPH}
       </Glyph>{' '}

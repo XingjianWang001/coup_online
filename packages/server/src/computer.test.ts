@@ -21,7 +21,7 @@ import {
   type GameState,
   type Role,
 } from '@coup/engine';
-import { STANDARD, STRONG, applyIntent, decideComputerIntent, decideForSeat, drawTemperament, moveForSeat, type ComputerIntent, type ComputerSeat, type Temperament } from './computer.ts';
+import { DEDUCTIVE, STANDARD, STRONG, applyIntent, decideComputerIntent, decideForSeat, drawTemperament, moveForSeat, recall, type ComputerIntent, type ComputerSeat, type Temperament, type Tuning } from './computer.ts';
 
 // 可复现的随机源（mulberry32）
 function seeded(seed: number): () => number {
@@ -1033,6 +1033,52 @@ describe('decideComputerIntent', () => {
     });
   });
 
+  describe('推理电脑推测手牌', () => {
+    const count = (times: number, t: Table, id: string, hit: (intent: ComputerIntent) => boolean) => {
+      const random = seeded(17);
+      return Array.from({ length: times }, () => decideComputerIntent(publicState(t.g), privateState(t.g, id), t.events, drawTemperament(random, DEDUCTIVE), random, DEDUCTIVE)!).filter(hit).length;
+    };
+
+    it('质疑看对方拿着那张牌的把握：b 暗杀只剩 1 张的 c，刺客有 2 张 c 看得见时比一张也没看见时更想质疑', () => {
+      const challenged = (own: [Role, Role]) => {
+        const t = table({ a: ['contessa', 'contessa'], b: ['duke', 'ambassador'], c: own });
+        t.coup('a', 'c', own[1]);
+        seat(t.g, 'b').coins = 3;
+        t.did(chooseAction(t.g, 'b', 'assassinate', 'c'));
+        return count(400, t, 'c', (i) => i.type === 'challenge');
+      };
+      expect(challenged(['assassin', 'assassin'])).toBeGreaterThan(challenged(['duke', 'captain']) + 100);
+    });
+
+    it('走投无路的偷窃不算证据：两人各剩 1 张、对手够政变时反复偷，不会越偷越可信', () => {
+      const events: GameEvent[] = [
+        { type: 'influenceLost', playerId: 'c', role: 'duke' },
+        { type: 'influenceLost', playerId: 'c', role: 'duke' },
+        { type: 'influenceLost', playerId: 'b', role: 'contessa' },
+        { type: 'actionChosen', actorId: 'b', action: 'steal', targetId: 'a', claimedRole: 'captain' },
+        { type: 'coinsChanged', playerId: 'a', coins: 8 },
+        { type: 'actionChosen', actorId: 'b', action: 'steal', targetId: 'a', claimedRole: 'captain' },
+      ];
+      const claims = recall(events, 'a', IDS, 0, []).evidence.flatMap((e) => (e.kind === 'claim' ? [e.forced] : []));
+      expect(claims).toEqual([false, true]);
+    });
+
+    it('选目标看谁多半挡不住：b 让人偷过一次，c 挡过偷窃，a 有队长时偷 b，哪怕 c 金币更多', () => {
+      const t = table({ a: ['captain', 'contessa'], b: ['duke', 'assassin'], c: ['ambassador', 'duke'] });
+      t.unopposed('a', 'steal', 'b');
+      t.income('b', 'c');
+      t.did(chooseAction(t.g, 'a', 'steal', 'c'));
+      for (const id of ['b', 'c']) t.did(passChallenge(t.g, id));
+      t.did(block(t.g, 'c', 'ambassador'));
+      for (const id of ['a', 'b']) t.did(passChallenge(t.g, id));
+      t.income('b', 'c');
+      seat(t.g, 'b').coins = 2;
+      seat(t.g, 'c').coins = 5;
+      const at = (id: string) => count(400, t, 'a', (i) => i.type === 'chooseAction' && i.action === 'steal' && i.targetId === id);
+      expect(at('b')).toBeGreaterThan(4 * at('c'));
+    });
+  });
+
   describe('保牌看眼前的威胁', () => {
     // 决定留牌的是 b，可能威胁它的是 c。c 手里是两张公爵：声称刺客或队长都是诈唬，被质疑就被抓到诈唬。
     // 下面每个函数是 c 的一手（连同 a、b 各收入一次），走完轮到 a
@@ -1204,7 +1250,8 @@ describe('电脑玩家自对弈', { timeout: 30_000 }, () => {
 
   // 打 games 局，返回各座位的胜局数和声称、质疑、阻挡窗口的统计。
   // overStory：一个座位自最近一次实际交换以来自愿声称超出故事上限的新角色的次数。上限是 3 个角色，诈唬倾向不低于 0.9 的是 4 个
-  function play(games: number, seats: Seat[]) {
+  // untilOut：p0 出局就停，不把剩下的人打完，这局不算任何人赢
+  function play(games: number, seats: Seat[], untilOut = false) {
     const random = seeded(SEED + seats.length);
     vi.spyOn(Math, 'random').mockImplementation(random); // 引擎洗牌也跟着种子走
     const ids = seats.map((_, i) => `p${i}`);
@@ -1216,7 +1263,7 @@ describe('电脑玩家自对弈', { timeout: 30_000 }, () => {
       const claimed = ids.map(() => new Set<Role>());
       const events: GameEvent[] = [];
       let turns = 0;
-      while (g.phase !== 'gameOver') {
+      while (g.phase !== 'gameOver' && (!untilOut || seat(g, 'p0').alive)) {
         const deciders = ids.flatMap((id, i) => {
           const intent = seats[i](g, id, events, minds[i]);
           return intent ? [{ id, intent }] : [];
@@ -1252,7 +1299,7 @@ describe('电脑玩家自对弈', { timeout: 30_000 }, () => {
         turns += produced.filter((e) => e.type === 'turnChanged').length;
         if (turns > TURN_LIMIT) throw new Error(`no winner within ${TURN_LIMIT} turns (${where})`);
       }
-      stats.wins[ids.indexOf(g.winnerId!)]++;
+      if (g.winnerId) stats.wins[ids.indexOf(g.winnerId)]++;
     }
     return stats;
   }
@@ -1291,17 +1338,25 @@ describe('电脑玩家自对弈', { timeout: 30_000 }, () => {
     expect(wins[0] / 1000, `seed ${SEED}`).toBeGreaterThan(0.4);
   });
 
-  // 强电脑（ADR 0014）：play 按普通电脑抽性格（各项 0 到 1 均匀），这里线性映射进 STRONG 的区间，和按 STRONG 抽是同一个分布
-  const strong: Seat = (g, id, events, mind) => {
-    const scale = (k: keyof Temperament) => STRONG.TEMPERAMENT[k][0] + mind.temperament[k] * (STRONG.TEMPERAMENT[k][1] - STRONG.TEMPERAMENT[k][0]);
+  // 强电脑（ADR 0014）和推理电脑（ADR 0023）：play 按普通电脑抽性格（各项 0 到 1 均匀），这里线性映射进各自的区间，和按它抽是同一个分布
+  const tuned = (tuning: Tuning): Seat => (g, id, events, mind) => {
+    const scale = (k: keyof Temperament) => tuning.TEMPERAMENT[k][0] + mind.temperament[k] * (tuning.TEMPERAMENT[k][1] - tuning.TEMPERAMENT[k][0]);
     const temperament = { bluff: scale('bluff'), suspicion: scale('suspicion'), aggression: scale('aggression') };
-    return decideForSeat(g, id, events, { ...mind, temperament, tuning: STRONG });
+    return decideForSeat(g, id, events, { ...mind, temperament, tuning });
   };
+  const strong = tuned(STRONG);
+  const deductive = tuned(DEDUCTIVE);
   // 调参时约 40% 和 60%；下限留出几个百分点的余量给随机波动
   it('强电脑对普通电脑：4 人局 1 对 3 胜率高于 33%，2 人局高于 55%', () => {
     const four = play(1500, [strong, computer, computer, computer]);
     expect(four.wins[0] / 1500, `seed ${SEED}`).toBeGreaterThan(0.33);
     const two = play(1500, [strong, computer]);
     expect(two.wins[0] / 1500, `seed ${SEED}`).toBeGreaterThan(0.55);
+  }, 60_000);
+
+  // 调参时约 31%。推理电脑出局就停：剩下两个进阶电脑偶尔会都装队长互偷几百回合（进阶已有的问题，推理电脑在场不会）
+  it('推理电脑对进阶电脑：4 人局 1 对 3 胜率高于 27%', () => {
+    const { wins } = play(2000, [deductive, strong, strong, strong], true);
+    expect(wins[0] / 2000, `seed ${SEED}`).toBeGreaterThan(0.27);
   }, 60_000);
 });
