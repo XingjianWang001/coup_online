@@ -39,7 +39,7 @@ export const CALLOUTS = ['stop', 'bluff'] as const;
 export type Callout = (typeof CALLOUTS)[number];
 
 // 电脑玩家的强度：新加的一律普通，房主在大厅阶段逐个改；所有人都看得到
-export const STRENGTHS = ['standard', 'strong'] as const;
+export const STRENGTHS = ['standard', 'strong', 'deductive'] as const;
 export type Strength = (typeof STRENGTHS)[number];
 
 export type Reaction =

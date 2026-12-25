@@ -44,7 +44,7 @@
   --gold:       oklch(0.83 0.140 90);
   --gold-soft:  oklch(0.72 0.120 90);
   --gold-dim:   oklch(0.52 0.070 90);
-  --gold-pale:  oklch(0.86 0.110 90);  /* 进阶电脑玩家的徽标 */
+  --gold-pale:  oklch(0.86 0.110 90);  /* 进阶、推理电脑玩家的徽标 */
   /* 黄铜的高光、背光面：只给主按钮和金币图标做金属感，不是新的强调色 */
   --brass-hi:   color-mix(in oklch, var(--gold), var(--text) 30%);
   --brass-lo:   color-mix(in oklch, var(--gold), var(--gold-dim) 45%);
@@ -924,20 +924,32 @@ input:focus-visible {
   padding-block: var(--sp-1);
 }
 
-/* 房主视角（标题行有添加按钮）：每行按最高的电脑行定高（强度切换 50px + 上下 4px + 分隔线），自己那行、真人行不比它矮一截；
+/* 房主视角（标题行有添加按钮）：每行按最高的那行定高（入座切换 50px + 上下 4px + 分隔线），自己那行、真人行不比它矮一截；
    房主独自等人时也按这个高度，第一个人进来名单不跳 */
 .room:has(.roster-head button) .playerlist li {
   min-height: calc(50px + 2 * var(--sp-1) + 1px);
 }
 
-/* 电脑玩家徽标：细线条；进阶电脑只变成淡金色，图形不变 */
+/* 电脑玩家徽标：细线条；进阶电脑变成淡金色，推理电脑再把脸填实 */
 .computer-badge .glyph,
 .robot-glyph {
   stroke-width: 1.5;
 }
 
-.computer-badge.advanced {
+.computer-badge:is(.strong, .deductive) {
   color: var(--gold-pale);
+}
+
+.computer-badge.deductive rect {
+  fill: currentColor;
+}
+
+.computer-badge.deductive .f {
+  fill: var(--canvas);
+}
+
+.computer-badge.deductive .mouth {
+  stroke: var(--canvas);
 }
 
 /* AI 玩家：名字前两颗星，模型名在名单里另起一行小字，在座位上写在没人说话时的铭牌里 */
@@ -2459,7 +2471,9 @@ button.reaction-toggle {
   justify-content: flex-end;
 }
 
-.rules-heading-actions select {
+/* 下拉：规则中心的语言、名单行里电脑玩家的强度 */
+.rules-heading-actions select,
+.roster-controls select {
   min-height: 44px;
   padding-inline: var(--sp-3);
   border: 1px solid var(--line);
@@ -2790,9 +2804,12 @@ label.settings-row,
   color: var(--text);
 }
 
-/* 名单行里的强度切换：比规则中心的紧凑，免得把行撑高 */
+/* 名单和单人模式里的切换：比规则中心的紧凑，免得把行撑高 */
 .segmented {
   display: inline-grid;
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   gap: 2px;
   padding: 2px;
 }

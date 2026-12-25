@@ -12,7 +12,7 @@ import { EASE_OUT, motionOff, useSmoothHeight } from './motion.ts';
 import { ash, centerOf, coinSparks, dust, foil, shake, strike } from './fx.ts';
 import type { LatestReaction, ReactionBubble, SeatMotion, TransientNoticeState } from './session.ts';
 import { placeSeats, type PlacedSeat, type SeatSide } from './seating.ts';
-import { localizeCoinCount, localizeNotice, translate, translateParts, type Locale } from './localization.ts';
+import { STRENGTH_LABEL, localizeCoinCount, localizeNotice, translate, translateParts, type Locale } from './localization.ts';
 import { DecisionBar, DecisionTimer, remainingOf, type Clock } from './clock.tsx';
 import { AddComputerIcon, AiBadge, CardIcon, CoinIcon, ComputerBadge, CrownIcon, EyeIcon, Glyph, OfflineBadge, QrCodeIcon, RoleIcon, RoseIcon } from './icons.tsx';
 import { Confirmation } from './panels.tsx';
@@ -294,19 +294,16 @@ export function RoomView(props: RoomViewProps) {
               {me === rowHost && p.id !== me && (!claude || p.isComputer) && (
                 <span className="roster-controls">
                   {p.strength && (
-                    <span className="segmented" role="group" aria-label={translate(props.locale, 'computerStrength', { name: p.name })}>
+                    <select
+                      value={p.strength}
+                      aria-label={translate(props.locale, 'computerStrength', { name: p.name })}
+                      disabled={props.suspended}
+                      onChange={(event) => send(props.socket, { type: 'setComputerStrength', playerId: p.id, strength: event.currentTarget.value as Strength })}
+                    >
                       {STRENGTHS.map((strength) => (
-                        <button
-                          key={strength}
-                          className={p.strength === strength ? 'selected' : ''}
-                          aria-pressed={p.strength === strength}
-                          disabled={props.suspended}
-                          onClick={() => p.strength !== strength && send(props.socket, { type: 'setComputerStrength', playerId: p.id, strength })}
-                        >
-                          {translate(props.locale, strength === 'strong' ? 'strongStrength' : 'standardStrength')}
-                        </button>
+                        <option key={strength} value={strength}>{translate(props.locale, STRENGTH_LABEL[strength])}</option>
                       ))}
-                    </span>
+                    </select>
                   )}
                   <button
                     className="ghost icon-button"

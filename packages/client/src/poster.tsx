@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type Ref } from 'react';
 import type { PublicState, Role, Strength } from '@coup/shared';
 import { CROWN_GLYPH, ROBOT_GLYPH, ROLE_GLYPHS } from './icons.tsx';
-import { translate, type Locale } from './localization.ts';
+import { COMPUTER_LABEL, translate, type Locale } from './localization.ts';
 import { useModalDialog } from './dialog.ts';
 import { TITLE, toyPicture } from './edition.ts';
 
@@ -56,9 +56,12 @@ const POSTER_CSS = `
 .poster .name { fill: var(--text); font-size: 42px; font-weight: 600; }
 .poster .name.out { fill: var(--text-2); }
 .poster .g.robot { color: var(--text-3); stroke-width: 1.5; }
-.poster .robot.advanced { color: var(--gold-pale); }
+.poster :is(.robot.strong, .robot.deductive) { color: var(--gold-pale); }
 .poster .g { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .poster .g .f { fill: currentColor; }
+.poster .robot.deductive rect { fill: currentColor; }
+.poster .robot.deductive .f { fill: var(--felt); }
+.poster .robot.deductive .mouth { stroke: var(--felt); }
 .poster .g .d { stroke: var(--felt); stroke-width: 1.4; }
 .poster .crown { color: var(--gold); }
 .poster .tile { fill: var(--felt); stroke-width: 3; }
@@ -107,7 +110,7 @@ export function PosterSvg(props: { rows: PosterRow[]; solo: boolean; locale: Loc
       <rect className="panel" x={90} y={PANEL_Y} width={W - 180} height={2 * 24 + rows.length * ROW_H} rx={32} />
       {rows.map((row, i) => {
         const top = PANEL_Y + 24 + i * ROW_H;
-        // 名字左边一列图标：获胜者的皇冠、电脑玩家的徽标（进阶电脑淡金色），同页面上的 ComputerBadge
+        // 名字左边一列图标：获胜者的皇冠、电脑玩家的徽标（颜色和填实随强度），同页面上的 ComputerBadge
         const robotX = row.winner ? 186 : 130;
         const nameX = robotX + (row.strength ? 56 : 0);
         const tilesX = W - 130 - (row.cards.length * TILE.w + (row.cards.length - 1) * TILE.gap);
@@ -116,8 +119,8 @@ export function PosterSvg(props: { rows: PosterRow[]; solo: boolean; locale: Loc
             {i > 0 && <line className="divider" x1={130} x2={W - 130} y1={top} y2={top} />}
             {row.winner && <g className="g crown" transform={`translate(130 ${top + 38}) scale(1.75)`}>{CROWN_GLYPH}</g>}
             {row.strength && (
-              <g className={`g robot${row.strength === 'strong' ? ' advanced' : ''}`} transform={`translate(${robotX} ${top + 38}) scale(1.75)`}>
-                <title>{translate(locale, row.strength === 'strong' ? 'strongComputerPlayer' : 'computerPlayer')}</title>
+              <g className={`g robot ${row.strength}`} transform={`translate(${robotX} ${top + 38}) scale(1.75)`}>
+                <title>{translate(locale, COMPUTER_LABEL[row.strength])}</title>
                 {ROBOT_GLYPH}
               </g>
             )}

@@ -107,7 +107,7 @@ const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(
 const ROLE = { duke: '公爵', assassin: '刺客', captain: '队长', ambassador: '大使', contessa: '女伯爵' };
 const PHASE = { lobby: '大厅', choosingAction: '选择行动', awaitingChallenge: '等待质疑', showdown: '对质', awaitingBlock: '等待阻挡', choosingLoss: '失去影响力', choosingExchange: '交换选牌', gameOver: '已结束' };
 const TIER = { busy: '有真人或 AI 在打', waiting: '真人在大厅或赛后', idle: '没有真人或 AI 在打' };
-const STRENGTH = { standard: '普通', strong: '强' };
+const STRENGTH = { standard: '普通', strong: '强', deductive: '推理' };
 const SOURCE = { desktopWeb: '电脑 · 网页', desktopToy: '电脑 · Toy', mobileWeb: '手机 · 网页', mobileToy: '手机 · Toy', mobileInApp: '手机 · 微信/QQ 等内置浏览器', unknown: '未记设备（旧记录）' };
 const roles = (cards) => cards?.length ? cards.map((c) => ROLE[c.role] ?? c.role).join('、') : '—';
 const pct = (a, b) => (b ? `${((a / b) * 100).toFixed(1)}%` : '—');
