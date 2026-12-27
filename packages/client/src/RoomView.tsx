@@ -1020,13 +1020,14 @@ function GameBoard(props: {
     const bubble = props.reactions[playerId];
     return (
       <div
+        key={bubble?.id}
         className={`nameplate${bubble ? ' speaking' : ''}`}
         aria-hidden="true"
         title={bubble ? translate(props.locale, 'reactionDismiss') : undefined}
         onClick={bubble ? () => props.onDismissReaction(playerId) : undefined}
       >
         {bubble && (
-          <span key={bubble.id} className="nameplate-text">
+          <span className="nameplate-text">
             <Segments segments={describe(bubble.reaction)} />
           </span>
         )}

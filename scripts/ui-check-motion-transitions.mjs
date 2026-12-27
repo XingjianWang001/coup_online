@@ -135,7 +135,7 @@ export default async function motionTransitionsScenario(ui) {
   await ui.shot('showcase');
   await mark();
   // 每帧量第一张牌：飞行的大牌和座位上那张牌里看得见的那个，不透明度有没有掉下去（落定时不该有空档）
-  await ui.evaluate(`(() => {
+  const landings = await ui.evaluate(`(() => {
     const slot = document.querySelector('.showcase-slot');
     const home = document.querySelector('.seat.self .cards-row > *');
     window.__gap = new Promise((done) => {
@@ -150,7 +150,27 @@ export default async function motionTransitionsScenario(ui) {
       requestAnimationFrame(read);
     });
     document.querySelector('.showcase-actions button').click();
+    // 首帧绘制前暂时定位到终帧，比较两张牌的轮廓和倾角，再恢复原时间继续测交接。
+    const homes = document.querySelectorAll('.seat.self .cards-row > *');
+    return [...document.querySelectorAll('.showcase-slot')].map((s, i) => {
+      const [flight] = s.getAnimations();
+      if (!flight) return null;
+      const time = flight.currentTime;
+      flight.currentTime = flight.effect.getComputedTiming().endTime;
+      const a = s.getBoundingClientRect();
+      const b = homes[i].getBoundingClientRect();
+      const matrix = new DOMMatrix(getComputedStyle(s).transform);
+      const angle = Math.atan2(matrix.b, matrix.a) * 180 / Math.PI;
+      const tilt = parseFloat(getComputedStyle(homes[i]).rotate) || 0;
+      flight.currentTime = time;
+      return {
+        edge: Math.max(...['left', 'top', 'right', 'bottom'].map(k => Math.abs(a[k] - b[k]))),
+        angle: Math.abs(angle - tilt),
+      };
+    });
   })()`);
+  if (plays) assert(landings.length === 2 && landings.every(d => d && d.edge < 1 && d.angle < 0.1),
+    `大牌落定时应贴合两张手牌：${JSON.stringify(landings)}`);
   await sleep(120);
   const flying = await ui.evaluate(`!!document.querySelector('dialog.showcase-overlay[open]') && [...document.querySelectorAll('.showcase-slot')].some((s) => s.getAnimations().length > 0)`);
   for (let i = 0; i < 3 && (await has('dialog.showcase-overlay[open]')); i += 1) await shoot('fly');

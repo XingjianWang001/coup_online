@@ -7,7 +7,7 @@ import { DecisionTimer, type Clock } from './clock.tsx';
 import { BigCard, followPointer } from './icons.tsx';
 import { LessonBlock, useLessonFocus, type Lesson } from './RoomView.tsx';
 import { TutorialRuleTip } from './panels.tsx';
-import { motionOff } from './motion.ts';
+import { cardLanding, motionOff } from './motion.ts';
 
 // 发牌展示：大牌取自 prototype/role-icons 分支（1868656）的方案 C（线描图标 + 圆章 + 扑克式角标），只在这里出现。
 // 动画全在 CSS：--i 为牌位、--n 为牌数，用来算出各牌飞向屏幕上方同一个牌堆点的位移。
@@ -116,9 +116,7 @@ function useFlyHome(dialogRef: RefObject<HTMLDialogElement>, onClose: () => void
     const runs = slots.map((slot, i) => {
       const home = homes[i];
       if (!home) return slot.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, fill: 'forwards' });
-      const a = slot.getBoundingClientRect();
-      const b = home.getBoundingClientRect();
-      const landed = `translate(${b.left + b.width / 2 - (a.left + a.width / 2)}px, ${b.top + b.height / 2 - (a.top + a.height / 2)}px) scale(${b.width / a.width})`;
+      const landed = cardLanding(slot, home);
       // 座位上的牌藏到这张大牌落定的那一刻再露出来，之后大牌才在它上面淡掉，中间没有空档
       home.animate([{ opacity: 0 }, { opacity: 0 }], { duration: i * FLY_HOME_GAP_MS + FLY_HOME_MS * LANDED_AT });
       return slot.animate([

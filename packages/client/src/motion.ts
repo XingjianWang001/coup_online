@@ -4,6 +4,20 @@ import type { LocaleStorage } from './localization.ts';
 export const EASE_OUT = 'cubic-bezier(0.16, 1, 0.3, 1)';
 export const EASE_IN = 'cubic-bezier(0.7, 0, 0.84, 0)';
 
+// 从大牌的原始槽位飞到座位。旋转后的外接矩形只用来取中心，缩放要按旋转前的牌宽高算。
+export function cardLanding(slot: HTMLElement, home: HTMLElement): string {
+  const from = slot.getBoundingClientRect();
+  const to = home.getBoundingClientRect();
+  const dx = to.left + to.width / 2 - (from.left + from.width / 2);
+  const dy = to.top + to.height / 2 - (from.top + from.height / 2);
+  const style = getComputedStyle(home);
+  const rotate = style.rotate === 'none' ? '0deg' : style.rotate;
+  const zoom = (home as HTMLElement & { currentCSSZoom?: number }).currentCSSZoom ?? 1;
+  const sx = parseFloat(style.width) * zoom / from.width;
+  const sy = parseFloat(style.height) * zoom / from.height;
+  return `translate(${dx}px, ${dy}px) rotate(${rotate}) scale(${sx}, ${sy})`;
+}
+
 // 对质揭晓的串行步骤（毫秒）：悬念 → 快翻 → 判定停留 → 属实时证明牌飞走、新牌发回、停一下、淡出；不属实时牌缩回座位。
 // 服务器按 REVEAL_MS 顺延下一段计时，motion.test.ts 守着最长的那条路不超过它
 export const REVEAL_STEPS_MS = {

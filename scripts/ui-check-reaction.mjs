@@ -110,6 +110,16 @@ export default async function reactionScenario(ui) {
   const trayClosed = await ui.evaluate(`!document.querySelector('.reaction-tray[open]')`);
   assert(trayClosed, '发出后表态面板应关闭');
 
+  // 在淡出即将结束时，背景和文字一起消失，不能留下空白气泡。
+  const remaining = await ui.evaluate(`(() => {
+    const bubble = document.querySelector('.seat.self .nameplate.speaking');
+    const end = bubble.getAnimations({ subtree: true }).find(a => a.animationName === 'speak-out');
+    end.pause();
+    end.currentTime = end.effect.getComputedTiming().endTime - 10;
+    return Number(getComputedStyle(bubble).opacity);
+  })()`);
+  assert(remaining < 0.15, `文字消失时气泡背景仍可见：${remaining}`);
+
   // 截图前把动画定在铭牌上的表态完全显示的时刻
   await ui.evaluate(`document.getAnimations().forEach((a) => { a.pause(); a.currentTime = 900; })`);
   await ui.evaluate(`document.querySelector('.seat.self').scrollIntoView({ block: 'center' })`);
