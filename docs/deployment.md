@@ -172,7 +172,7 @@ toy create packages/client/dist-toy --title 政变前夜 --slug court-eve --cate
 
 **预览页测不了三样东西**：预览地址 `/toy/preview/...` 上，SDK 把「分享」和二维码判为不支持，所以大厅里没有「分享」按钮，房间码旁边也没有二维码按钮。昵称要凭 Toy 的编号向平台请求，还没建 Toy 时请求不了，所以座位上显示系统给的「玩家NNNN」。这几项要在「链接访问」版过审后，用 `https://www.bilibili.com/toy/court-eve/index.html` 在 B站 App 里测：建房时应先弹出昵称授权窗口，大厅里「复制」旁边有「分享」，房间码旁边的二维码按钮打开的码用另一台手机的 B站 App 扫了能进这个房间。都正常后再转公开：`toy update <id> --visibility public`，这一步也要审核。
 
-**更新**：`toy mylist` 查 Toy 的 `id`，然后：
+**更新**：有要告诉玩家的改动，先在 `packages/client/src/news.ts` 最前面加一条公告，日期写提交更新的当天。`toy mylist` 查 Toy 的 `id`，然后：
 
 ```
 toy update <id> packages/client/dist-toy

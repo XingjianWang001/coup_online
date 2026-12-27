@@ -6,6 +6,7 @@ import { MOTION_LEVELS, type MotionLevel } from './motion.ts';
 import { LANGUAGE_OPTIONS, translate, type Locale } from './localization.ts';
 import { CoinIcon, HelpIcon, RoleIcon, SpeakerIcon } from './icons.tsx';
 import { MUSIC_PIECES, PIECE_NAMES, slideVolume, type MusicSettings } from './music.ts';
+import { NEWS } from './news.ts';
 import { copyToClipboard } from './clipboard.ts';
 import { mcpUrl, SERVER, TOY, toySpace } from './edition.ts';
 import { DecisionTimer, type Clock } from './clock.tsx';
@@ -84,6 +85,40 @@ export function CreditsPanel({ locale, onClose }: { locale: Locale; onClose: () 
           </button>
         </div>
         <CreditsList key={locale} locale={locale} />
+      </div>
+    </dialog>
+  );
+}
+
+// 公告（CONTEXT.md）：全部公告，新的在上。只有 Toy 版打得开
+export function NewsPanel({ locale, onClose }: { locale: Locale; onClose: () => void }) {
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  useModalDialog(onClose, dialogRef, closeButtonRef);
+
+  return (
+    <dialog
+      ref={dialogRef}
+      className="overlay settings-overlay"
+      aria-labelledby="news-title"
+      onClick={(event) => event.target === event.currentTarget && onClose()}
+    >
+      <div className="panel settings-panel">
+        <div className="panel-heading">
+          <h2 id="news-title">公告</h2>
+          <button ref={closeButtonRef} className="ghost" onClick={onClose}>
+            {translate(locale, 'close')}
+          </button>
+        </div>
+        <div className="settings-body news-list">
+          {NEWS.map(({ date, title, body }) => (
+            <article key={date + title}>
+              <h3>{title}</h3>
+              <time dateTime={date}>{date}</time>
+              {body.map((text) => <p key={text}>{text}</p>)}
+            </article>
+          ))}
+        </div>
       </div>
     </dialog>
   );

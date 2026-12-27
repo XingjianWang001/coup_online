@@ -769,6 +769,51 @@ input:focus-visible {
   width: auto;
 }
 
+/* 按钮名字后面的公开房间数：是读数不是按钮名，小一号、退到次要色。
+   绝对定位不占宽度：跟在名字后面，名字仍在按钮正中 */
+.open-rooms {
+  position: absolute;
+  margin-left: var(--sp-2);
+  line-height: 18px;
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Toy 版的公告栏：露出最新一条的牌子，比上面三个入口暗一级，不和它们争 */
+.entry-form button.news-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--sp-1) var(--sp-3);
+  margin-top: var(--sp-2);
+  padding: var(--sp-3) var(--sp-4);
+  background: color-mix(in oklch, var(--felt) 55%, transparent);
+  border-color: var(--line-2);
+  text-align: left;
+}
+.news-bar-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  color: var(--text-3);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.news-bar-title { grid-row: 2; }
+.news-bar svg {
+  grid-area: 1 / 2 / 3 / 3;
+  color: var(--text-3);
+}
+.news-unread {
+  width: 7px;
+  height: 7px;
+  margin-left: var(--sp-1);
+  border-radius: 50%;
+  background: var(--gold);
+}
+
 /* 单人设置页的选项：标签和输入框的一样（14px 灰绿字在上），切换用规则中心那种全尺寸分段 */
 .entry-choice {
   min-width: 0;
@@ -2347,6 +2392,30 @@ button.reaction-toggle {
 
 .credits-list strong {
   color: var(--text);
+}
+
+/* 公告面板：一条一段，之间用细线隔开 */
+.news-list { gap: var(--sp-5); }
+.news-list article + article {
+  padding-top: var(--sp-5);
+  border-top: 1px solid var(--line-2);
+}
+.news-list h3 {
+  margin: 0;
+  color: var(--text);
+  font-size: 16px;
+  letter-spacing: normal;
+}
+.news-list time {
+  color: var(--text-3);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.news-list p {
+  margin: var(--sp-3) 0 0;
+  color: var(--text-2);
+  font-size: 15px;
+  line-height: 1.65;
 }
 
 /* Toy 版里能点去 B站 空间的名字：字照旧，只多一道和音源署名的链接一样的下划线 */

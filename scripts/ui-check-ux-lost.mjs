@@ -10,7 +10,7 @@ export default async function uxLostScenario(ui) {
   // engine.io only listens to the browser's offline event when the host is not localhost
   await ui.goto(ui.url.replace('localhost', '127.0.0.1'));
   await ui.waitFor('.entry-form button');
-  await ui.click('^多人$|^Multiplayer$');
+  await ui.click('^多人|^Multiplayer');
   await ui.waitFor('input');
   await ui.type('input', 'Me');
   await ui.type('.code-cells input', 'ABCDEF');
