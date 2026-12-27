@@ -42,10 +42,10 @@ export function ClaudeEntry({ room, busy, offset, onJoin }: { room: ClaudeStatus
   );
 }
 
-// 按钮上跟在名字后面的「N 个公开房间在等人」：快速加入此刻能进的房间数，一个都没有时不显示
+// 按钮上跟在名字后面的「N 个公开」：快速加入此刻能进的房间数，一个都没有时不显示
 function OpenRooms({ count, locale }: { count: number; locale: Locale }) {
   if (!count) return null;
-  return <>{' '}<span className="open-rooms">{translate(locale, count === 1 ? 'openRoomsWaitingOne' : 'openRoomsWaiting', { count })}</span></>;
+  return <>{' '}<span className="open-rooms">{translate(locale, 'openRoomCount', { count })}</span></>;
 }
 
 // 公告栏（CONTEXT.md）：只在 Toy 版的菜单下面，露出最新一条，点开看全部

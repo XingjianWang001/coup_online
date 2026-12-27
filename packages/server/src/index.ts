@@ -288,7 +288,7 @@ io.on('connection', (socket) => {
   socket.on('timeSync', (ack: (serverNow: number) => void) => {
     if (typeof ack === 'function') ack(Date.now());
   });
-  // 入口每隔几秒来问一次，显示「N 个公开房间在等人」
+  // 入口每隔几秒来问一次，显示「N 个公开」
   socket.on('openRooms', (ack: (count: number) => void) => {
     if (typeof ack === 'function') ack(countQuickJoinRooms(rooms.values(), socket.data.kickedFrom));
   });

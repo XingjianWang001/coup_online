@@ -1,5 +1,5 @@
 // 快速加入（CONTEXT.md）、公开房间的可见度和房主移出玩家：
-// 1. 机器人 Cal 创建房间 C（默认公开）后改成私密，Hal 快速加入，没进 C，开出公开房间 X。入口的「多人」和「快速加入」上都写着 1 个公开房间在等人。
+// 1. 机器人 Cal 创建房间 C（默认公开）后改成私密，Hal 快速加入，没进 C，开出公开房间 X。入口的「多人」和「快速加入」上都写着「1 个公开」。
 // 2. 真人玩家快速加入进了 X（不是房主，看不到可见度开关），被 Hal 移出：回到入口、弹提示；再点快速加入不会被分回 X，自己开出 Y 当房主。
 // 3. 两个机器人凭房间码进 Y，房主把其中一个移出；第三个机器人断线后被移出，重连时带着旧身份也坐不回来。Y 默认公开；房主点「私密」后，Cal 把 C 改成公开，
 //    下一位快速加入的人进了 C，不进真人更多的 Y。房主改回公开并开局，再下一位也不进 Y。
@@ -28,7 +28,7 @@ export default async function (ui) {
   const counted = async (button) => {
     await ui.waitFor('.open-rooms');
     const text = await ui.evaluate(`document.querySelector('.open-rooms').parentElement.textContent`);
-    if (!/^(多人|快速加入) 1 个公开房间在等人$|^(Multiplayer|Quick join) 1 open room waiting$/.test(text)) throw new Error(`${button}上写的是「${text}」`);
+    if (!/^(多人|快速加入) 1 个公开$|^(Multiplayer|Quick join) 1 open$/.test(text)) throw new Error(`${button}上写的是「${text}」`);
   };
   await counted('多人');
   await ui.shot('menu');

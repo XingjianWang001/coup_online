@@ -1236,7 +1236,7 @@ export function pickQuickJoinRoom(rooms: Iterable<Room>, skip?: ReadonlySet<stri
   return best;
 }
 
-// 入口显示的「N 个公开房间在等人」：快速加入此刻能把这条连接分进去的房间数
+// 入口显示的「N 个公开」：快速加入此刻能把这条连接分进去的房间数
 export function countQuickJoinRooms(rooms: Iterable<Room>, skip?: ReadonlySet<string>): number {
   return [...rooms].filter((room) => humansWaiting(room, skip) > 0).length;
 }
