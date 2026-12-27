@@ -769,9 +769,12 @@ input:focus-visible {
   width: auto;
 }
 
-/* 按钮名字后面的公开房间数：是读数不是按钮名，小一号、退到次要色 */
+/* 按钮名字后面的公开房间数：是读数不是按钮名，小一号、退到次要色。
+   绝对定位不占宽度：跟在名字后面，名字仍在按钮正中 */
 .open-rooms {
-  margin-left: var(--sp-1);
+  position: absolute;
+  margin-left: var(--sp-2);
+  line-height: 18px;
   color: var(--text-2);
   font-size: 13px;
   font-weight: 400;
