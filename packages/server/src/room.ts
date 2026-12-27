@@ -166,7 +166,7 @@ export class Room {
   previousWinnerId: string | null = null;
   // 单人模式（ADR 0017）：不对外，谁也加入不了；再来一局不回大厅阶段，直接开下一局
   solo = false;
-  // 公开房间（CONTEXT.md）：快速加入的人可能被分进来。经快速加入开的默认公开，创建房间开的默认私密，房主在大厅阶段可改
+  // 公开房间（CONTEXT.md）：快速加入的人可能被分进来。多人模式开的房间由 index.ts 设成公开，房主在大厅阶段可改；单人模式、教程和 Claude 对战房一直是 false
   open = false;
   // 教程（ADR 0018）：停在剧本的第几步（TUTORIAL_STEPS 的下标），教程外为 null。教程房间同时是单人模式的隐藏房间
   tutorialStep: number | null = null;
@@ -1224,17 +1224,28 @@ export class Room {
 
 // 快速加入挑哪个房间：公开、还在大厅阶段、有在线的真人在等、真人没坐满（电脑会让座）、没把这条连接移出过（skip）。
 // 真人多的优先，凑齐一桌更快；一样多时挑先开的（rooms 按建房顺序排）
-export function pickQuickJoinRoom(rooms: Iterable<Room>, skip: ReadonlySet<string> = new Set()): Room | undefined {
+export function pickQuickJoinRoom(rooms: Iterable<Room>, skip?: ReadonlySet<string>): Room | undefined {
   let best: Room | undefined;
   let bestHumans = 0;
   for (const room of rooms) {
-    if (!room.open || room.game || skip.has(room.code)) continue;
-    // 只观战的人不算在等人凑桌；AI 玩家占座位，但不算在等人的真人
-    const taken = [...room.players.values()].filter((p) => !p.isComputer && !p.watching);
-    const humans = taken.filter((p) => !p.model);
-    if (taken.length >= MAX_PLAYERS || !humans.some((p) => p.connected) || humans.length <= bestHumans) continue;
+    const humans = humansWaiting(room, skip);
+    if (humans <= bestHumans) continue;
     best = room;
-    bestHumans = humans.length;
+    bestHumans = humans;
   }
   return best;
+}
+
+// 入口显示的「N 个公开房间在等人」：快速加入此刻能把这条连接分进去的房间数
+export function countQuickJoinRooms(rooms: Iterable<Room>, skip?: ReadonlySet<string>): number {
+  return [...rooms].filter((room) => humansWaiting(room, skip) > 0).length;
+}
+
+// 房间里在等人凑桌的真人数；快速加入进不去的房间是 0
+function humansWaiting(room: Room, skip?: ReadonlySet<string>): number {
+  if (!room.open || room.game || skip?.has(room.code)) return 0;
+  // 只观战的人不算在等人凑桌；AI 玩家占座位，但不算在等人的真人
+  const taken = [...room.players.values()].filter((p) => !p.isComputer && !p.watching);
+  const humans = taken.filter((p) => !p.model);
+  return taken.length < MAX_PLAYERS && humans.some((p) => p.connected) ? humans.length : 0;
 }

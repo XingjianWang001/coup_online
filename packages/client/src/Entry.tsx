@@ -5,6 +5,7 @@ import { BigCard, followPointer, leavePointer, shineAt } from './icons.tsx';
 import { animate, EASE_OUT, motionOff } from './motion.ts';
 import { STRENGTH_LABEL, translate, type Locale } from './localization.ts';
 import { TOY } from './edition.ts';
+import { NEWS } from './news.ts';
 
 export type EntryView = 'menu' | 'solo' | 'multiplayer';
 
@@ -41,17 +42,44 @@ export function ClaudeEntry({ room, busy, offset, onJoin }: { room: ClaudeStatus
   );
 }
 
+// 按钮上跟在名字后面的「N 个公开房间在等人」：快速加入此刻能进的房间数，一个都没有时不显示
+function OpenRooms({ count, locale }: { count: number; locale: Locale }) {
+  if (!count) return null;
+  return <>{' '}<span className="open-rooms">{translate(locale, count === 1 ? 'openRoomsWaitingOne' : 'openRoomsWaiting', { count })}</span></>;
+}
+
+// 公告栏（CONTEXT.md）：只在 Toy 版的菜单下面，露出最新一条，点开看全部
+function NewsBar({ unread, onOpen }: { unread: boolean; onOpen: () => void }) {
+  const [latest] = NEWS;
+  return (
+    <button className="news-bar" onClick={onOpen}>
+      <span className="news-bar-meta">
+        公告 · <time dateTime={latest.date}>{latest.date}</time>
+        {unread && <span className="news-unread" role="img" aria-label="未读" />}
+      </span>
+      <span className="news-bar-title">{latest.title}</span>
+      <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+        <path d="m5 3 4 4-4 4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    </button>
+  );
+}
+
 // 经加入链接进来的人不经过主菜单。
-export function EntryMenu(props: { locale: Locale; onView: (view: EntryView) => void; onTutorial: () => void; onSettings: () => void; onCredits: () => void }) {
+export function EntryMenu(props: { locale: Locale; openRooms: number; unreadNews: boolean; onView: (view: EntryView) => void; onTutorial: () => void; onSettings: () => void; onCredits: () => void; onNews: () => void }) {
   return (
     <div className="entry-form">
       <button className="primary" onClick={() => props.onView('solo')}>{translate(props.locale, 'soloMode')}</button>
-      <button onClick={() => props.onView('multiplayer')}>{translate(props.locale, 'multiplayerMode')}</button>
+      <button onClick={() => props.onView('multiplayer')}>
+        {translate(props.locale, 'multiplayerMode')}
+        <OpenRooms count={props.openRooms} locale={props.locale} />
+      </button>
       <button onClick={props.onTutorial}>{translate(props.locale, 'tutorial')}</button>
       <div className="entry-links">
         <button className="entry-switch" onClick={props.onSettings}>{translate(props.locale, 'settings')}</button>
         <button className="entry-switch" onClick={props.onCredits}>{translate(props.locale, 'credits')}</button>
       </div>
+      {TOY && <NewsBar unread={props.unreadNews} onOpen={props.onNews} />}
     </div>
   );
 }
@@ -222,6 +250,7 @@ export function EntryForm(props: {
   setRoomCode: (v: string) => void;
   onCreate: () => void;
   onQuickJoin: () => void;
+  openRooms: number;
   onJoin: () => void;
   locale: Locale;
   /** 加入链接带来的房间码：入口只给「加入这个房间」一条路，外加一个回菜单的文字按钮。
@@ -305,6 +334,7 @@ export function EntryForm(props: {
       {/* 没约朋友：进一个正在等人的公开房间，没有就开一个 */}
       <button className="ghost" onClick={props.onQuickJoin} disabled={!canSubmit}>
         {translate(props.locale, 'quickJoin')}
+        <OpenRooms count={props.openRooms} locale={props.locale} />
       </button>
       <div className="divider">{translate(props.locale, 'or')}</div>
       <label>

@@ -1,6 +1,6 @@
 // packages/server/src/room.test.ts
 import { assert, afterEach, describe, expect, it, vi } from 'vitest';
-import { pickQuickJoinRoom, Room, type RoomOptions } from './room.ts';
+import { countQuickJoinRooms, pickQuickJoinRoom, Room, type RoomOptions } from './room.ts';
 import { challenge, chooseAction, forfeit, type GameEvent, type GameState, type Role } from '@coup/engine';
 import type { GameRepository } from './repository.ts';
 import { COUP_GHOST_MS, COUP_SEAL_MS, MAX_WATCHERS, type Reaction } from '@coup/shared';
@@ -1906,6 +1906,7 @@ describe('快速加入挑房间', () => {
     for (let i = 0; i < 5; i++) withComputers.addComputer(host, 'Alice-sock0');
     expect(withComputers.players.size).toBe(6);
     expect(pickQuickJoinRoom([closed, started, offline, full, withComputers])).toBe(withComputers);
+    expect(countQuickJoinRooms([closed, started, offline, full, withComputers])).toBe(1);
     withComputers.addPlayer('Bob', 'Bob-sock');
     expect([...withComputers.players.values()].filter((p) => p.isComputer)).toHaveLength(4);
   });
@@ -1924,6 +1925,7 @@ describe('快速加入挑房间', () => {
     const second = open('B', 'C');
     second.code = 'DEF456';
     expect(pickQuickJoinRoom([first, second], new Set(['DEF456']))).toBe(first);
+    expect(countQuickJoinRooms([first, second], new Set(['DEF456']))).toBe(1);
   });
 
   it('房主在大厅阶段改可见度：私密的不分人进来，公开的（不管怎么开的）分；房间随即推一次大厅', () => {

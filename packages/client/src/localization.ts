@@ -70,6 +70,8 @@ const english = {
   nicknamePlaceholder: 'Your nickname',
   createRoom: 'Create room',
   quickJoin: 'Quick join',
+  openRoomsWaiting: '{count} open rooms waiting',
+  openRoomsWaitingOne: '{count} open room waiting',
   or: 'or',
   roomCode: 'Room code',
   roomCodePlaceholder: '6-character room code',
@@ -345,6 +347,8 @@ const simplifiedChinese = {
   nicknamePlaceholder: '你的昵称',
   createRoom: '创建房间',
   quickJoin: '快速加入',
+  openRoomsWaiting: '{count} 个公开房间在等人',
+  openRoomsWaitingOne: '{count} 个公开房间在等人',
   or: '或',
   roomCode: '房间码',
   roomCodePlaceholder: '6 位房间码',
@@ -593,6 +597,8 @@ interface MessageValues {
   lossTitleAssassinate: { name: string };
   waitingForRematch: { name: string };
   spectatorJoined: { name: string };
+  openRoomsWaiting: { count: number };
+  openRoomsWaitingOne: { count: number };
   coinCount: { count: number };
   coinCountOne: { count: number };
   influenceCount: { count: number };

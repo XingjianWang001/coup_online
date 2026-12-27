@@ -5,7 +5,7 @@ import { join, extname, normalize, relative, isAbsolute, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Server, type Socket } from 'socket.io';
 import { InMemoryGameRepository } from './repository.ts';
-import { pickQuickJoinRoom, Room, type RoomOptions, type RoomPlayer } from './room.ts';
+import { countQuickJoinRooms, pickQuickJoinRoom, Room, type RoomOptions, type RoomPlayer } from './room.ts';
 import { canStartTunnel, isLoopbackHost, startTunnel, stopTunnel } from './tunnel.ts';
 import { parseClientIntent, PROTOCOL_VERSION, VERSION_MISMATCH, type ClientIntent, type ServerError } from '@coup/shared';
 import { ClientError, toServerError } from './errors.ts';
@@ -288,6 +288,10 @@ io.on('connection', (socket) => {
   socket.on('timeSync', (ack: (serverNow: number) => void) => {
     if (typeof ack === 'function') ack(Date.now());
   });
+  // 入口每隔几秒来问一次，显示「N 个公开房间在等人」
+  socket.on('openRooms', (ack: (count: number) => void) => {
+    if (typeof ack === 'function') ack(countQuickJoinRooms(rooms.values(), socket.data.kickedFrom));
+  });
 
   // 不是 intent：Toy 版客户端拿到 B站 昵称后顺手发来的身份令牌，晚到、不发、验不过都不影响玩（ADR 0019），失败不回任何消息
   socket.on('toyIdentity', async (token: unknown) => {
@@ -392,6 +396,7 @@ function handleIntent(socket: Socket, raw: ClientIntent, account?: string): void
   switch (raw.type) {
     case 'createRoom': {
       const room = newRoom(socket);
+      room.open = true;
       openRoom(socket, room, room.addPlayer(raw.name, socket.id));
       break;
     }

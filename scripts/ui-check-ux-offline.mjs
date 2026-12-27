@@ -39,7 +39,7 @@ async function flow(ui, tag) {
   // 房主是页面里的真人；engine.io 只在主机名不是 localhost 时听浏览器的 offline 事件
   await ui.goto(ui.url.replace('//localhost', '//127.0.0.1'));
   await ui.waitFor('.entry-stage button');
-  await ui.click('^多人$|^Multiplayer$');
+  await ui.click('^多人|^Multiplayer');
   await ui.waitFor('input');
   await ui.type('input', 'Me');
   await ui.click('Create room|创建房间');

@@ -14,7 +14,8 @@ import type { Clock } from './clock.tsx';
 import { DealShowcase } from './DealShowcase.tsx';
 import { Wallpaper } from './icons.tsx';
 import { ClaudeEntry, EntryForm, EntryHand, EntryMenu, FilingFooter, loadSoloChoice, normalizeRoomCode, saveSoloChoice, SoloForm, type EntryView, type Filing, type SoloChoice } from './Entry.tsx';
-import { Confirmation, CreditsPanel, RulesPanel, SettingsPanel, TutorialIntro, TutorialRuleTip } from './panels.tsx';
+import { hasUnreadNews, markNewsRead } from './news.ts';
+import { Confirmation, CreditsPanel, NewsPanel, RulesPanel, SettingsPanel, TutorialIntro, TutorialRuleTip } from './panels.tsx';
 import { TUTORIAL_RULE_TIPS } from './rules.ts';
 import { RoomView, TransientMessage, type Lesson } from './RoomView.tsx';
 import { followToySafeArea, randomNickname, SERVER, TITLE, TOY, toyIdentityToken, toyNickname } from './edition.ts';
@@ -30,6 +31,8 @@ const MUSIC_WAIT_MS = 400;
 const TITLE_BLINK_MS = 1000;
 // 连不上服务器这么久才弹掉线提示（CONTEXT.md）：页面刚打开、一闪而过的断线（socket.io 约 1 秒后第一次重试）都不弹
 const OFFLINE_NOTICE_MS = 2000;
+// 停在入口时隔这么久问一次有几个公开房间在等人
+const OPEN_ROOMS_MS = 10_000;
 const OFFLINE = { id: 0 };
 
 interface TransientErrorState {
@@ -191,6 +194,13 @@ export function App() {
   const [rulesSection, setRulesSection] = useState<string | undefined>(undefined);
   const [showSettings, setShowSettings] = useState(false);
   const [showCredits, setShowCredits] = useState(false);
+  const [showNews, setShowNews] = useState(false);
+  const [unreadNews, setUnreadNews] = useState(() => hasUnreadNews(browserStorage()));
+  const openNews = () => {
+    markNewsRead(browserStorage());
+    setUnreadNews(false);
+    setShowNews(true);
+  };
   const [claude, setClaude] = useState<ClaudeStatus | null>(null);
   useEffect(() => {
     if (!IN_TOY) return;
@@ -228,6 +238,7 @@ export function App() {
   const closeTutorialIntro = useCallback(() => setShowTutorialIntro(false), []);
   const closeSettings = useCallback(() => setShowSettings(false), []);
   const closeCredits = useCallback(() => setShowCredits(false), []);
+  const closeNews = useCallback(() => setShowNews(false), []);
   const closeLeaveConfirmation = useCallback(() => setConfirmLeave(false), []);
   const closeShowcase = useCallback(() => dispatchSession({ type: 'closeShowcase' }), []);
   const finishShowdown = useCallback(() => dispatchSession({ type: 'closeShowdown' }), []);
@@ -512,6 +523,23 @@ export function App() {
     };
   }, [socket]);
 
+  // 入口显示有几个公开房间在等人；断线、服务器不答（还没更新）时按没有算，不显示
+  const [openRooms, setOpenRooms] = useState(0);
+  useEffect(() => {
+    if (joined) return;
+    const ask = () => {
+      if (!socket.connected) return setOpenRooms(0);
+      socket.timeout(5000).emit('openRooms', (error: Error | null, count: number) => setOpenRooms(error ? 0 : count));
+    };
+    ask();
+    socket.on('connect', ask);
+    const interval = setInterval(ask, OPEN_ROOMS_MS);
+    return () => {
+      socket.off('connect', ask);
+      clearInterval(interval);
+    };
+  }, [socket, joined]);
+
   // 倒计时的 tick 留在显示它的小组件里（useCountdown），App 只传快照，免得整棵树每 250ms 重渲染（#17）
   const clock = useMemo<Clock>(() => ({ snapshot: countdownSnapshot, serverOffsetMs }), [countdownSnapshot, serverOffsetMs]);
 
@@ -737,6 +765,8 @@ export function App() {
 
       {showCredits && <CreditsPanel locale={locale} onClose={closeCredits} />}
 
+      {TOY && showNews && <NewsPanel locale={locale} onClose={closeNews} />}
+
       {/* 单人模式只有牌局可离开，说「离开牌局」（CONTEXT.md「离开房间」） */}
       {confirmLeave && (
         <Confirmation
@@ -857,7 +887,7 @@ export function App() {
           {/* 入场动画挂在这一层：只在进入口时播，切页不重播 */}
           <div className="entry-stage">
             {entryView === 'menu' && (
-              <EntryMenu locale={locale} onView={switchEntryView} onTutorial={openTutorialIntro} onSettings={() => setShowSettings(true)} onCredits={() => setShowCredits(true)} />
+              <EntryMenu locale={locale} openRooms={openRooms} unreadNews={unreadNews} onNews={openNews} onView={switchEntryView} onTutorial={openTutorialIntro} onSettings={() => setShowSettings(true)} onCredits={() => setShowCredits(true)} />
             )}
             {entryView === 'solo' && (
               <SoloForm locale={locale} initial={loadSoloChoice(browserStorage())} onStart={startSolo} onBack={() => switchEntryView('menu')} />
@@ -870,6 +900,7 @@ export function App() {
                 setRoomCode={(code) => { setMissingRoom(null); setRoomCode(code); }}
                 onCreate={createRoom}
                 onQuickJoin={quickJoin}
+                openRooms={openRooms}
                 onJoin={joinRoom}
                 locale={locale}
                 invite={pendingLinkRoom}
