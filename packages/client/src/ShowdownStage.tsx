@@ -3,7 +3,7 @@ import { COUP_SEAL_MS, type Card, type PublicState } from '@coup/shared';
 import { roleName } from './rules.ts';
 import { nameOf } from './narration.ts';
 import { useModalDialog } from './dialog.ts';
-import { animate, EASE_IN, EASE_OUT, motionOff, REVEAL_STEPS_MS, SEAL_STEPS_MS } from './motion.ts';
+import { animate, cardLanding, EASE_IN, EASE_OUT, motionOff, REVEAL_STEPS_MS, SEAL_STEPS_MS } from './motion.ts';
 import type { LossCause, ShowdownView } from './session.ts';
 import { translate, translateParts, type Locale } from './localization.ts';
 import { DecisionTimer, type Clock } from './clock.tsx';
@@ -265,17 +265,16 @@ export function ShowdownStage(props: {
         for (const fading of [$('.stage-backdrop'), spot, $('.stage-title'), verdict, ...others]) {
           animate(fading, [{ opacity: 0 }], { duration: 450, easing: 'ease-out' });
         }
-        const target = document.querySelector(`[data-seat="${view.claimantId}"] .cards-row > :last-child`)?.getBoundingClientRect();
-        const cur = card.getBoundingClientRect();
+        const selector = `[data-seat="${CSS.escape(view.claimantId)}"] .cards-row > :last-child`;
+        const target = document.querySelector<HTMLElement>(selector);
         if (target && !reduced) {
-          const dx = target.left + target.width / 2 - (cur.left + cur.width / 2);
-          const dy = target.top + target.height / 2 - (cur.top + cur.height / 2);
-          await animate(card, [{ transform: `translate(${dx}px, ${dy}px) scale(${target.width / cur.width})`, opacity: 0.4 }], {
+          // 牌已下沉 14px，收尾的 transform 会替换这段位移，起点仍按槽位算。
+          await animate(card, [{ transform: cardLanding(slot, target), opacity: 0.4 }], {
             duration: REVEAL_STEPS_MS.shrink,
             easing: 'cubic-bezier(0.65, 0, 0.35, 1)',
           });
           // 落到座位上扬起几粒浮尘：挂在座位那张牌上，不挂舞台（舞台马上就关，粒子会跟着没了）
-          const landed = document.querySelector(`[data-seat="${CSS.escape(view.claimantId)}"] .cards-row > :last-child`);
+          const landed = document.querySelector(selector);
           if (landed) dust(landed);
         } else {
           await animate(card, [{ opacity: 0 }], { duration: 300 });

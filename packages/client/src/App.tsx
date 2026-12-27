@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type Rea
 import { flushSync } from 'react-dom';
 import { COUP_GHOST_MS, parseServerError, TUTORIAL_STEPS, VERSION_MISMATCH, type ClaudeStatus, type ActionType, type Card, type ServerError, type TutorialLesson } from '@coup/shared';
 import { clearIdentity, clearRoomCode, connect, forgetStaleRoomCode, loadIdentity, loadRoomCode, onMessage, saveIdentity, saveRoomCode, send, type ServerMessage } from './socket.ts';
-import { awaitingMe, estimateServerOffset, nameOf } from './narration.ts';
+import { awaitingMe, estimateServerOffset, nameOf, numberedPlayers } from './narration.ts';
 import { scheduleAutoDismiss, TRANSIENT_MS } from './transient.ts';
 import { clockPlaces, initialSession, lessonInStage, lossCause, lossFromCoup, noticeHeld, openStages, sessionReducer, type LossCause } from './session.ts';
 import { createEntryRequests, rejoinIntent } from './entryRequests.ts';
@@ -153,8 +153,6 @@ export function App() {
   const {
     roomCode: joined,
     hostId,
-    players,
-    publicState,
     hand,
     log,
     countdown: countdownSnapshot,
@@ -171,6 +169,13 @@ export function App() {
     reactions,
     latestReaction,
   } = session;
+  const players = useMemo(() => numberedPlayers(session.players), [session.players]);
+  const publicState = useMemo(() => {
+    const state = session.publicState;
+    if (!state) return state;
+    const seats = numberedPlayers(state.players, players.map(p => p.id));
+    return seats === state.players ? state : { ...state, players: seats };
+  }, [session.publicState, players]);
   const { tutorialStep, continuedStep } = session;
   const tutorial = tutorialStep !== null;
   // 规则说明已经关掉的那一步；重进教程时清空

@@ -10,6 +10,11 @@ export interface News {
 export const NEWS: readonly News[] = [
   {
     date: '2026-12-27',
+    title: '牌桌焕新',
+    body: ['优化了牌桌布局，手牌和可选行动更容易看清了。'],
+  },
+  {
+    date: '2026-12-27',
     title: '创建的房间现在默认公开',
     body: [
       '根据玩家的反馈，「创建房间」开出的房间由默认私密改为默认公开，使用「快速加入」的玩家可能会进来一起玩。',

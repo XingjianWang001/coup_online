@@ -273,17 +273,14 @@ export function EntryForm(props: {
   }, [props.roomError]);
   const canCreate = isValidNickname(props.name);
   const invalid = !!props.name && !canCreate;
-  // 开始填房间码，主按钮就换成「加入」：金色的那个按钮就是回车会做的事，房间码没填满时两边都不亮、回车也不做
-  const joining = !!props.roomCode;
   const canSubmit = canCreate && !props.busy;
   const canJoin = canSubmit && props.roomCode.length === 6;
   // 输入法确认候选词的回车不算：Safari 先派发 compositionend，
   // 这时 isComposing 已是 false，只能靠 keyCode 229 认出来（WebKit bug 165004）
   const onEnter = (event: ReactKeyboardEvent<HTMLInputElement>) => {
     if (event.key !== 'Enter' || event.nativeEvent.isComposing || event.keyCode === 229) return;
-    if (joining) {
-      if (canJoin) props.onJoin();
-    } else if (canSubmit) props.onCreate();
+    if (canJoin) props.onJoin();
+    else if (!invited && canSubmit) event.currentTarget.closest('.entry-form')?.querySelector<HTMLInputElement>('.code-cells input')?.focus();
   };
   // Toy 版不能自己填昵称（ADR 0019）：名字在点创建或加入时取 B站 昵称，这里传进来的是取不到时用的那个
   const nickname = TOY ? null : (
@@ -326,17 +323,8 @@ export function EntryForm(props: {
     );
   }
   return (
-    <div className="entry-form">
+    <div className="entry-form multiplayer">
       {nickname}
-      <button className={joining ? 'ghost' : 'primary'} onClick={props.onCreate} disabled={!canSubmit}>
-        {translate(props.locale, 'createRoom')}
-      </button>
-      {/* 没约朋友：进一个正在等人的公开房间，没有就开一个 */}
-      <button className="ghost" onClick={props.onQuickJoin} disabled={!canSubmit}>
-        {translate(props.locale, 'quickJoin')}
-        <OpenRooms count={props.openRooms} locale={props.locale} />
-      </button>
-      <div className="divider">{translate(props.locale, 'or')}</div>
       <label>
         {translate(props.locale, 'roomCode')}
         <RoomCodeCells
@@ -348,8 +336,14 @@ export function EntryForm(props: {
         />
       </label>
       {props.roomError && <span ref={roomErrorLine} id="room-code-error" className="field-error" role="alert">{translate(props.locale, 'errorRoomNotFound')}</span>}
-      <button className={joining ? 'primary' : 'ghost'} onClick={props.onJoin} disabled={!canJoin}>
+      <button className="primary" onClick={props.onJoin} disabled={!canJoin}>
         {translate(props.locale, 'joinRoom')}
+      </button>
+      <div className="divider">{translate(props.locale, 'or')}</div>
+      <button onClick={props.onCreate} disabled={!canSubmit}>{translate(props.locale, 'createRoom')}</button>
+      <button onClick={props.onQuickJoin} disabled={!canSubmit}>
+        {translate(props.locale, 'quickJoin')}
+        <OpenRooms count={props.openRooms} locale={props.locale} />
       </button>
       <button className="entry-switch" onClick={props.onBack}>{translate(props.locale, 'back')}</button>
     </div>

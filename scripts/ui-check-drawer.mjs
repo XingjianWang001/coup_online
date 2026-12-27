@@ -27,7 +27,8 @@ export default async function drawerScenario(ui) {
     return {
       shown: !!toggle && getComputedStyle(toggle).display !== 'none',
       expanded: toggle?.getAttribute('aria-expanded'),
-      buttons: [...controls.querySelectorAll('.controls-body button:not(.drawer-toggle)')].filter((b) => b.getClientRects().length).length,
+      buttons: [...controls.querySelectorAll('.controls-body button:not(.drawer-toggle, .reaction-toggle)')].filter((b) => b.getClientRects().length).length,
+      canReact: !!controls.querySelector('.reaction-toggle')?.getClientRects().length,
       top: Math.round(r.top), left: Math.round(r.left), height: Math.round(r.height), bottom: Math.round(r.bottom),
       translate: getComputedStyle(controls).translate,
       stuck: controls.hasAttribute('data-stuck'),
@@ -76,7 +77,7 @@ export default async function drawerScenario(ui) {
 
   await tapEdge();
   const closed = await state();
-  assert(closed.expanded === 'false' && closed.buttons === 0 && closed.height < 72, `点上沿应收起成一行 ${JSON.stringify(closed)}`);
+  assert(closed.expanded === 'false' && closed.buttons === 0 && closed.canReact && closed.height < 72, `点上沿应收起成一行并保留表态 ${JSON.stringify(closed)}`);
   // 手机底栏收起后仍贴着底边；宽屏收短了原位放得下，就落回原位（不在吸住、没吸住之间来回跳）
   if (open.phone) assert(closed.bottom === open.bottom, `收起后仍贴着底边 ${JSON.stringify(closed)}`);
   await ui.shot('drawer-collapsed');

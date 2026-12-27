@@ -21,6 +21,7 @@ export default async function tableScenario(ui) {
     host.intent({ type: 'startGame' });
     await ui.waitFor('.showcase');
     await ui.evaluate(`document.querySelector('.showcase-overlay').click()`);
+    await ui.waitFor('body:not(:has(.showcase-overlay)) .controls-body:not([inert])');
     await ui.waitFor('.table');
     compact ??= await ui.evaluate("matchMedia('(width < 720px)').matches");
     const actionRow = compact && opponents >= 2;
@@ -40,6 +41,7 @@ export default async function tableScenario(ui) {
     await ui.waitFor('.narration:not(.is-empty)');
     for (const bot of bots) bot.intent({ type: 'react', reaction: { kind: 'phrase', phrase: 'sure' } });
     await ui.waitFor(`.seat.opponent .nameplate.speaking`);
+    await ui.waitFor('.controls [role="timer"]');
     await new Promise((r) => setTimeout(r, 300));
     await ui.evaluate(`document.getAnimations().forEach((a) => { a.pause(); a.currentTime = 900; })`);
 
