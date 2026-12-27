@@ -10,11 +10,13 @@ export default async function replyScenario(ui) {
   const clickIf = (pattern) => ui.evaluate(`[...document.querySelectorAll('.controls-body button:not(:disabled)')].find((b) => /${pattern}/.test(b.textContent.trim()))?.click()`);
 
   await ui.goto('/');
-  await ui.waitFor('input');
-  await ui.type('input', 'Me');
+  await ui.waitFor('.entry-form');
+  await ui.click('^(多人|Multiplayer)', '.entry-form');
+  await ui.waitFor('.multiplayer input');
+  await ui.type('.multiplayer input', 'Me');
   await ui.click('Create room|创建房间');
-  await ui.waitFor('.roster-head button');
-  await ui.evaluate(`document.querySelector('.roster-head button').click()`);
+  await ui.waitFor('.roster-head .icon-button');
+  await ui.evaluate(`document.querySelector('.roster-head .icon-button').click()`);
   for (let i = 0; i < 50 && (await ui.evaluate(`document.querySelectorAll('.playerlist li').length`)) < 2; i += 1) await sleep(100);
   await ui.click('Start game|开始游戏');
   await ui.waitFor('.showcase');
@@ -31,7 +33,7 @@ export default async function replyScenario(ui) {
   assert(await ui.evaluate(ready), '30 s 内没轮到真人选行动');
 
   await ui.evaluate(`document.querySelector('.reaction-toggle').click()`);
-  await ui.evaluate(`Promise.all(document.querySelector('.reaction-collapse').getAnimations().map((a) => a.finished))`);
+  await ui.waitFor('.reaction-tray[open]');
   await ui.evaluate(`[...document.querySelectorAll('.reaction-tabs button')].find((b) => /Verbal claim|口头声称/.test(b.textContent)).click()`);
   await sleep(100);
   // 第一行是「我有」

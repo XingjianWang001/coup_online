@@ -57,7 +57,7 @@ async function pass(ui, online) {
   const roomCode = online ? (await host.next('joined')).roomCode : null;
   await ui.goto('/');
   await ui.waitFor('.entry-form');
-  await ui.click('^(多人|Multiplayer)$', '.entry-form');
+  await ui.click('^(多人|Multiplayer)', '.entry-form');
   await ui.waitFor(CODE);
   await ui.type(NAME, 'Me');
   await ui.type(CODE, 'ZZZZZZ');

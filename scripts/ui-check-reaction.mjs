@@ -41,7 +41,7 @@ export default async function reactionScenario(ui) {
   await ui.evaluate(`document.querySelector('.reaction-toggle').click()`);
 
   // 短语页：当前语言的 8 句，每行排满到右边缘（没有空洞），文字不溢出
-  await ui.evaluate(`Promise.all(document.querySelector('.reaction-collapse').getAnimations().map((a) => a.finished))`);
+  await ui.waitFor('.reaction-tray[open]');
   const page = await ui.evaluate(`(() => {
     const grid = document.querySelector('.reaction-grid');
     const buttons = [...grid.querySelectorAll('button')];
@@ -107,8 +107,8 @@ export default async function reactionScenario(ui) {
   await ui.waitFor('.seat.self .nameplate.speaking');
   const after = await ui.evaluate(seatBox);
   assert(before === after, `说话时自己的座位尺寸变了：${before} → ${after}`);
-  const trayClosed = await ui.evaluate(`!document.querySelector('.reaction.open') && document.querySelector('.reaction-collapse').hasAttribute('inert')`);
-  assert(trayClosed, '发出后表态面板应收起且 inert');
+  const trayClosed = await ui.evaluate(`!document.querySelector('.reaction-tray[open]')`);
+  assert(trayClosed, '发出后表态面板应关闭');
 
   // 截图前把动画定在铭牌上的表态完全显示的时刻
   await ui.evaluate(`document.getAnimations().forEach((a) => { a.pause(); a.currentTime = 900; })`);

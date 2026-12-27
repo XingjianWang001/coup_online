@@ -121,6 +121,8 @@ const english = {
   deductiveStrength: 'Deductive',
   removeComputer: 'Remove {name}',
   kickPlayer: 'Remove {name} from the room',
+  remove: 'Remove',
+  blockedAction: '{blocker} blocks {action} with {role}',
   roomVisibility: 'Room visibility',
   privateRoom: 'Private',
   openRoom: 'Open',
@@ -209,7 +211,7 @@ const english = {
   passBlockLosesCoins: 'you lose {count} coins',
   challengePrompt: 'Challenge this claim?',
   challengeClaim: 'Challenge {name}’s {role} claim?',
-  pickSeat: 'Select an opponent at the table',
+  pickSeat: 'Pick a seat',
   seatTarget: '{action} → {name}',
   blockPrompt: 'Block this action?',
   reactionToggle: 'React',
@@ -397,6 +399,8 @@ const simplifiedChinese = {
   deductiveStrength: '推理',
   removeComputer: '移除 {name}',
   kickPlayer: '把 {name} 移出房间',
+  remove: '移出',
+  blockedAction: '{blocker} 用{role}阻挡{action}',
   roomVisibility: '房间可见度',
   privateRoom: '私密',
   openRoom: '公开',
@@ -576,6 +580,7 @@ interface MessageValues {
   errorMinimumPlayers: { minimum: number };
   removeComputer: { name: string };
   kickPlayer: { name: string };
+  blockedAction: { blocker: string; role: string; action: string };
   aiPlayer: { model: string };
   roomWins: { count: number };
   computerStrength: { name: string };

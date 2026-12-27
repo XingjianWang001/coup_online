@@ -4,6 +4,27 @@ import { ACTIONS, actionName, roleName } from './rules.ts';
 
 export { awaitingMe };
 
+// 只改显示名，按入房顺序编号。开局洗座、有人出局时，编号仍跟着玩家 ID。
+export function numberedPlayers<P extends { id: string; name: string }>(players: P[], order = players.map(p => p.id)): P[] {
+  const used = new Set(players.map(p => p.name));
+  if (used.size === players.length) return players;
+  const numbers = new Map<string, number>();
+  const labels = new Map<string, string>();
+  for (const p of [...players].sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id))) {
+    if (!players.some(other => other.id !== p.id && other.name === p.name)) continue;
+    let n = numbers.get(p.name) ?? 0;
+    let label: string;
+    do {
+      n++;
+      label = p.name + (n <= 20 ? String.fromCodePoint(0x245f + n) : ` (${n})`);
+    } while (used.has(label));
+    numbers.set(p.name, n);
+    used.add(label);
+    labels.set(p.id, label);
+  }
+  return players.map(p => labels.has(p.id) ? { ...p, name: labels.get(p.id)! } : p);
+}
+
 export function nameOf(state: PublicState, id: string | null | undefined): string {
   if (!id) return '？';
   return state.players.find((p) => p.id === id)?.name ?? '？';

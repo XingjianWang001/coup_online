@@ -969,12 +969,6 @@ input:focus-visible {
   padding-block: var(--sp-1);
 }
 
-/* 房主视角（标题行有添加按钮）：每行按最高的那行定高（入座切换 50px + 上下 4px + 分隔线），自己那行、真人行不比它矮一截；
-   房主独自等人时也按这个高度，第一个人进来名单不跳 */
-.room:has(.roster-head button) .playerlist li {
-  min-height: calc(50px + 2 * var(--sp-1) + 1px);
-}
-
 /* 电脑玩家徽标：细线条；进阶电脑变成淡金色，推理电脑再把脸填实 */
 .computer-badge .glyph,
 .robot-glyph {
@@ -1442,6 +1436,14 @@ input:focus-visible {
   flex-direction: column;
   align-items: flex-start;
 }
+
+.numbered-name {
+  display: inline-flex;
+  vertical-align: bottom;
+  max-width: 100%;
+  white-space: nowrap;
+}
+.numbered-name > span { overflow: hidden; text-overflow: ellipsis; }
 
 .seat .name {
   font-weight: 600;
@@ -2021,93 +2023,58 @@ button.drawer-toggle {
 .drawer-toggle[aria-expanded='false'] .log-chevron { transform: rotate(-90deg); }
 /* 收起：每组只留标题行。快捷键照样按得到藏起来的按钮（RoomView 的 onKey），Tab 和读屏碰不到 */
 .controls[data-collapsed] :is(.actions, .row) > :not(.decision-heading) { display: none; }
-/* ---------- 表态面板：记录上方，收起时只有一行 ---------- */
-.reaction {
-  display: flex;
-  flex-direction: column;
-  margin-top: calc(-1 * var(--sp-2));
-}
-
-button.reaction-toggle {
-  align-self: flex-start;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-2);
-  background: none;
-  border: none;
-  padding: var(--sp-1) var(--sp-2);
-  margin-left: calc(-1 * var(--sp-2));
+/* 表态入口在决定行内，点击范围独立于整行的抽屉手势。 */
+.decision-end { flex-shrink: 0; }
+.controls button.reaction-toggle {
+  position: relative;
+  z-index: 1;
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
   color: var(--text-2);
-  font-size: 14px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
 }
+.controls .decision-end .reaction-toggle { margin-block: -10px; }
+.controls button.reaction-toggle:hover { color: var(--gold-pale); }
+.controls-body > .reaction-toggle { display: grid; margin-left: auto; }
 
-@media (hover: hover) {
-  button.reaction-toggle:hover:not(:disabled) {
-    background: none;
-    color: var(--text);
-  }
-}
-
-/* 高度过渡来自 .collapse，这里再叠一层淡入淡出 */
-.reaction-collapse {
-  opacity: 0;
-  transition:
-    grid-template-rows 280ms cubic-bezier(0.16, 1, 0.3, 1),
-    opacity 200ms ease;
-}
-
-.reaction-collapse.open {
-  opacity: 1;
-}
-
-/* 与切换按钮的间距放在会被裁掉的内层里，收起时不留缝 */
-.reaction-collapse-inner > .reaction-tray {
-  margin-top: var(--sp-2);
-}
-
-.reaction-tray {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-3);
-  padding: var(--sp-3);
+dialog.reaction-tray {
+  position: fixed;
+  inset: auto var(--toy-safe-right) calc(var(--toy-safe-bottom) + var(--env-safe-bottom)) var(--toy-safe-left);
+  margin: 0 auto;
+  width: min(670px, 100vw - var(--toy-safe-left) - var(--toy-safe-right));
+  max-width: none;
+  max-height: calc(100dvh - var(--toy-safe-top) - var(--toy-safe-bottom) - var(--env-safe-top) - var(--env-safe-bottom));
+  padding: 0 14px 14px;
+  border: 1px solid #536654;
+  border-radius: 16px 16px 0 0;
+  color: var(--text);
   background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: var(--r-lg);
+  box-shadow: 0 -8px 28px #0005;
 }
-
+.reaction-tray::backdrop { background: #02080640; }
+.reaction-title { display: flex; align-items: center; justify-content: space-between; }
+.reaction-title button { font-size: 24px; border: 0; color: var(--text-2); }
 .reaction-tabs {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 2px;
-  padding: 3px;
-  background: var(--canvas);
-  border-radius: var(--r-md);
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--line);
 }
-
 .reaction-tabs button {
   background: transparent;
-  border-color: transparent;
-  border-radius: calc(var(--r-md) - 3px);
+  border: none;
+  border-radius: 0;
   color: var(--text-2);
   font-size: 14px;
-  padding: 8px 10px;
+  padding: 4px;
 }
-
-@media (hover: hover) {
-  .reaction-tabs button:hover:not(:disabled) {
-    background: var(--felt);
-    border-color: transparent;
-    color: var(--text);
-  }
-}
-
 .reaction-tabs button[aria-selected='true'] {
-  background: var(--panel-2);
-  border-color: var(--line);
-  color: var(--text);
-  font-weight: 600;
+  color: var(--gold-pale);
+  box-shadow: inset 0 -2px var(--gold);
 }
 
 .reaction-grid > .reaction-hint {
@@ -2219,7 +2186,7 @@ button.reaction-toggle {
   transform: rotate(90deg);
 }
 
-/* 展开收起（记录分组、表态面板）：高度 0fr ↔ 1fr 过渡，同 .notice-region 的做法 */
+/* 记录分组展开收起：高度 0fr ↔ 1fr 过渡，同 .notice-region 的做法 */
 .collapse {
   display: grid;
   grid-template-rows: 0fr;
@@ -3102,7 +3069,7 @@ body:has(.stage-overlay[open]) .seat.winner .seat-crown { visibility: hidden; }
 @media (width >= 1200px) {
   .app:has(.table) { max-width: calc(920px * var(--board-zoom, 1)); }
   .board-content > :is(.table, .seat.self) { zoom: var(--board-zoom, 1); }
-  .app:has(.table) :is(.controls, .reaction, .log) {
+  .app:has(.table) :is(.controls, .log) {
     width: 100%;
     max-width: 920px;
     margin-inline: auto;
@@ -3220,7 +3187,7 @@ body:has(.stage-overlay[open]) .seat.winner .seat-crown { visibility: hidden; }
 }
 .controls-body { animation: slide-in 220ms cubic-bezier(0.16, 1, 0.3, 1); }
 /* 断线暂停（RoomView 的 inertWhen）：暂停时控制区和表态面板压暗，和顶上的重连提示对得上 */
-:is(.controls[data-suspended] > .controls-body, .reaction[data-suspended]) { opacity: 0.45; transition: opacity 160ms linear; }
+.controls[data-suspended] > .controls-body { opacity: 0.45; transition: opacity 160ms linear; }
 .log { animation: slide-in 200ms cubic-bezier(0.16, 1, 0.3, 1); }
 
 /* 倒计时紧迫：变红并呼吸 */
@@ -3719,7 +3686,7 @@ body:has(.stage-overlay[open]) .seat.winner .seat-crown { visibility: hidden; }
 .stage-claim--coup { color: var(--gold); }
 
 /* 舞台开着时，遮罩下面透出来的叙述、表态和记录不抢视线（遮罩本身不加深：牌桌和座位仍要隐约看得见） */
-body:has(.stage-overlay[open]) :is(.narration, .reaction, .log) { visibility: hidden; }
+body:has(.stage-overlay[open]) :is(.narration, .log) { visibility: hidden; }
 
 /* 揭晓开始后按住舞台快进：长按不选中文字、不弹系统菜单 */
 .stage-overlay[data-revealing] {
@@ -4171,9 +4138,6 @@ button.stage-slot[aria-disabled='true'] { cursor: default; }
 }
 
 @media (max-width: 768px) {
-  .reaction-tray {
-    scroll-margin-bottom: 120px; /* 展开后滚进视口时让出底部吸附的操作栏 */
-  }
   .reaction-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -4491,7 +4455,7 @@ button.stage-slot[aria-disabled='true'] { cursor: default; }
 :where(:root:not([data-motion='off'])) .board:has(.seat.winner) .seat.dead:not(.winner) { transition-delay: 0s, 0s, 0.25s, 0.25s, 0.4s; }
 
 /* 大厅名单（行的展开、收起在 RoomView）：断线的名字慢慢退色、断线图标淡入；成为房主时出现的按钮淡入，
-   每行按电脑行定高（见 .room:has(.roster-head button)）时行高顺过去，不一帧变高 */
+   名单行高变化时平滑过渡 */
 :where(:root:not([data-motion='off'])) .playerlist li > span:first-child { transition: color 300ms ease; }
 :where(:root:not([data-motion='off'])) .playerlist li { min-height: 0px; transition: min-height 260ms ease-out; }
 /* 展开、收起途中的行裁掉超出的内容（WAAPI 的关键帧里放不了 overflow） */

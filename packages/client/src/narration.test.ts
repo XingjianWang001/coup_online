@@ -3,6 +3,14 @@ import type { GameEvent, PublicState } from '@coup/shared';
 import * as narration from './narration.ts';
 import { awaitingMe, describeCountdown, describeWaiting, estimateServerOffset, remainingSinceReceipt, segmentsText, type LogEntry, type Segment } from './narration.ts';
 
+it('按入房顺序区分同名玩家，不和已有昵称冲突，也不改变行动顺序和原始名字', () => {
+  const players = [{ id: 'b', name: '阿岚' }, { id: 'a', name: '阿岚' }, { id: 'c', name: '阿岚①' }];
+  const shown = narration.numberedPlayers(players, ['a', 'b', 'c']);
+  expect(shown.map(p => [p.id, p.name])).toEqual([['b', '阿岚③'], ['a', '阿岚②'], ['c', '阿岚①']]);
+  expect(players[0].name).toBe('阿岚');
+  expect(narration.numberedPlayers(shown)).toBe(shown);
+});
+
 // 叙述与记录返回带角色标记的分段；文案断言比对拼起来的文字，上色另有一条断言
 const text = (segments: Segment[] | null) => (segments ? segmentsText(segments) : null);
 const describePending = (...args: Parameters<typeof narration.describePending>) => text(narration.describePending(...args));

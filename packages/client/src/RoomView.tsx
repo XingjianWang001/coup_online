@@ -17,6 +17,7 @@ import { DecisionBar, DecisionTimer, remainingOf, type Clock } from './clock.tsx
 import { AddComputerIcon, AiBadge, CardIcon, CoinIcon, ComputerBadge, CrownIcon, EyeIcon, followPointer, Glyph, OfflineBadge, QrCodeIcon, RoleIcon, RoseIcon } from './icons.tsx';
 import { Confirmation } from './panels.tsx';
 import { ReactionTray } from './ReactionTray.tsx';
+import { PlayerName } from './PlayerName.tsx';
 import { PosterDialog } from './poster.tsx';
 import { ACTION_KEYS, BLOCK_KEYS, CANCEL_KEY, CHALLENGE_KEY, PASS_KEY, REMATCH_KEY, shortcutOf, targetKey } from './shortcuts.ts';
 
@@ -62,10 +63,10 @@ function InviteLink(props: {
   };
   if (fullUrl) {
     return (
-      <div className="invite">
+      <div className="invite" data-copy-failed={copyFailed || undefined}>
         <span className="invite-label">{translate(props.locale, 'inviteLink')}</span>
         <div className="row">
-          <input className="invite-input" readOnly value={fullUrl} onFocus={(e) => e.currentTarget.select()} />
+          <input className="invite-input" aria-label={translate(props.locale, 'inviteLink')} readOnly value={fullUrl} onFocus={(e) => e.currentTarget.select()} />
           <button onClick={copy}>
             {translate(props.locale, copied ? 'copied' : copyFailed ? 'copyFailed' : 'copy')}
           </button>
@@ -194,6 +195,8 @@ export function RoomView(props: RoomViewProps) {
   const isLocal = ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
   // 单人模式没有大厅阶段：开局前那一刻（joined 和开局的消息之间）什么都不画，不闪出房间码
   const roster = useRosterMotion(props.players, props.hostId);
+  const [removing, setRemoving] = useState<string | null>(null);
+  if (removing && (publicState || me !== props.hostId || props.suspended || !props.players.some(p => p.id === removing))) setRemoving(null);
   const seated = props.players.filter((p) => !p.watching).length;
   // 大厅换成牌桌时牌桌淡入、微微上浮（发牌展示同时打开，遮罩也在淡入），不再一帧换掉；重连直接进牌局、关闭档不播
   const hadTable = useRef(!!publicState);
@@ -293,8 +296,8 @@ export function RoomView(props: RoomViewProps) {
               )}
               {/* 房主管别人的座位：电脑改强度、移除；真人移出房间 */}
               {me === rowHost && p.id !== me && (!claude || p.isComputer) && (
-                <span className="roster-controls">
-                  {p.strength && (
+                <span className="roster-controls" onKeyDown={e => { if (e.key === 'Escape') setRemoving(null); }}>
+                  {p.strength && removing !== p.id && (
                     <select
                       value={p.strength}
                       aria-label={translate(props.locale, 'computerStrength', { name: p.name })}
@@ -306,18 +309,35 @@ export function RoomView(props: RoomViewProps) {
                       ))}
                     </select>
                   )}
-                  <button
-                    className="ghost icon-button"
-                    aria-label={translate(props.locale, p.isComputer ? 'removeComputer' : 'kickPlayer', { name: p.name })}
-                    title={translate(props.locale, p.isComputer ? 'removeComputer' : 'kickPlayer', { name: p.name })}
-                    disabled={props.suspended}
-                    onClick={() => send(props.socket, { type: p.isComputer ? 'removeComputer' : 'kickPlayer', playerId: p.id })}
-                  >
-                    <Glyph size={18}>
-                      <line x1="6" y1="6" x2="18" y2="18" />
-                      <line x1="18" y1="6" x2="6" y2="18" />
-                    </Glyph>
-                  </button>
+                  {removing === p.id && (
+                    <button
+                      className="confirm-remove"
+                      aria-label={translate(props.locale, p.isComputer ? 'removeComputer' : 'kickPlayer', { name: p.name })}
+                      onClick={() => {
+                        setRemoving(null);
+                        send(props.socket, { type: p.isComputer ? 'removeComputer' : 'kickPlayer', playerId: p.id });
+                      }}
+                    >
+                      {translate(props.locale, 'remove')}
+                    </button>
+                  )}
+                  {/* 取消留在 × 原位，连点不会误踢，键盘焦点也留在原按钮。 */}
+                  {removing === p.id ? (
+                    <button className="ghost" onClick={() => setRemoving(null)}>{translate(props.locale, 'cancel')}</button>
+                  ) : (
+                    <button
+                      className="ghost icon-button"
+                      aria-label={translate(props.locale, p.isComputer ? 'removeComputer' : 'kickPlayer', { name: p.name })}
+                      title={translate(props.locale, p.isComputer ? 'removeComputer' : 'kickPlayer', { name: p.name })}
+                      disabled={props.suspended}
+                      onClick={() => setRemoving(p.id)}
+                    >
+                      <Glyph size={18}>
+                        <line x1="6" y1="6" x2="18" y2="18" />
+                        <line x1="18" y1="6" x2="6" y2="18" />
+                      </Glyph>
+                    </button>
+                  )}
                 </span>
               )}
             </li>
@@ -493,7 +513,9 @@ export function useLessonFocus(root: RefObject<HTMLElement>, lesson: Lesson | nu
 function Segments({ segments }: { segments: Segment[] }) {
   return segments.map((s, i) =>
     typeof s === 'string' ? s : (
-      <span key={i} className={s.role ? `role-name role--${s.role}` : s.target ? 'nameplate-target' : undefined}>{s.text}</span>
+      <span key={i} className={s.role ? `role-name role--${s.role}` : s.target ? 'nameplate-target' : undefined}>
+        {s.target ? <PlayerName name={s.text} /> : s.text}
+      </span>
     ),
   );
 }
@@ -965,11 +987,16 @@ function GameBoard(props: {
   }, [iWon]);
 
   const lines = props.court ? pendingLines(told, props.locale) : null;
-  const narration = lines ? lines.block ?? lines.action : describePending(told, props.locale);
+  const narration = lines ? lines.block ?? lines.action
+    : pending?.blockById && pending.blockRole ? translateParts<Segment>(props.locale, 'blockedAction', {
+        blocker: nameOf(told, pending.blockById),
+        role: { text: roleName(props.locale, pending.blockRole), role: pending.blockRole },
+        action: actionName(props.locale, pending.action),
+      }) : describePending(told, props.locale);
   const blocking = state.challengeSubject === 'block';
   const claimant = blocking ? pending?.blockById : pending?.actorId;
   const claim = blocking ? pending?.blockRole : pending?.claimedRole;
-  const challengePrompt = props.court && claimant && claim
+  const challengePrompt = claimant && claim
     ? translate(props.locale, 'challengeClaim', { name: nameOf(told, claimant), role: roleName(props.locale, claim) })
     : translate(props.locale, 'challengePrompt');
   // 终局：胜者写在桌心，座位戴冠、挂金环；不再另起横幅
@@ -987,7 +1014,7 @@ function GameBoard(props: {
   for (const s of seats.opponents) rails[s.side].push(s);
 
   const describe = (reaction: Reaction) => describeReaction(props.locale, reaction, (id) => nameOf(told, id));
-  // 铭牌：贴在座位下沿常驻占位，有人表态时亮起，表态出现不会推动任何东西。
+  // 表态和模型名共用座位下沿，出现时不推动牌桌。
   // 文字由下方 live region 朗读，这里对读屏隐藏；点掉只是鼠标/触屏的便利，不进 Tab 顺序
   const renderNameplate = (playerId: string) => {
     const bubble = props.reactions[playerId];
@@ -1035,7 +1062,7 @@ function GameBoard(props: {
           <SeatName name={p.name} winnerLabel={isWinner ? translate(props.locale, 'winnerMarker') : undefined}>
             {props.computers.has(p.id) && <ComputerBadge strength={props.computers.get(p.id)!} locale={props.locale} />}
             {props.models.has(p.id) && <AiBadge model={props.models.get(p.id)!} locale={props.locale} />}
-            {p.name}
+            <PlayerName name={p.name} />
             {p.id === me && <span className="visually-hidden">{translate(props.locale, 'selfMarker')}</span>}
             {isTargeted && <span className="visually-hidden">{translate(props.locale, 'targetedMarker')}</span>}
           </SeatName>
@@ -1157,8 +1184,25 @@ function GameBoard(props: {
   if (collapsedKey !== null && collapsedKey !== shownKey) setCollapsedKey(null);
   const collapsed = collapsible && collapsedKey === shownKey;
   const headingId = controlMode === 'action' ? (ACTIONS.find((a) => a.type === props.selectedAction)?.needsTarget ? 'target-heading' : 'action-heading') : `${controlMode}-heading`;
+  // 等待时可以继续挑表态；自己的新决策到来时让出焦点，避免挡住限时操作。
+  const [reactionKey, setReactionKey] = useState<string | null>(null);
+  const canReact = !tutorial && !!myView;
+  const reacting = reactionKey !== null;
+  if (reacting && (!canReact || props.suspended || (controlMode !== 'waiting' && reactionKey !== controlKey))) {
+    setReactionKey(null);
+  }
+  const reactionButton = canReact && (
+    <button className="reaction-toggle" aria-label={translate(props.locale, 'reactionToggle')} aria-haspopup="dialog"
+      aria-expanded={reacting} disabled={props.suspended} onClick={() => setReactionKey(controlKey)}>
+      <Glyph size={20}>
+        <path d="M6 18H5a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h14a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3h-8l-5 3Z" />
+        <path d="M7 11h1m3.5 0h1m3.5 0h1" />
+      </Glyph>
+    </button>
+  );
   const headTimer = collapsible ? (
     <span className="decision-end">
+      {reactionButton}
       {timer}
       <DrawerToggle collapsed={collapsed} labelledBy={headingId} target={controlsRef} onToggle={() => setCollapsedKey(collapsed ? null : shownKey)} />
     </span>
@@ -1188,7 +1232,7 @@ function GameBoard(props: {
   // 讲解在控制区时，焦点等控制区解除 inert 后再落到金色按钮上
   const armed = armedKey === shownKey;
   const enabled = armed && !lit && !props.suspended;
-  const seatAction = props.court && !tutorial && enabled && !holding && !collapsed && isMyTurn && aim ? props.selectedAction : null;
+  const seatAction = !tutorial && enabled && !holding && !collapsed && isMyTurn && aim ? props.selectedAction : null;
   const centerText = narration ?? (isMyTurn ? [translate(props.locale, seatAction ? 'pickSeat' : 'yourTurn')] : winnerText ? [winnerText] : null);
   const duel = props.court && state.players.filter((p) => !shownDead(p)).length === 2;
   // 键盘快捷键：按下的键对应控制区里哪个按钮，就点哪个。控制区换内容后 inert 的那一会儿、对话框（舞台、规则、设置）开着时都不响应
@@ -1336,9 +1380,10 @@ function GameBoard(props: {
               {spectating && !props.claude && <span className="spectating" role="img" aria-label={spectatingText} title={spectatingText}><EyeIcon /></span>}
               {waiting}
             </span>
-            {waiting && timer}
+            {waiting && <span className="decision-end">{reactionButton}{timer}</span>}
           </div>
         )}
+        {!decisionMine && !waiting && reactionButton}
       </div>
   );
   // 停在亮着按钮的那一刻时，画的是那一刻的控制区（已 inert，只是看）
@@ -1415,8 +1460,8 @@ function GameBoard(props: {
 
         {/* 教程不教表态，也不让电脑的表态被误读成规则信号 */}
         {/* 观战的人没有座位，表态没处显示 */}
-        {!tutorial && myView && (
-          <ReactionTray state={state} me={me} locale={props.locale} suspended={props.suspended} onReact={(reaction) => props.onIntent({ type: 'react', reaction })} />
+        {canReact && (
+          <ReactionTray state={state} me={me} locale={props.locale} open={reacting} onClose={() => setReactionKey(null)} onReact={(reaction) => props.onIntent({ type: 'react', reaction })} />
         )}
 
         {/* 别人的表态读给读屏用户；自己的不读 */}
@@ -1528,7 +1573,7 @@ function Actions(props: {
                 onBlur={() => props.onAim(null)}
                 onClick={() => props.onAction(sel.type, t.id)}
               >
-                {t.name}
+                <PlayerName name={t.name} />
               </button>
             </TipAnchor>
           );

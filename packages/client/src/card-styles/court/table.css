@@ -390,7 +390,7 @@
       justify-content: center;
       > :is(button, .action-tip-anchor) { flex: 1; max-width: 290px; }
     }
-    :is(.actions, .row) button:not(.drawer-toggle, .primary, .role-btn) {
+    :is(.actions, .row) button:not(.drawer-toggle, .reaction-toggle, .primary, .role-btn) {
       background: linear-gradient(160deg, #233923, #0d251c);
       color: var(--paper);
       border: 1px solid #af9359;
