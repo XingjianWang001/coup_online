@@ -47,7 +47,7 @@ export default async function spectateScenario(ui) {
   const spectating = await ui.evaluate(`document.querySelector('.controls-body .spectating')?.getAttribute('aria-label') ?? ''`);
   assert(/观战|watching/.test(spectating), `控制区应标着在观战：${spectating}`);
   assert((await count('.controls-body [role="timer"]')) === 1, '观战时也应看到在等谁的倒计时');
-  assert((await count('.reaction')) === 0, '观战时不该有表态面板');
+  assert((await count('.reaction-toggle')) === 0, '观战时不该有表态按钮');
   await ui.shot('spectator');
 
   // Pat 离开，Host 获胜；Host 再来一局，Me 入座

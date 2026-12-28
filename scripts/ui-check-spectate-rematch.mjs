@@ -71,7 +71,8 @@ export default async function spectateRematchScenario(ui) {
   assert(!meOf(bot.state.pub).alive, `Me 没有出局：${JSON.stringify(bot.state.pub.players.map((p) => [p.name, p.handCount]))}`);
   assert(!(await rematchShown()), 'Bot 还在打时，出局的房主不该看到再来一局');
   await ui.waitFor('.controls-body .waiting [role="timer"]');
-  assert((await count('.controls-body button')) === 0, '出局后只能看等待提示和倒计时');
+  // 出局的人还能发短语（ReactionTray 的 phrasesOnly），别的按钮都没有
+  assert((await count('.controls-body button:not(.reaction-toggle)')) === 0, '出局后只能看等待提示、倒计时和表态按钮');
   await ui.shot('spectate-out');
   bot.intent({ type: 'leaveRoom' });
   console.log('Me 已出局，Bot 离开，剩两个电脑');
@@ -84,7 +85,7 @@ export default async function spectateRematchScenario(ui) {
   const over = await count('.seat.winner');
   assert(!over, '截图时牌局已经结束，截不到旁观中的样子');
   assert(await rematchShown(), '真人玩家都已出局时，房主的控制区没有再来一局');
-  assert((await count('.controls-body button')) === 1, '出局的房主只可再来一局');
+  assert((await count('.controls-body button:not(.reaction-toggle)')) === 1, '出局的房主只可再来一局（另有表态按钮）');
   await ui.waitFor('.controls-body .waiting [role="timer"]');
 
   await ui.click(REMATCH, '.controls-body');
