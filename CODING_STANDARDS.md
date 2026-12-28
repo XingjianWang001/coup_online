@@ -8,6 +8,10 @@ Client tests feed `reduceSession` only message sequences recorded from the real 
 
 Flag a hand-written `publish()` sequence (`events`, `publicState`, `privateState`, `lobby`, `gameStarted`, `joined`) in a client test. Single messages the transport sends on its own (`error`, `left`, `tunnelUrl`, `showdownFocus`, `reaction`) may stay literal.
 
+## Random games fix the deal too
+
+A test that needs something to happen at least once over a batch of random games seeds every random source, the deal included: the engine shuffles with `Math.random`, so spy on it with the test's own seed (`mcp.test.ts`) or pass `hands`. A seeded move choice over an unseeded deal still fails now and then on CI (#230). Self-play tests that assert ranges are the exception; they rely on real randomness.
+
 ## Cross-file contracts live in code, not comments
 
 A comment like "keep this in sync with X in another file" is a contract nothing enforces. Put the value in `@coup/shared` and import it on both sides, or add a test that fails when the two drift (see `REVEAL_STEPS_MS` in `packages/client/src/motion.ts`). Flag new sync comments in review.

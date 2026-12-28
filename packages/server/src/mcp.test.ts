@@ -1,5 +1,5 @@
 // AI 玩家（#210、ADR 0022）：座位这一层直接测 AiSeats 配真的 Room；协议那一层在 http.test.ts 里用官方客户端连真的服务器
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { AI_ACTION_TIMEOUT_MS, AI_IDLE_MS, AI_WINDOW_TIMEOUT_MS, DISCONNECT_GRACE_MS } from '@coup/shared';
 import type { Role } from '@coup/engine';
 import { AiSeats, MAX_AI_SEATS, WAIT_MS } from './mcp.ts';
@@ -178,6 +178,9 @@ describe('AI 玩家的牌局', () => {
   it('列出的选择引擎都收：随机选着打完一批牌局，胜者记房间胜场和摘要，再来一局后接着打', async () => {
     let seed = 7;
     const random = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+    // 洗牌也走这个随机源：引擎洗牌用 Math.random，不固定时偶尔 25 局都没人攒到 7 枚，凑不齐政变（CI 上出现过）
+    const deal = vi.spyOn(Math, 'random').mockImplementation(() => random(2147483647) / 2147483647);
+    onTestFinished(() => deal.mockRestore());
     const { room, seats, host, join, watchAndStart, onGameSummary } = setup();
     const tickets = ['A', 'B', 'C', 'D'].map(join);
     const moves = new Set<string>();
@@ -306,6 +309,9 @@ describe('AI 玩家的牌局', () => {
   it('defaultMove 就是超时后服务器替它走的一步', async () => {
     let seed = 11;
     const random = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+    // 同上：洗牌不固定时，40 局里可能凑不齐四种超时
+    const deal = vi.spyOn(Math, 'random').mockImplementation(() => random(2147483647) / 2147483647);
+    onTestFinished(() => deal.mockRestore());
     const { room, seats, host, join, watchAndStart } = setup();
     const tickets = ['A', 'B', 'C'].map(join);
     const checked = new Set<string>();
