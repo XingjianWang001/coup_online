@@ -173,6 +173,8 @@ interface RoomViewProps {
   onLeave: () => void;
   socket: ReturnType<typeof connect>;
   clock: Clock | null;
+  // 服务器给眼下这个决定定的截止时刻，舞台拿走倒计时时也照传：controlKey 靠它分开同键的两个决定
+  deadlineAt: number | null;
   log: LogEntry[];
   motions: SeatMotion[];
   onMotionDone: (id: number) => void;
@@ -380,6 +382,7 @@ export function RoomView(props: RoomViewProps) {
       latestReaction={props.latestReaction}
       onDismissReaction={props.onDismissReaction}
       clock={props.clock}
+      deadlineAt={props.deadlineAt}
       log={props.log}
       motions={props.motions}
       onMotionDone={props.onMotionDone}
@@ -896,6 +899,7 @@ function GameBoard(props: {
   onLeave: () => void;
   onIntent: (i: Parameters<typeof send>[1]) => void;
   clock: Clock | null;
+  deadlineAt: number | null;
   log: LogEntry[];
   motions: SeatMotion[];
   onMotionDone: (id: number) => void;
@@ -1146,8 +1150,11 @@ function GameBoard(props: {
   else if (decision === 'choosingLoss') controlMode = 'loss';
   else if (decision === 'choosingExchange') controlMode = 'exchange';
   else if (me === props.hostId && rematchOpen) controlMode = 'rematch';
-  // 再来一局的键不随行动者变：旁观时电脑约 1 秒一步，按钮不能每步重挂载、短暂 inert
-  const controlKey = controlMode === 'rematch' ? controlMode : `${controlMode}:${state.currentPlayerId ?? ''}:${pending?.actorId ?? ''}:${state.lossPlayerId ?? ''}`;
+  // 再来一局的键不随行动者变：旁观时电脑约 1 秒一步，按钮不能每步重挂载、短暂 inert；等待行同理。
+  // 自己的决定带上截止时刻：服务器只在进入新决定时重新计时（room.test.ts「问询窗口时限从进入窗口起算」），
+  // 所以下一回合、对同一行动者的阻挡的质疑窗口不再和上一个决定同键，记在旧键上的收起、亮起和表态面板不会带过去
+  const decisionAt = controlMode === 'waiting' ? '' : `@${props.deadlineAt ?? ''}`;
+  const controlKey = controlMode === 'rematch' ? controlMode : `${controlMode}:${state.currentPlayerId ?? ''}:${pending?.actorId ?? ''}:${state.lossPlayerId ?? ''}${decisionAt}`;
   // 时间到时服务器替你选的：行动超时收入（金币够了必须政变时政变），问询窗口超时放过
   const mustCoup = (myView?.coins ?? 0) >= FORCED_COUP_COINS;
   const defaultPick: TimeoutPick | null =
@@ -1181,7 +1188,7 @@ function GameBoard(props: {
   const decisionMine = controlMode === 'action' || controlMode === 'challenge' || controlMode === 'block';
   const collapsible = !tutorial && decisionMine;
   const [collapsedKey, setCollapsedKey] = useState<string | null>(null);
-  // 决定一换就忘掉收起：键会再来（每次轮到自己都是 action:<我>::，同一人每次声称的质疑窗口也同键），留着下次就收着来
+  // 决定一换就忘掉收起，新的决定总是展开着来；不指望键不会再来（教程没有截止时刻，每次轮到自己都是 action:<我>::@）
   if (collapsedKey !== null && collapsedKey !== shownKey) setCollapsedKey(null);
   const collapsed = collapsible && collapsedKey === shownKey;
   const headingId = controlMode === 'action' ? (ACTIONS.find((a) => a.type === props.selectedAction)?.needsTarget ? 'target-heading' : 'action-heading') : `${controlMode}-heading`;
