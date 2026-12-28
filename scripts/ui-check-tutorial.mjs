@@ -86,7 +86,7 @@ export default async function tutorialScenario(ui) {
   await ui.waitFor('.showcase .lesson');
   check(!(await ui.evaluate(`!!document.querySelector('.rules-overlay')`)), '进教程时规则中心已关上');
   check((await count('.seat.opponent .computer-badge')) === 2, 'Ada 和 Alan 都标为电脑玩家');
-  check((await count('.board section.reaction')) === 0, '没有表态面板');
+  check((await count('.reaction-toggle')) === 0, '没有表态按钮');
   check((await count('[role="timer"]')) === 0, '没有决策倒计时');
 
   // 页面自己走完剧本：讲解每换一次就是下一步

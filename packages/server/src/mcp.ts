@@ -1,4 +1,4 @@
-// 普通房用公开的 /mcp（ADR 0022），Toy 专房还有独立认证的 /claude/mcp（ADR 0023）。
+// 普通房用公开的 /mcp（ADR 0022），Toy 专房还有独立认证的 /claude/mcp（ADR 0024）。
 // 上半部分是座位（AiSeats），不碰协议，测试直接用它；下半部分把它包成 MCP 工具。
 // 给 AI 看的文字只有英文：模型都读得懂，也不经过客户端的两套文案（ADR 0008）
 import { randomBytes } from 'node:crypto';

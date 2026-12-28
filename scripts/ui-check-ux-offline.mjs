@@ -71,12 +71,14 @@ async function flow(ui, tag) {
   for (let i = 0; i < 80 && (await ui.evaluate(`!!document.querySelector('.board > .notice-region')`)); i++) await sleep(100);
   await sleep(700); // 控制区入场后的短暂 inert
 
-  // 牌局中再断一次：控制区、表态面板当场停用
+  // 牌局中再断一次：控制区停用，开着的表态面板当场收起、按钮停用
+  await ui.evaluate(`document.querySelector('.reaction-toggle').click()`);
+  await ui.waitFor('.reaction-tray[open]');
   await offline(true);
   await sleep(300);
   check(await ui.evaluate(`!!document.querySelector(${JSON.stringify(NOTICE)})`), '牌局中断线当场出现重连提示');
   check(await ui.evaluate(`document.querySelector('.controls-body').inert`), '牌局中控制区停用');
-  check(await ui.evaluate(`(() => { const tray = document.querySelector('section.reaction'); return !!tray && tray.inert && tray.querySelectorAll('button').length > 0 && getComputedStyle(tray).opacity < 1; })()`), '表态面板整块 inert 且压暗（面板里有按钮）');
+  check(await ui.evaluate(`!document.querySelector('.reaction-tray[open]') && document.querySelector('.reaction-toggle')?.disabled === true`), '表态面板收起，表态按钮停用');
   await ui.shot(`ux-offline-${tag}-game`);
   await offline(false);
   await gone('.offline-notice');

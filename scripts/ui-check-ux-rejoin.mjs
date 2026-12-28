@@ -19,9 +19,10 @@ export default async function uxRejoinScenario(ui) {
   await ui.click('^(多人|Multiplayer)$', '.entry-form');
   await ui.waitFor('input');
   await ui.type('input', 'Me');
-  await ui.waitFor('.entry-form button.primary:enabled');
+  // 多人页的主按钮是「加入」（#223），「创建房间」是分隔线后的第一个按钮
+  await ui.waitFor('.entry-form .divider + button:enabled');
   await ui.click('^(创建房间|Create room)$', '.entry-form');
-  await ui.waitFor('.entry-form button.primary:disabled');
+  await ui.waitFor('.entry-form .divider + button:disabled');
   await ui.click('^(返回|Back)$', '.entry-form');
   await ui.waitFor('.entry-links');
   await block(false);
