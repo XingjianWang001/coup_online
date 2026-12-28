@@ -16,6 +16,6 @@ Socket input enters the server only through `parseClientIntent`. Room and engine
 
 ## State for one decision ends with that decision
 
-Client state that holds only for the decision, step or group on screen, such as folded, pressed or expanded, is cleared as soon as that decision ends. Don't keep it and compare it with a key that can come back: `controlKey` in `RoomView.tsx` is the same on every one of your own turns, tutorial step numbers repeat when a tutorial restarts, and log group ids start again from 0 in each game. Clear it when the key changes (`RoomView.tsx` `collapsedKey`), or keep it in the session so `joined` and `gameStarted` reset it (`continuedStep`, #141).
+Client state that holds only for the decision, step or group on screen, such as folded, pressed or expanded, is cleared as soon as that decision ends. Don't keep it and compare it with a key that can come back: tutorial step numbers repeat when a tutorial restarts, log group ids start again from 0 in each game, and `controlKey` in `RoomView.tsx` repeats while you wait. For your own decisions `controlKey` ends with the server's deadline, which changes only when a new decision opens, so it never comes back (#225): key decision state on it, and don't build a second key for your decisions without the deadline. Otherwise clear the state when the key changes (`RoomView.tsx` `collapsedKey`), or keep it in the session so `joined` and `gameStarted` reset it (`continuedStep`, #141).
 
 Flag new state that is set from such a key and that only a user action clears.

@@ -941,6 +941,7 @@ export function App() {
           latestReaction={latestReaction}
           onDismissReaction={dismissReaction}
           clock={clocks.controls ? clock : null}
+          deadlineAt={countdownSnapshot?.deadlineAt ?? null}
           log={log}
           motions={motions}
           stabbing={!!stabbedLoss}
