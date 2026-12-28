@@ -22,7 +22,7 @@ import { followToySafeArea, randomNickname, SERVER, TITLE, TOY, toyIdentityToken
 import { ExchangeStage, LossStage, ShowdownStage, stabsOnLoss } from './ShowdownStage.tsx';
 import { applyMotionLevel, loadMotionLevel, motionOff, persistMotionLevel, type MotionLevel } from './motion.ts';
 
-const REACTION_MS = 3000; // 与 style.css 里 .nameplate-text 的淡出时刻对齐
+const REACTION_MS = 3000; // 与 style.css 里 .nameplate.speaking 的淡出时刻对齐
 // 不短于 style.css 里牌局提示条的滑出（--notice-exit-duration）
 const NOTICE_GAP_MS = 300;
 // 换了曲目或取消静音后，它这么久还没响起才弹加载提示：已在缓存里的那首不闪一下
